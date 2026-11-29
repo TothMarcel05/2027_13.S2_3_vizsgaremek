@@ -122,12 +122,13 @@ export const PRIORITY: Record<Priority, { label: string; tone: Tone }> = {
   high: { label: 'High', tone: 'amber' }, urgent: { label: 'Urgent', tone: 'red' },
 }
 export const TASK_STATUS: Record<TaskStatus, { label: string; tone: Tone }> = {
-  todo: { label: 'To do', tone: 'neutral' }, in_progress: { label: 'In progress', tone: 'accent' },
-  review: { label: 'In review', tone: 'amber' }, done: { label: 'Done', tone: 'sage' },
+  planning: { label: 'Planning', tone: 'neutral' }, in_progress: { label: 'In progress', tone: 'accent' },
+  ready: { label: 'Ready', tone: 'sage' },
 }
 export const PROJECT_STATUS: Record<ProjectStatus, { label: string; tone: Tone }> = {
-  planning: { label: 'Planning', tone: 'blue' }, active: { label: 'Active', tone: 'accent' },
+  planned: { label: 'Planned', tone: 'blue' }, active: { label: 'Active', tone: 'accent' },
   on_hold: { label: 'On hold', tone: 'amber' }, completed: { label: 'Completed', tone: 'sage' },
+  archived: { label: 'Archived', tone: 'neutral' },
 }
 export const PriorityBadge = ({ value }: { value: Priority }) => <Badge tone={PRIORITY[value].tone} dot>{PRIORITY[value].label}</Badge>
 

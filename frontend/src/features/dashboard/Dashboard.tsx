@@ -2,39 +2,36 @@ import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { ArrowRight, Bookmark, CalendarDays, CheckCircle2, Cloud, FolderKanban, MapPin } from 'lucide-react'
+import { ArrowRight, CalendarDays, CheckCircle2, Cloud, FolderKanban, MapPin } from 'lucide-react'
 import { workspaceApi } from '../../api/services'
 import type { CalendarEvent, DashboardData, Project, Task } from '../../api/types'
-import { useMe, usePeople, useWorkspace } from '../../lib/data'
+import { useMe, useWorkspace } from '../../lib/data'
 import { daysUntil, dueLabel, fmtBytes, fmtDate, fmtTime } from '../../lib/utils'
-import { AvatarStack, Button, Card, EmptyState, ErrorState, Item, PageHeader, PriorityBadge, Progress, SectionTitle, Skeleton, Stagger, TASK_STATUS, hueStyle } from '../../components/ui/core'
+import { Button, Card, EmptyState, ErrorState, Item, PageHeader, PriorityBadge, Progress, SectionTitle, Skeleton, SkeletonGrid, Stagger, TASK_STATUS, hueStyle } from '../../components/ui/core'
+import { progressOf, useProjectAccess, useProjects, useTasksByProject } from '../projects/hooks'
 import { TaskDrawer } from '../projects/TaskDrawer'
 
-const pct = (p: Project) => (p.taskCount ? (p.doneCount / p.taskCount) * 100 : 0)
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 const STORAGE_TONES = ['#c87d55', '#7f9a7b', '#d3a965', '#b9ac98']
 
 const more = (to: string, label: string) => <Link to={to} className="link flex items-center gap-1 text-sm">{label} <ArrowRight size={13} /></Link>
 
-function ProjectCard({ p, className }: { p: Project; className?: string }) {
-  const people = usePeople()
+function ProjectCard({ p, tasks }: { p: Project; tasks: Task[] | undefined }) {
+  const progress = progressOf(tasks ?? [])
   return (
-    <Link to={`/projects/${p.id}`} className={`block h-full ${className ?? ''}`}>
+    <Link to={`/projects/${p.id}`} className="block h-full">
       <Card hover className="flex h-full flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <span className="project-dot" style={hueStyle(p.hue)}><FolderKanban size={15} /></span>
-          <span className="text-xs text-muted">Due {fmtDate(p.dueDate)}</span>
+          <span className="text-xs text-muted">{p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>
         </div>
         <div>
           <h3 className="card-title">{p.name}</h3>
           <p className="mt-1 line-clamp-2 text-sm text-muted">{p.description}</p>
         </div>
         <div className="mt-auto space-y-2">
-          <Progress value={pct(p)} hue={p.hue} />
-          <div className="flex items-center justify-between">
-            <AvatarStack users={p.memberIds.map((id) => people.get(id))} />
-            <span className="text-xs text-muted">{p.doneCount} of {p.taskCount} done</span>
-          </div>
+          <Progress value={progress.value} hue={p.hue} />
+          <p className="text-right text-xs text-muted">{tasks ? `${progress.done} of ${progress.total} tasks ready` : 'Tasks not loaded'}</p>
         </div>
       </Card>
     </Link>
@@ -42,8 +39,7 @@ function ProjectCard({ p, className }: { p: Project; className?: string }) {
 }
 
 function TaskRows({ tasks, projects, onOpen }: { tasks: Task[]; projects: Project[]; onOpen: (t: Task) => void }) {
-  const me = useMe()
-  if (!tasks.length) return <EmptyState icon={<CheckCircle2 size={18} />} title="Nothing on your plate">Reserve an open task from any project board.</EmptyState>
+  if (!tasks.length) return <EmptyState icon={<CheckCircle2 size={18} />} title="Nothing on your plate">Open tasks assigned to you or reserved by you show up here.</EmptyState>
   return (
     <Stagger className="divide-y divide-line">
       {tasks.map((t) => (
@@ -52,10 +48,7 @@ function TaskRows({ tasks, projects, onOpen }: { tasks: Task[]; projects: Projec
             <span className={`status-ring tone-${TASK_STATUS[t.status].tone}`} aria-label={TASK_STATUS[t.status].label} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{t.title}</span>
-              <span className="flex items-center gap-1.5 text-xs text-muted">
-                {t.reservedById === me?.id && <><Bookmark size={11} className="text-accent" /> Reserved ·</>}
-                <span className="truncate">{projects.find((p) => p.id === t.projectId)?.name ?? TASK_STATUS[t.status].label}</span>
-              </span>
+              <span className="block truncate text-xs text-muted">{projects.find((p) => p.id === t.projectId)?.name ?? TASK_STATUS[t.status].label}</span>
             </span>
             <span className="hidden sm:block"><PriorityBadge value={t.priority} /></span>
             <span className={`w-24 shrink-0 text-right text-xs ${t.dueDate && daysUntil(t.dueDate) <= 0 ? 'font-semibold text-danger' : 'text-muted'}`}>{dueLabel(t.dueDate)}</span>
@@ -117,28 +110,46 @@ function Panel({ title, action, children, className }: { title: string; action?:
   )
 }
 
-function stats(d: DashboardData) {
-  return [
-    { label: 'Active projects', value: d.projects.length, icon: FolderKanban },
-    { label: 'My open tasks', value: d.tasks.length, icon: CheckCircle2 },
-    { label: 'Due this week', value: d.tasks.filter((t) => t.dueDate && daysUntil(t.dueDate) <= 7).length, icon: CalendarDays },
-    { label: 'Storage used', value: `${Math.round((d.storage.used / d.storage.limit) * 100)}%`, icon: Cloud },
-  ]
-}
+const RowsSkeleton = () => (
+  <div className="space-y-2.5" role="status" aria-label="Loading"><Skeleton className="h-11" /><Skeleton className="h-11" /><Skeleton className="h-11" /></div>
+)
 
-interface ViewProps { d: DashboardData; first: string; open: (t: Task) => void }
-
-/** Greeting, stat cards and a two-column bento grid. */
-function Overview({ d, first, open }: ViewProps) {
+/** Greeting, stat cards and a two-column bento grid. Each part loads and fails on its own. */
+export function Dashboard() {
   const { workspace } = useWorkspace()
   const navigate = useNavigate()
+  const me = useMe()
+  const [openTask, setOpenTask] = useState<{ id: string; projectId: string } | null>(null)
+
+  const projects = useProjects()
+  const all = projects.data ?? []
+  const active = all.filter((p) => p.status === 'active')
+  const tasks = useTasksByProject(all.filter((p) => p.status !== 'archived').map((p) => p.id))
+  const mine = [...tasks.byProject.values()].flat()
+    .filter((t) => t.assigneeId === me?.id && t.status !== 'ready')
+    .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+  const access = useProjectAccess()
+  // Events and storage belong to modules that aren't connected yet.
+  const sample = useQuery({ queryKey: ['dashboard', workspace.id], queryFn: () => workspaceApi.dashboard(workspace.id) })
+
+  const projectsReady = projects.isSuccess
+  const tasksReady = projectsReady && !!me && !tasks.isPending && !tasks.error
+  const storage = sample.data?.storage
+  const stats = [
+    { label: 'Active projects', value: projectsReady ? active.length : '—', icon: FolderKanban },
+    { label: 'My open tasks', value: tasksReady ? mine.length : '—', icon: CheckCircle2 },
+    { label: 'Due this week', value: tasksReady ? mine.filter((t) => t.dueDate && daysUntil(t.dueDate) <= 7).length : '—', icon: CalendarDays },
+    { label: 'Storage used', value: storage ? `${Math.round((storage.used / storage.limit) * 100)}%` : '—', icon: Cloud },
+  ]
+  const taskError = projects.error ?? tasks.error
+
   return (
     <>
-      <PageHeader eyebrow={workspace.name} title={`${greeting()}, ${first}`} description="Here’s what needs your attention today."
-        actions={<Button variant="primary" icon={<FolderKanban size={15} />} onClick={() => navigate('/projects?new=1')}>New project</Button>} />
+      <PageHeader eyebrow={workspace.name} title={`${greeting()}, ${me?.name.split(' ')[0] ?? ''}`} description="Here’s what needs your attention today."
+        actions={<Button variant="primary" icon={<FolderKanban size={15} />} disabled={!access.can('project.create')} onClick={() => navigate('/projects?new=1')}>New project</Button>} />
       <Stagger className="grid gap-4 lg:grid-cols-3">
         <div className="grid grid-cols-2 gap-4 lg:col-span-3 lg:grid-cols-4">
-          {stats(d).map((s) => (
+          {stats.map((s) => (
             <Item key={s.label}>
               <Card hover className="flex items-center justify-between p-4">
                 <div><p className="text-xs text-muted">{s.label}</p><p className="display mt-1 text-3xl">{s.value}</p></div>
@@ -149,33 +160,24 @@ function Overview({ d, first, open }: ViewProps) {
         </div>
         <Item className="lg:col-span-3">
           <SectionTitle title="Active projects" action={more('/projects', 'All projects')} />
-          {d.projects.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{d.projects.map((p) => <ProjectCard key={p.id} p={p} />)}</div>
+          {projects.isError && !projects.data ? <div className="card"><ErrorState error={projects.error} retry={() => void projects.refetch()} /></div>
+            : projects.isPending ? <SkeletonGrid count={3} item="h-44" />
+            : active.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{active.map((p) => <ProjectCard key={p.id} p={p} tasks={tasks.byProject.get(p.id)} />)}</div>
             : <div className="card"><EmptyState icon={<FolderKanban size={18} />} title="No active projects yet" /></div>}
         </Item>
-        <Panel title="My tasks" className="lg:col-span-2 lg:row-span-2"><TaskRows tasks={d.tasks} projects={d.projects} onOpen={open} /></Panel>
-        <Panel title="Upcoming" action={more('/calendar', 'Calendar')}><EventRows events={d.events} /></Panel>
-        <Panel title="Storage" action={more('/files', 'Files')}><StorageBar storage={d.storage} /></Panel>
+        <Panel title="My tasks" className="lg:col-span-2 lg:row-span-2">
+          {taskError ? <ErrorState error={taskError} retry={() => { void projects.refetch(); tasks.refetch() }} />
+            : !tasksReady ? <RowsSkeleton />
+            : <TaskRows tasks={mine} projects={all} onOpen={(t) => setOpenTask({ id: t.id, projectId: t.projectId })} />}
+        </Panel>
+        <Panel title="Upcoming" action={more('/calendar', 'Calendar')}>
+          {sample.isError ? <ErrorState error={sample.error} retry={() => void sample.refetch()} />
+            : !sample.data ? <RowsSkeleton /> : <EventRows events={sample.data.events} />}
+        </Panel>
+        <Panel title="Storage" action={more('/files', 'Files')}>
+          {storage ? <StorageBar storage={storage} /> : sample.isError ? <p className="text-sm text-muted">Storage figures aren’t available.</p> : <Skeleton className="h-24" />}
+        </Panel>
       </Stagger>
-    </>
-  )
-}
-
-export function Dashboard() {
-  const { workspace } = useWorkspace()
-  const me = useMe()
-  const [openTask, setOpenTask] = useState<{ id: string; projectId: string } | null>(null)
-  const query = useQuery({ queryKey: ['dashboard', workspace.id], queryFn: () => workspaceApi.dashboard(workspace.id) })
-  if (query.isError) return <ErrorState error={query.error} retry={() => query.refetch()} />
-  if (!query.data) return (
-    <div className="space-y-5" role="status" aria-label="Loading overview">
-      <Skeleton className="h-24 w-full" />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>
-      <div className="grid gap-4 lg:grid-cols-3"><Skeleton className="h-72 lg:col-span-2" /><Skeleton className="h-72" /></div>
-    </div>
-  )
-  return (
-    <>
-      <Overview d={query.data} first={me?.name.split(' ')[0] ?? ''} open={(t) => setOpenTask(t)} />
       <TaskDrawer taskId={openTask?.id ?? null} projectId={openTask?.projectId ?? null} onClose={() => setOpenTask(null)} />
     </>
   )

@@ -12,6 +12,45 @@ const at = (dayOffset: number, hour = 9, minute = 0) => {
 
 export const ME = 'u1'
 
+export type MockProjectStatus = 'planning' | 'active' | 'on_hold' | 'completed' | 'archived'
+export type MockTaskStatus = 'todo' | 'in_progress' | 'review' | 'done'
+
+export interface MockProject {
+  id: T.ID
+  workspaceId: T.ID
+  name: string
+  description: string
+  status: MockProjectStatus
+  hue: number
+  dueDate: string
+  memberIds: T.ID[]
+  taskCount: number
+  doneCount: number
+}
+
+export interface MockTask {
+  id: T.ID
+  workspaceId: T.ID
+  projectId: T.ID
+  title: string
+  description: string
+  status: MockTaskStatus
+  priority: T.Priority
+  dueDate: string | null
+  assigneeId: T.ID | null
+  reservedById: T.ID | null
+  /** Absent in data saved before task roles existed. */
+  assigneeRoleId?: T.ID | null
+  tags: string[]
+}
+
+/** Demo task roles and who holds them on any project they belong to. */
+export const TASK_ROLES: { id: T.ID; name: string; holderIds: T.ID[] }[] = [
+  { id: 'role-designer', name: 'Designer', holderIds: ['u1', 'u5'] },
+  { id: 'role-developer', name: 'Developer', holderIds: ['u2', 'u4', 'u10'] },
+  { id: 'role-tester', name: 'Tester', holderIds: ['u6'] },
+]
+
 function user(
   id: string, name: string, title: string, hue: number,
   systemRole: T.SystemRole = 'user', active = true, twoFactor: T.TwoFactorMethod = null,
@@ -60,8 +99,8 @@ const members = [
   member('w2', 'u4', 'owner', 500), member('w2', 'u1', 'admin', 200), member('w2', 'u9', 'member', 120), member('w2', 'u10', 'member', 60),
 ]
 
-type ProjectRow = Omit<T.Project, 'taskCount' | 'doneCount'>
-const project = (id: string, workspaceId: string, name: string, status: T.ProjectStatus, hue: number, due: number, memberIds: string[], description: string): ProjectRow =>
+type ProjectRow = Omit<MockProject, 'taskCount' | 'doneCount'>
+const project = (id: string, workspaceId: string, name: string, status: MockProjectStatus, hue: number, due: number, memberIds: string[], description: string): ProjectRow =>
   ({ id, workspaceId, name, status, hue, dueDate: at(due), memberIds, description })
 
 const projects: ProjectRow[] = [
@@ -76,15 +115,15 @@ const projects: ProjectRow[] = [
 
 let taskSeq = 0
 const task = (
-  projectId: string, title: string, status: T.TaskStatus, priority: T.Priority,
+  projectId: string, title: string, status: MockTaskStatus, priority: T.Priority,
   due: number | null, assigneeId: string | null, tags: string[] = [], reservedById: string | null = null,
-): T.Task => ({
+): MockTask => ({
   id: `t${++taskSeq}`, projectId, workspaceId: projects.find((p) => p.id === projectId)!.workspaceId,
   title, status, priority, dueDate: due === null ? null : at(due, 17), assigneeId, reservedById, tags,
   description: `${title}. Outline the approach, share a first pass with the team, and note open questions before moving it to review.`,
 })
 
-const tasks: T.Task[] = [
+const tasks: MockTask[] = [
   task('p1', 'Audit current page performance', 'done', 'medium', -6, 'u2', ['research']),
   task('p1', 'Draft new homepage narrative', 'review', 'high', 1, 'u7', ['content']),
   task('p1', 'Design the editorial grid', 'in_progress', 'high', 3, 'u1', ['design']),

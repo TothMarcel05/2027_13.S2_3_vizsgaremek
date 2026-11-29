@@ -12,7 +12,8 @@ namespace PROTOTYPE_backend.DTOs.Project
      string? Description,
      byte Priority,
      DateTime? DueDate,
-     Guid? AssigneeId = null);
+     Guid? AssigneeId = null,
+     Guid? AssigneeRoleId = null);
 
     public record UpdateProjectDto(
         [Required] string Name,
@@ -27,7 +28,8 @@ namespace PROTOTYPE_backend.DTOs.Project
         sbyte Priority,
         sbyte Status,
         DateOnly? DueDate,
-        Guid? AssigneeUserId
+        Guid? AssigneeUserId,
+        Guid? AssigneeRoleId = null
     );
 
     #endregion
@@ -51,6 +53,12 @@ namespace PROTOTYPE_backend.DTOs.Project
         DateTime? updatedAt
     );
 
+    public record ProjectRoleDto(
+        Guid id,
+        string name,
+        int memberCount
+    );
+
     public record ProjectTaskListDto(
         Guid id,
         Guid projectId,
@@ -60,7 +68,8 @@ namespace PROTOTYPE_backend.DTOs.Project
         sbyte status,
         DateOnly? dueDate,
         Guid? assigneeUserId,
-        DateTime? createdAt
+        DateTime? createdAt,
+        Guid? assigneeRoleId
     );
 
     public record ProjectTaskResponseDto(
@@ -72,7 +81,8 @@ namespace PROTOTYPE_backend.DTOs.Project
         sbyte status,
         DateOnly? dueDate,
         Guid? assigneeUserId,
-        DateTime? createdAt
+        DateTime? createdAt,
+        Guid? assigneeRoleId
     );
 
 

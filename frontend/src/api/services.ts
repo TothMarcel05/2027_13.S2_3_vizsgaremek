@@ -1,8 +1,13 @@
 /**
- * The modules that aren't connected yet. `http` answers them from the mock in both modes; their paths
- * and shapes are assumptions to replace when each is connected. Module 2 lives in `workspaces.ts`.
+ * Module 3 (projects and tasks) follows ProjectController and WorkspaceController; with
+ * VITE_USE_MOCK=true `projectsMock.ts` stands in. Every other service here isn't connected yet:
+ * `http` answers it from the mock in both modes, and its paths and shapes are assumptions to replace
+ * when it is connected. Module 2 lives in `workspaces.ts`.
  */
-import { http } from './client'
+import { http, request, USE_MOCK, type Query, type RequestOptions } from './client'
+import { getWorkspaceToken, workspaceRequest } from './workspaceToken'
+import { mockProjectService, mockTaskService } from './projectsMock'
+import { hueFrom } from '../lib/utils'
 import type * as T from './types'
 
 /** Sample data only. `members` feeds the names and avatars on the sample screens. */
@@ -16,22 +21,165 @@ export const workspaceApi = {
     http.post<void>(`/invitations/${invId}/${accept ? 'accept' : 'decline'}`),
 }
 
-export const projectApi = {
-  list: (ws: T.ID) => http.get<T.Project[]>(`/workspaces/${ws}/projects`),
-  get: (id: T.ID) => http.get<T.Project>(`/projects/${id}`),
-  create: (ws: T.ID, data: Partial<T.Project>) => http.post<T.Project>(`/workspaces/${ws}/projects`, data),
-  update: (id: T.ID, data: Partial<T.Project>) => http.patch<T.Project>(`/projects/${id}`, data),
-  remove: (id: T.ID) => http.delete<void>(`/projects/${id}`),
+/* ---------- Module 3: projects & tasks ---------- */
+
+export const PROJECT_STATUS_CODE: Record<T.ProjectStatus, number> = {
+  planned: 1, active: 2, on_hold: 3, completed: 4, archived: 5,
+}
+export const TASK_STATUS_CODE: Record<T.TaskStatus, number> = { planning: 1, in_progress: 2, ready: 3 }
+export const PRIORITY_CODE: Record<T.Priority, number> = { low: 1, medium: 2, high: 3, urgent: 4 }
+
+function fromCode<K extends string>(codes: Record<K, number>, code: number, fallback: K): K {
+  return (Object.keys(codes) as K[]).find((key) => codes[key] === code) ?? fallback
 }
 
-export const taskApi = {
-  list: (projectId: T.ID) => http.get<T.Task[]>(`/projects/${projectId}/tasks`),
-  create: (projectId: T.ID, data: Partial<T.Task>) => http.post<T.Task>(`/projects/${projectId}/tasks`, data),
-  update: (id: T.ID, data: Partial<T.Task>) => http.patch<T.Task>(`/tasks/${id}`, data),
-  reserve: (id: T.ID) => http.post<T.Task>(`/tasks/${id}/reserve`),
-  unreserve: (id: T.ID) => http.post<T.Task>(`/tasks/${id}/unreserve`),
-  remove: (id: T.ID) => http.delete<void>(`/tasks/${id}`),
+const toProject = (dto: T.WorkspaceProjectResponseDto): T.Project => ({
+  id: dto.projectId, workspaceId: dto.workspaceId, name: dto.projectName, description: dto.description ?? '',
+  status: fromCode(PROJECT_STATUS_CODE, dto.status, 'planned'), deadline: dto.deadline, hue: hueFrom(dto.projectId),
+})
+
+const toProjectDetails = (id: T.ID, dto: T.ProjectDataDto): T.ProjectDetails => ({
+  id, name: dto.projectName, description: dto.description ?? '',
+  status: fromCode(PROJECT_STATUS_CODE, dto.status, 'planned'), deadline: dto.deadline, ownerId: dto.ownerId,
+  hue: hueFrom(id),
+})
+
+const toTask = (dto: T.ProjectTaskDto): T.Task => ({
+  id: dto.id, projectId: dto.projectId, title: dto.title, description: dto.description ?? '',
+  status: fromCode(TASK_STATUS_CODE, dto.status, 'planning'),
+  priority: fromCode(PRIORITY_CODE, dto.priority, 'medium'),
+  dueDate: dto.dueDate, assigneeId: dto.assigneeUserId, assigneeRoleId: dto.assigneeRoleId, createdAt: dto.createdAt,
+})
+
+/** The largest page `GET /workspaces/{id}/projects` accepts. */
+const PAGE_SIZE = 100
+
+/** Permission-protected endpoints need the workspace token, not the login token. */
+const scoped = <R>(workspaceId: T.ID, options: RequestOptions) => workspaceRequest<R>(workspaceId, options)
+
+export interface ProjectService {
+  list: (workspaceId: T.ID) => Promise<T.Project[]>
+  get: (id: T.ID) => Promise<T.ProjectDetails>
+  access: (workspaceId: T.ID) => Promise<T.ProjectAccess>
+  /** New projects always start as planned. */
+  create: (workspaceId: T.ID, input: T.ProjectInput, ownerId: T.ID | null) => Promise<{ id: T.ID }>
+  update: (workspaceId: T.ID, id: T.ID, patch: T.ProjectPatch) => Promise<void>
+  /** Soft delete. */
+  remove: (workspaceId: T.ID, id: T.ID) => Promise<void>
 }
+
+export interface TaskService {
+  list: (projectId: T.ID) => Promise<T.Task[]>
+  /** The roles a task can be restricted to. Needs `task.create` or `task.edit`. */
+  roles: (workspaceId: T.ID, projectId: T.ID) => Promise<T.TaskRole[]>
+  /** New tasks always start in planning. */
+  create: (workspaceId: T.ID, projectId: T.ID, input: T.TaskInput) => Promise<{ id: T.ID }>
+  update: (workspaceId: T.ID, id: T.ID, patch: T.TaskPatch) => Promise<void>
+  setStatus: (workspaceId: T.ID, id: T.ID, status: T.TaskStatus) => Promise<void>
+  /** Permanent. */
+  remove: (workspaceId: T.ID, id: T.ID) => Promise<void>
+  reserve: (workspaceId: T.ID, projectId: T.ID, id: T.ID, userId: T.ID) => Promise<void>
+  unreserve: (workspaceId: T.ID, projectId: T.ID, id: T.ID, userId: T.ID) => Promise<void>
+}
+
+const getProject = async (id: T.ID) =>
+  toProjectDetails(id, await request<T.ProjectDataDto>({ method: 'GET', path: `/projects/${id}` }))
+
+const getTask = async (id: T.ID) =>
+  toTask(await request<T.ProjectTaskDto>({ method: 'GET', path: `/projects/tasks/${id}` }))
+
+const apiProjectService: ProjectService = {
+  async list(workspaceId) {
+    const rows: T.WorkspaceProjectResponseDto[] = []
+    for (let page = 1; ; page++) {
+      const query: Query = { page, limit: PAGE_SIZE }
+      const batch = await request<T.WorkspaceProjectResponseDto[]>(
+        { method: 'GET', path: `/workspaces/${workspaceId}/projects`, query })
+      rows.push(...batch)
+      if (batch.length < PAGE_SIZE) return rows.map(toProject)
+    }
+  },
+
+  get: getProject,
+
+  async access(workspaceId) {
+    const { isSystemAdmin, permissions, projectPermissions } = await getWorkspaceToken(workspaceId, true)
+    return { isSystemAdmin, permissions, projectPermissions }
+  },
+
+  async create(workspaceId, input, ownerId) {
+    const body: T.CreateProjectDto = {
+      name: input.name, description: input.description || null, deadline: input.deadline, ownerId,
+    }
+    const created = await scoped<T.WorkspaceProjectResponseDto>(
+      workspaceId, { method: 'POST', path: `/workspaces/${workspaceId}/project`, body })
+    return { id: created.projectId }
+  },
+
+  // PUT replaces every field, so unchanged ones are read fresh rather than taken from the cache.
+  async update(workspaceId, id, patch) {
+    const next = { ...await getProject(id), ...patch }
+    const body: T.UpdateProjectDto = {
+      name: next.name, description: next.description || null, status: PROJECT_STATUS_CODE[next.status],
+      deadline: next.deadline,
+    }
+    await scoped(workspaceId, { method: 'PUT', path: `/projects/${id}`, body })
+  },
+
+  remove: (workspaceId, id) => scoped<void>(workspaceId, { method: 'DELETE', path: `/projects/${id}` }),
+}
+
+const apiTaskService: TaskService = {
+  async list(projectId) {
+    const rows = await request<T.ProjectTaskDto[]>({ method: 'GET', path: `/projects/${projectId}/tasks` })
+    // The endpoint has no ordering of its own.
+    return rows.map(toTask).sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id))
+  },
+
+  roles: (workspaceId, projectId) =>
+    scoped<T.ProjectRoleDto[]>(workspaceId, { method: 'GET', path: `/projects/${projectId}/roles` }),
+
+  async create(workspaceId, projectId, input) {
+    const body: T.CreateTaskRequestDto = {
+      title: input.title, description: input.description || null, priority: PRIORITY_CODE[input.priority],
+      dueDate: input.dueDate, assigneeId: input.assigneeId, assigneeRoleId: input.assigneeRoleId,
+    }
+    const created = await scoped<{ id: string }>(
+      workspaceId, { method: 'POST', path: `/projects/${projectId}/task`, body })
+    return { id: created.id }
+  },
+
+  // Reading first keeps a teammate's recent change, such as a reservation, from being overwritten.
+  async update(workspaceId, id, patch) {
+    const next = { ...await getTask(id), ...patch }
+    const body: T.UpdateTaskDto = {
+      title: next.title, description: next.description || null, priority: PRIORITY_CODE[next.priority],
+      status: TASK_STATUS_CODE[next.status], dueDate: next.dueDate, assigneeUserId: next.assigneeId,
+      assigneeRoleId: next.assigneeRoleId,
+    }
+    await scoped(workspaceId, { method: 'PUT', path: `/projects/tasks/${id}`, body })
+  },
+
+  async setStatus(workspaceId, id, status) {
+    const body: T.UpdateTaskStatusDto = { newStatus: TASK_STATUS_CODE[status] }
+    await scoped(workspaceId, { method: 'PUT', path: `/projects/task/${id}/status`, body })
+  },
+
+  remove: (workspaceId, id) => scoped<void>(workspaceId, { method: 'DELETE', path: `/projects/tasks/${id}` }),
+
+  async reserve(workspaceId, projectId, id, userId) {
+    const body: T.ReserveTaskDto = { id, projectId, assigneeId: userId }
+    await scoped(workspaceId, { method: 'POST', path: '/workspaces/tasks/reserve', body })
+  },
+
+  async unreserve(workspaceId, projectId, id, userId) {
+    const body: T.ReserveTaskDto = { id, projectId, assigneeId: userId }
+    await scoped(workspaceId, { method: 'POST', path: '/workspaces/tasks/unreserve', body })
+  },
+}
+
+export const projectApi: ProjectService = USE_MOCK ? mockProjectService : apiProjectService
+export const taskApi: TaskService = USE_MOCK ? mockTaskService : apiTaskService
 
 export const chatApi = {
   channels: (ws: T.ID) => http.get<T.Channel[]>(`/workspaces/${ws}/channels`),

@@ -1,7 +1,7 @@
 /** In-browser stand-in for the REST API. The route table doubles as the backend contract. */
 import { ApiError } from '../client'
 import type * as T from '../types'
-import { ME, seed, type Db } from './db'
+import { ME, TASK_ROLES, seed, type Db, type MockProject, type MockTask } from './db'
 import { registerAuthRoutes } from './auth'
 
 // Persisted per tab so edits survive reloads.
@@ -31,7 +31,7 @@ const without = <X extends { id: string }>(list: X[], id: string) => list.filter
 const me = () => find(db.users, ME)
 const fail = (message: string, status = 400): never => { throw new ApiError(status, message) }
 
-const withCounts = (p: Db['projects'][number]): T.Project => {
+const withCounts = (p: Db['projects'][number]): MockProject => {
   const mine = db.tasks.filter((t) => t.projectId === p.id)
   return { ...p, taskCount: mine.length, doneCount: mine.filter((t) => t.status === 'done').length }
 }
@@ -108,10 +108,6 @@ on('GET', '/workspaces/:ws/dashboard', ({ p }) => {
   const w = find(db.workspaces, p[0])
   const split = [['Design files', 0.46], ['Documents', 0.21], ['Media', 0.24], ['Other', 0.09]] as const
   return {
-    projects: db.projects.filter((x) => x.workspaceId === w.id && x.status === 'active').map(withCounts),
-    tasks: db.tasks
-      .filter((t) => t.workspaceId === w.id && t.status !== 'done' && (t.assigneeId === ME || t.reservedById === ME))
-      .sort((a, b) => (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9')),
     events: db.events.filter((e) => e.workspaceId === w.id && e.end >= now()).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5),
     storage: { used: w.storageUsed, limit: w.storageLimit, breakdown: split.map(([label, f]) => ({ label, bytes: w.storageUsed * f })) },
   } satisfies T.DashboardData
@@ -173,18 +169,41 @@ on('DELETE', '/projects/:id', ({ p }) => {
   db.projects = without(db.projects, p[0])
   db.tasks = db.tasks.filter((t) => t.projectId !== p[0])
 })
+const holdsRole = (projectId: string, roleId: string, userId: string) =>
+  find(db.projects, projectId).memberIds.includes(userId) && !!TASK_ROLES.find((r) => r.id === roleId)?.holderIds.includes(userId)
+/** As the backend does: the role must exist, and whoever is assigned must hold it on the project. */
+function checkTaskRole(projectId: string, roleId: string | null | undefined, assigneeId: string | null | undefined) {
+  if (!roleId) return
+  if (!TASK_ROLES.some((r) => r.id === roleId)) fail('That role doesn’t exist.')
+  if (assigneeId && !holdsRole(projectId, roleId, assigneeId)) fail('The assignee needs the task’s role on this project.')
+}
+// The demo user owns or administers every seeded workspace, so no task is hidden from them.
+on('GET', '/projects/:id/roles', ({ p }) => {
+  const { memberIds } = find(db.projects, p[0])
+  return TASK_ROLES.map(({ id, name, holderIds }) => ({ id, name, memberCount: holderIds.filter((u) => memberIds.includes(u)).length }))
+})
 on('GET', '/projects/:id/tasks', ({ p }) => db.tasks.filter((t) => t.projectId === p[0]))
 on('POST', '/projects/:id/tasks', ({ p, body }) => {
   if (!body.title?.trim()) fail('Give the task a title.')
-  const t: T.Task = { id: uid('t'), projectId: p[0], workspaceId: find(db.projects, p[0]).workspaceId, title: body.title.trim(), description: body.description ?? '', status: body.status ?? 'todo', priority: body.priority ?? 'medium', dueDate: body.dueDate || null, assigneeId: body.assigneeId || null, reservedById: null, tags: body.tags ?? [] }
+  checkTaskRole(p[0], body.assigneeRoleId, body.assigneeId)
+  const t: MockTask = { assigneeRoleId: body.assigneeRoleId || null, id: uid('t'), projectId: p[0], workspaceId: find(db.projects, p[0]).workspaceId, title: body.title.trim(), description: body.description ?? '', status: body.status ?? 'todo', priority: body.priority ?? 'medium', dueDate: body.dueDate || null, assigneeId: body.assigneeId || null, reservedById: null, tags: body.tags ?? [] }
   db.tasks.push(t)
   return t
 })
-on('PATCH', '/tasks/:id', ({ p, body }) => Object.assign(find(db.tasks, p[0]), body))
+on('PATCH', '/tasks/:id', ({ p, body }) => {
+  const t = find(db.tasks, p[0])
+  const roleId = body.assigneeRoleId !== undefined ? body.assigneeRoleId : t.assigneeRoleId
+  const assigneeId = body.assigneeId !== undefined ? body.assigneeId : t.reservedById ?? t.assigneeId
+  const changed = roleId !== t.assigneeRoleId || assigneeId !== (t.reservedById ?? t.assigneeId)
+  if (changed) checkTaskRole(t.projectId, roleId, assigneeId)
+  return Object.assign(t, body)
+})
 on('POST', '/tasks/:id/reserve', ({ p }) => {
   const t = find(db.tasks, p[0])
   if (t.reservedById && t.reservedById !== ME) fail('Someone else already reserved this task.', 409)
   if (t.assigneeId && t.assigneeId !== ME) fail('This task is assigned to a teammate.', 409)
+  if (t.assigneeRoleId && !holdsRole(t.projectId, t.assigneeRoleId, ME)) fail('You don’t have the role this task is for.', 403)
+  if (t.status === 'done') fail('A finished task can’t be reserved.', 409)
   return Object.assign(t, { reservedById: ME, assigneeId: ME })
 })
 on('POST', '/tasks/:id/unreserve', ({ p }) => Object.assign(find(db.tasks, p[0]), { reservedById: null, assigneeId: null }))
@@ -276,7 +295,7 @@ on('GET', '/workspaces/:ws/trash', ({ p }) => {
 })
 on('POST', '/trash/:id/restore', ({ p }) => {
   const item = find(db.trash, p[0])
-  const data = item.payload as { project?: Db['projects'][number]; tasks?: T.Task[]; files?: T.FileNode[]; event?: T.CalendarEvent }
+  const data = item.payload as { project?: Db['projects'][number]; tasks?: MockTask[]; files?: T.FileNode[]; event?: T.CalendarEvent }
   if (item.type === 'task' && data.tasks && !db.projects.some((x) => x.id === data.tasks![0].projectId)) fail('Restore the parent project first.', 409)
   if (data.project) db.projects.push(data.project)
   if (data.tasks) db.tasks.push(...data.tasks)

@@ -10,6 +10,8 @@ import type { WorkspaceTokenDto } from './workspaceTypes'
 
 export interface WorkspaceClaims {
   permissions: string[]
+  /** Project-level codes by project id; a key means the user is a member of that project. */
+  projectPermissions: Record<string, string[]>
   isSystemAdmin: boolean
   /** Epoch milliseconds; 0 when the token names no expiry. */
   expiresAt: number
@@ -24,6 +26,8 @@ const ROLE_CLAIMS = ['role', 'http://schemas.microsoft.com/ws/2008/06/identity/c
 const EXPIRY_MARGIN = 30_000
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+const codes = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((p): p is string => typeof p === 'string') : []
 
 function decodePayload(token: string): Record<string, unknown> {
   const part = token.split('.')[1] ?? ''
@@ -42,9 +46,12 @@ export function readClaims(token: string, workspaceId: string): WorkspaceClaims 
     const payload = decodePayload(token)
     const raw = payload.all_roles_permissions
     const map: unknown = typeof raw === 'string' ? JSON.parse(raw) : {}
-    const list: unknown = isRecord(map) ? map[workspaceId.toLowerCase()] : undefined
+    const entries = isRecord(map) ? map : {}
+    const own = workspaceId.toLowerCase()
     return {
-      permissions: Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [],
+      permissions: codes(entries[own]),
+      projectPermissions: Object.fromEntries(
+        Object.entries(entries).filter(([key]) => key !== own).map(([key, value]) => [key, codes(value)])),
       isSystemAdmin: ROLE_CLAIMS.some((claim) => String(payload[claim]) === String(GLOBAL_ROLE.systemAdmin)),
       expiresAt: typeof payload.exp === 'number' ? payload.exp * 1000 : 0,
     }

@@ -67,6 +67,28 @@ public class PermissionHandler : AuthorizationHandler<PermissionRequirement>
             var httpContext = _httpContextAccessor.HttpContext;
             var activeWorkspaceId = context.User.FindFirstValue("active_workspace_id");
 
+            // Projekthez kötött művelet, ahol a projekt nincs az útvonalban: a projekt vagy a saját munkaterülete számít.
+            if (context.Resource is ProjectScopedResource scoped)
+            {
+                var scopedWorkspaceId = await _db.Projects.AsNoTracking()
+                    .Where(p => p.Id == scoped.ProjectId)
+                    .Select(p => (Guid?)p.WorkspaceId)
+                    .FirstOrDefaultAsync();
+
+                // Nem létező projektnél az aktív munkaterületre esünk vissza, így a végpont a megfelelő 404-et adja.
+                var workspaceKey = scopedWorkspaceId?.ToString() ?? activeWorkspaceId;
+
+                if (Grants(scoped.ProjectId.ToString()) || (workspaceKey != null && Grants(workspaceKey)))
+                {
+                    context.Succeed(requirement);
+                }
+                return;
+
+                bool Grants(string key) =>
+                    rolesAndPermissions.TryGetValue(key, out var granted)
+                    && granted.Contains(requirement.Permission);
+            }
+
             // Munkaterülethez tartozó elem: a jogosultság csak az elem saját munkaterületére érvényes.
             if (context.Resource is WorkspaceOwnedResource owned)
             {
