@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.DTOs.Auth;
 using PROTOTYPE_backend.DTOs.Workspace;
 using PROTOTYPE_backend.Extensions;
@@ -17,10 +18,12 @@ namespace PROTOTYPE_backend.Controllers
     public class WorkspaceController : ControllerBase
     {
         private readonly IWorkspaceService _workspaceService;
+        private readonly IAuthorizationService _authorizationService;
 
-        public WorkspaceController(IWorkspaceService workspaceService)
+        public WorkspaceController(IWorkspaceService workspaceService, IAuthorizationService authorizationService)
         {
             _workspaceService = workspaceService;
+            _authorizationService = authorizationService;
         }
 
         // Munkaterület adatait csak a tulajdonos, a tagok és a SystemAdmin olvashatják
@@ -237,13 +240,15 @@ namespace PROTOTYPE_backend.Controllers
 
         // 14. FELADAT LEFOGLALÁSA
         [HttpPost("tasks/reserve")]
-        [Authorize(Policy = "task.reserve")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> ReserveTask([FromBody] ReserveTaskDto dto)
         {
+            // A projekt a kérés törzsében érkezik, ezért a jogosultságot itt, a projektre ellenőrizzük
+            await _authorizationService.EnsureProjectPermissionAsync(User, "task.reserve", dto.projectId);
+
             var currentUserId = User.GetUserId();
             var secureDto = dto with { assigneeId = currentUserId };
 
@@ -255,13 +260,15 @@ namespace PROTOTYPE_backend.Controllers
 
         // 15. FELADAT LEFOGLALÁSÁNAK LEMONDÁSA
         [HttpPost("tasks/unreserve")]
-        [Authorize(Policy = "task.reserve")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> UnReserveTask([FromBody] ReserveTaskDto dto)
         {
+            // A projekt a kérés törzsében érkezik, ezért a jogosultságot itt, a projektre ellenőrizzük
+            await _authorizationService.EnsureProjectPermissionAsync(User, "task.reserve", dto.projectId);
+
             var currentUserId = User.GetUserId();
             var secureDto = dto with { assigneeId = currentUserId };
 
