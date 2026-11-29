@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.DTOs.Project;
 using PROTOTYPE_backend.DTOs.Workspace;
 using PROTOTYPE_backend.Extensions;
@@ -21,9 +22,12 @@ namespace PROTOTYPE_backend.Controllers
         private readonly ILogger<ProjectController> _logger;
 
         private readonly IWorkspaceService _workspaceService;
+        private readonly IAuthorizationService _authorizationService;
 
-        public ProjectController(IProjectService projectService, ILogger<ProjectController> logger, IWorkspaceService workspaceService)
+        public ProjectController(IProjectService projectService, ILogger<ProjectController> logger, IWorkspaceService workspaceService,
+            IAuthorizationService authorizationService)
         {
+            _authorizationService = authorizationService;
             _workspaceService = workspaceService;
             _projectService = projectService;
             _logger = logger;
@@ -34,6 +38,9 @@ namespace PROTOTYPE_backend.Controllers
             User.IsSystemAdmin()
                 ? Task.CompletedTask
                 : _projectService.EnsureProjectAccessAsync(projectId, User.GetUserId());
+
+        // A szerepkör szerinti feladatszűrés alanya; SystemAdmin esetén nincs szűrés
+        private Guid? TaskViewerId => User.IsSystemAdmin() ? null : User.GetUserId();
 
         // 1. MUNKATERÜLET PROJEKTJEINEK LISTÁZÁSA ([Authorize])
         [HttpGet("{workspaceId:guid}/projects")]
@@ -88,7 +95,7 @@ namespace PROTOTYPE_backend.Controllers
         {
             await EnsureCanReadProjectAsync(projectId);
 
-            var tasks = await _projectService.GetProjectTasksAsync(projectId, status, priority);
+            var tasks = await _projectService.GetProjectTasksAsync(projectId, TaskViewerId, status, priority);
             return Ok(tasks);
             
         }
@@ -108,6 +115,7 @@ namespace PROTOTYPE_backend.Controllers
             }
 
             await EnsureCanReadProjectAsync(task.projectId);
+            await _projectService.EnsureTaskVisibleAsync(taskId, TaskViewerId);
 
             return Ok(task);
             
@@ -128,7 +136,7 @@ namespace PROTOTYPE_backend.Controllers
                 return BadRequest(new { error = new { message = "A feladat címe nem lehet üres.", code = "ERVENYTELEN_KERES" } });
             }
 
-            var task = await _projectService.CreateTaskAsync(projectId, dto.Title, dto.Description, dto.Priority, dto.DueDate, dto.AssigneeId);
+            var task = await _projectService.CreateTaskAsync(projectId, dto.Title, dto.Description, dto.Priority, dto.DueDate, dto.AssigneeId, User.GetUserId(), dto.AssigneeRoleId);
             return CreatedAtAction(nameof(GetProjectTask), new { taskId = task.Id }, task);
             
         }
@@ -143,6 +151,8 @@ namespace PROTOTYPE_backend.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> UpdateTaskStatus(Guid taskId, [FromBody] ProjectDtos dto)
         {
+            await _projectService.EnsureTaskVisibleAsync(taskId, TaskViewerId);
+
             var success = await _projectService.UpdateTaskStatusAsync(taskId, dto.NewStatus);
             if (!success)
             {
@@ -195,6 +205,8 @@ namespace PROTOTYPE_backend.Controllers
                 return BadRequest(new { error = new { message = "A feladat címe nem lehet üres.", code = "ERVENYTELEN_KERES" } });
             }
 
+            await _projectService.EnsureTaskVisibleAsync(taskId, TaskViewerId);
+
             var updatedTask = await _projectService.UpdateTaskAsync(taskId, dto);
             if (updatedTask == null)
             {
@@ -235,6 +247,8 @@ namespace PROTOTYPE_backend.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> DeleteTask(Guid taskId)
         {
+            await _projectService.EnsureTaskVisibleAsync(taskId, TaskViewerId);
+
             var success = await _projectService.DeleteTaskAsync(taskId);
             if (!success)
             {
@@ -242,7 +256,26 @@ namespace PROTOTYPE_backend.Controllers
             }
 
             return NoContent();
-            
+
+        }
+
+        // 11. FELADATHOZ VÁLASZTHATÓ SZEREPKÖRÖK
+        [HttpGet("{projectId:guid}/roles")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetProjectRoles(Guid projectId)
+        {
+            // Feladatot létrehozni vagy szerkeszteni jogosultak kérhetik le; a két jogosultság közül egy elég
+            var resource = new ProjectScopedResource(projectId);
+            if (!(await _authorizationService.AuthorizeAsync(User, resource, "task.create")).Succeeded
+                && !(await _authorizationService.AuthorizeAsync(User, resource, "task.edit")).Succeeded)
+            {
+                throw new UnauthorizedAccessException("Nincs jogosultságod a művelet végrehajtásához.");
+            }
+
+            return Ok(await _projectService.GetProjectRolesAsync(projectId));
         }
     }
 }

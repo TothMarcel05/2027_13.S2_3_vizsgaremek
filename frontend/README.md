@@ -27,8 +27,9 @@ Open http://localhost:5173.
 
 - Auth, session and profile.
 - Workspaces (list, create, rename, delete), members and roles, and outgoing workspace invitations.
+- Projects and tasks, including reserving tasks, and the projects and tasks on the overview.
 
-**Sample data in both modes:** projects, tasks, files, chat, calendar, notifications, trash, the dashboard and
+**Sample data in both modes:** files, chat, calendar, notifications, trash, the overview's events and storage, and
 admin. With the real API every workspace shows the same demo content, kept in the browser; nothing there is sent
 to the server. Incoming invitations and ownership transfer are shown in demo mode only.
 
@@ -40,9 +41,16 @@ to the server. Incoming invitations and ownership transfer are shown in demo mod
 - `src/api/workspaceToken.ts`: the workspace-scoped token from `POST /workspaces/{id}/switch`. Permission-protected
   endpoints need it, and the UI reads its permissions to enable or disable controls.
 - `src/api/sample.ts`: shows demo content under real workspace and user ids.
-- `src/api/services.ts`, `src/api/types.ts`: the not yet connected modules.
+- `src/api/services.ts`, `src/api/types.ts`: projects and tasks (with `projectsMock.ts` for demo mode), and the
+  not yet connected modules.
 
-Backend limits visible in the UI: the member list has no email addresses; role names are only readable with
+Tasks can be restricted to a role. The server hides them from other members and checks the role on reservation.
+The app doesn't know your own project roles, and the role list is only readable with `task.create` or
+`task.edit`, so others see a restricted task without its role's name.
+
+Backend limits visible in the UI: there are no endpoints for project members, task comments or project labels, so
+the UI has none; projects have no colour; assignees are named from the workspace member list; the member list has
+no email addresses; role names are only readable with
 `workspace.roles.manage`; a workspace's description is never returned, so saving workspace details replaces it.
 
 Tokens come back in the response body, so they are readable by scripts on this origin. Permission checks in

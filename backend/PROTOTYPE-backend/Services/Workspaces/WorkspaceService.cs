@@ -134,7 +134,10 @@ namespace PROTOTYPE_backend.Services.Workspaces
 
             if (status.HasValue) query = query.Where(p => p.Status == status.Value);
 
+            // Rendezés nélkül a lapozás nem determinisztikus
             return await query
+                .OrderBy(p => p.CreatedAt)
+                .ThenBy(p => p.Id)
                 .Skip((page - 1) * limit)
                 .Take(limit)
                 .Select(p => new WorkspaceProjectResponseDto(p.WorkspaceId, p.Id, p.Name, p.Status, p.Description, p.Deadline))
@@ -158,6 +161,18 @@ namespace PROTOTYPE_backend.Services.Workspaces
 
         public async Task<WorkspaceProjectResponseDto> CreateProjectAsync(Guid workspaceId, CreateProjectDto dto)
         {
+            if (!await _context.Workspaces.AnyAsync(w => w.Id == workspaceId && w.DeletedAt == null))
+                throw new KeyNotFoundException("A megadott munkaterület nem található.");
+
+            if (dto.name.Length > 255)
+                throw new ArgumentException("A projekt neve legfeljebb 255 karakter lehet.");
+
+            if (dto.ownerId.HasValue && !await _context.AppUsers.AnyAsync(u =>
+                    u.Id == dto.ownerId && u.DeletedAt == null
+                    && _context.Workspaces.Any(w => w.Id == workspaceId
+                        && (w.OwnerId == u.Id || w.WorkspaceMembers.Any(m => m.UserId == u.Id)))))
+                throw new ArgumentException("A projekt felelősének a munkaterület tagjának kell lennie.");
+
             var project = new Project
             {
                 WorkspaceId = workspaceId,
@@ -448,7 +463,8 @@ namespace PROTOTYPE_backend.Services.Workspaces
 
             // 2. Feladat lekérdezése úgy, hogy biztosan az adott projekthez tartozzon
             var task = await _context.ProjectTasks
-                .FirstOrDefaultAsync(t => t.Id == dto.id && t.ProjectId == dto.projectId);
+                .FirstOrDefaultAsync(t => t.Id == dto.id && t.ProjectId == dto.projectId
+                    && t.DeletedAt == null && t.Project.DeletedAt == null);
 
             if (task == null)
             {
@@ -469,7 +485,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
             var isEligible = await _context.ProjectMembers.AnyAsync(pm =>
                 pm.ProjectId == dto.projectId &&
                 pm.UserId == user.Id &&
-                (pm.RoleId == task.AssigneeRoleId));
+                (task.AssigneeRoleId == null || pm.RoleId == task.AssigneeRoleId));
 
             if (!isEligible)
             {
@@ -478,16 +494,36 @@ namespace PROTOTYPE_backend.Services.Workspaces
                 throw new UnauthorizedAccessException("A felhasználó nem tagja a projektnek, vagy nincs meg a feladathoz szükséges szerepköre!");
             }
 
-            // 5. Módosítás és MENTÉS az adatbázisba
-            task.AssigneeUserId = user.Id;
-            task.UpdatedAt = DateTime.UtcNow;
+            if (task.Status == 3)
+            {
+                _logger.LogWarning("Feladat lefoglalása elutasítva: a feladat már elkészült. TaskId: {TaskId}, UserId: {UserId}", task.Id, user.Id);
+                throw new InvalidOperationException("Elkészült feladat nem foglalható le!");
+            }
 
-            await _context.SaveChangesAsync();
+            // 5. Feltételes mentés: egyidejű kérések közül csak egy foglalhatja le a feladatot,
+            // és csak akkor, ha az az ellenőrzés óta nem változott
+            var requiredRoleId = task.AssigneeRoleId;
+            var reserved = await _context.ProjectTasks
+                .Where(t => t.Id == task.Id && t.AssigneeUserId == null && t.AssigneeRoleId == requiredRoleId
+                    && t.Status != 3 && t.DeletedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.AssigneeUserId, (Guid?)user.Id));
+
+            if (reserved == 0)
+            {
+                _logger.LogWarning("Feladat lefoglalása elutasítva: a feladat időközben megváltozott. TaskId: {TaskId}, UserId: {UserId}", task.Id, user.Id);
+                throw new InvalidOperationException("A feladat időközben megváltozott vagy lefoglalták!");
+            }
+
+            // Az updated_at értékét az adatbázis állítja be
+            var updatedAt = await _context.ProjectTasks
+                .Where(t => t.Id == task.Id)
+                .Select(t => t.UpdatedAt)
+                .FirstAsync();
 
             _logger.LogInformation("Feladat sikeresen lefoglalva. TaskId: {TaskId}, ProjectId: {ProjectId}, AssigneeUserId: {UserId}",
                 task.Id, dto.projectId, user.Id);
 
-            return new ReserveTaskResultDto(task.UpdatedAt, user.Id);
+            return new ReserveTaskResultDto(updatedAt, user.Id);
         }
 
         public async Task<bool> UnReserveTaskAsync(ReserveTaskDto dto)
@@ -504,7 +540,8 @@ namespace PROTOTYPE_backend.Services.Workspaces
 
             // 2. Feladat lekérdezése az adott projektben
             var task = await _context.ProjectTasks
-                .FirstOrDefaultAsync(t => t.Id == dto.id && t.ProjectId == dto.projectId);
+                .FirstOrDefaultAsync(t => t.Id == dto.id && t.ProjectId == dto.projectId
+                    && t.DeletedAt == null && t.Project.DeletedAt == null);
 
             if (task == null)
             {
@@ -527,20 +564,8 @@ namespace PROTOTYPE_backend.Services.Workspaces
                 throw new UnauthorizedAccessException("Csak a saját magad által lefoglalt feladatot mondhatod le!");
             }
 
-            // 4. Projekttagság és meghirdetett szerepkör ellenőrzése
-            var isEligible = await _context.ProjectMembers.AnyAsync(pm =>
-                pm.ProjectId == dto.projectId &&
-                pm.UserId == user.Id &&
-                (task.AssigneeRoleId == null || pm.RoleId == task.AssigneeRoleId));
-
-            if (!isEligible)
-            {
-                _logger.LogWarning("Feladat lemondása elutasítva: hiányzó projekttagság vagy szerepkör. TaskId: {TaskId}, ProjectId: {ProjectId}, UserId: {UserId}",
-                    task.Id, dto.projectId, user.Id);
-                throw new UnauthorizedAccessException("A felhasználó nem tagja a projektnek, vagy nincs meg a feladathoz szükséges szerepköre!");
-            }
-
-            // 5. Módosítás és mentés az adatbázisba
+            // A saját foglalás a projektszerepkör elvesztése után is lemondható
+            // 4. Módosítás és mentés az adatbázisba
             task.AssigneeUserId = null;
             task.UpdatedAt = DateTime.UtcNow;
 

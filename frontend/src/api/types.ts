@@ -55,7 +55,10 @@ export interface Invitation {
   direction: 'incoming' | 'outgoing'
 }
 
-export type ProjectStatus = 'planning' | 'active' | 'on_hold' | 'completed'
+/* ---------- Module 3: projects & tasks ---------- */
+
+/** project.status: 1 = planned, 2 = active, 3 = on_hold, 4 = completed, 5 = archived */
+export type ProjectStatus = 'planned' | 'active' | 'on_hold' | 'completed' | 'archived'
 
 export interface Project {
   id: ID
@@ -63,28 +66,161 @@ export interface Project {
   name: string
   description: string
   status: ProjectStatus
+  /** `yyyy-mm-dd` (`DateOnly`). */
+  deadline: string | null
+  /** The backend stores no colour, so it is derived from the id. */
   hue: number
-  dueDate: string
-  memberIds: ID[]
-  taskCount: number
-  doneCount: number
 }
 
-export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done'
+/** `GET /api/projects/{id}`, which names neither the project nor its workspace. */
+export interface ProjectDetails extends Omit<Project, 'workspaceId'> {
+  ownerId: ID | null
+}
+
+export interface ProjectInput {
+  name: string
+  description: string
+  deadline: string | null
+}
+
+export type ProjectPatch = Partial<ProjectInput & { status: ProjectStatus }>
+
+/** project_task.status: 1 = planning, 2 = on_going, 3 = ready */
+export type TaskStatus = 'planning' | 'in_progress' | 'ready'
+/** project_task.priority: 1 = low, 2 = medium, 3 = high, 4 = urgent */
 export type Priority = 'low' | 'medium' | 'high' | 'urgent'
 
 export interface Task {
   id: ID
-  workspaceId: ID
   projectId: ID
   title: string
   description: string
   status: TaskStatus
   priority: Priority
+  /** `yyyy-mm-dd` (`DateOnly`). */
+  dueDate: string | null
+  /** The backend has one field for both: reserving a task assigns it to you. */
+  assigneeId: ID | null
+  /** The role the task is restricted to; null means everyone on the project. */
+  assigneeRoleId: ID | null
+  createdAt: string | null
+}
+
+/** A role a task can be restricted to. */
+export interface TaskRole {
+  id: ID
+  name: string
+  /** How many members hold it in the project. */
+  memberCount: number
+}
+
+export interface TaskInput {
+  title: string
+  description: string
+  priority: Priority
   dueDate: string | null
   assigneeId: ID | null
-  reservedById: ID | null
-  tags: string[]
+  assigneeRoleId: ID | null
+}
+
+export type TaskPatch = Partial<TaskInput & { status: TaskStatus }>
+
+/** What the token from `POST /workspaces/{id}/switch` grants. */
+export interface ProjectAccess {
+  isSystemAdmin: boolean
+  /** Workspace-wide permission codes. */
+  permissions: string[]
+  /** One entry per project the user is a member of, even when its role grants nothing. */
+  projectPermissions: Record<ID, string[]>
+}
+
+/* DTOs, mirroring DTOs/Project/ProjectDtos.cs and DTOs/Workspace/WorkspaceDtos.cs (camelCase). */
+
+export interface WorkspaceProjectResponseDto {
+  workspaceId: string
+  projectId: string
+  projectName: string
+  status: number
+  description: string | null
+  deadline: string | null
+}
+
+export interface ProjectDataDto {
+  projectName: string
+  description: string | null
+  status: number
+  deadline: string | null
+  ownerId: string | null
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface CreateProjectDto {
+  name: string
+  description: string | null
+  deadline: string | null
+  ownerId: string | null
+}
+
+export interface UpdateProjectDto {
+  name: string
+  description: string | null
+  status: number
+  deadline: string | null
+}
+
+/** `ProjectTaskListDto` and `ProjectTaskResponseDto` have the same fields. */
+export interface ProjectTaskDto {
+  id: string
+  projectId: string
+  title: string
+  description: string | null
+  priority: number
+  status: number
+  dueDate: string | null
+  assigneeUserId: string | null
+  createdAt: string | null
+  assigneeRoleId: string | null
+}
+
+/** `GET /api/projects/{projectId}/roles` */
+export interface ProjectRoleDto {
+  id: string
+  name: string
+  memberCount: number
+}
+
+export interface CreateTaskRequestDto {
+  title: string
+  description: string | null
+  priority: number
+  dueDate: string | null
+  assigneeId: string | null
+  assigneeRoleId: string | null
+}
+
+/** Replaces every field, so it is always built from the task's current state. */
+export interface UpdateTaskDto {
+  title: string
+  description: string | null
+  priority: number
+  status: number
+  dueDate: string | null
+  assigneeUserId: string | null
+  /** Leaving it out removes the restriction. */
+  assigneeRoleId: string | null
+}
+
+/** The body of `PUT /api/projects/task/{id}/status` (named `ProjectDtos` in C#). */
+export interface UpdateTaskStatusDto {
+  newStatus: number
+}
+
+export interface ReserveTaskDto {
+  id: string
+  projectId: string
+  /** Required by the record; the server takes the assignee from the token. */
+  assigneeId: string
 }
 
 export type ChannelKind = 'project_channel' | 'group' | 'direct'
@@ -189,9 +325,8 @@ export interface Paged<T> {
   pageSize: number
 }
 
+/** The parts of the overview that still show sample data. */
 export interface DashboardData {
-  projects: Project[]
-  tasks: Task[]
   events: CalendarEvent[]
   storage: { used: number; limit: number; breakdown: { label: string; bytes: number }[] }
 }

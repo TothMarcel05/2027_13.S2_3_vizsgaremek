@@ -1,72 +1,104 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { FolderKanban, Plus, Search } from 'lucide-react'
-import { projectApi } from '../../api/services'
-import type { ProjectStatus } from '../../api/types'
-import { useAction, usePeople, useWorkspace } from '../../lib/data'
-import { fmtDate, fromDateInput } from '../../lib/utils'
+import { FolderKanban, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import type { Project, ProjectStatus } from '../../api/types'
+import { useWorkspace } from '../../lib/data'
+import { fmtDate } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
-import { AvatarStack, Badge, Button, Card, EmptyState, ErrorState, Field, FormError, Input, PageHeader, PROJECT_STATUS, Progress, Segmented, Select, SkeletonGrid, Textarea, hueStyle } from '../../components/ui/core'
-import { Modal } from '../../components/ui/overlay'
-
-const HUES = [22, 40, 95, 150, 205, 265, 340]
+import { Badge, Button, Card, EmptyState, ErrorState, FormError, PageHeader, PROJECT_STATUS, Progress, Segmented, SkeletonGrid, hueStyle } from '../../components/ui/core'
+import { useConfirm } from '../../components/ui/overlay'
+import { progressOf, useDeleteProject, useProjectAccess, useProjects, useTasksByProject } from './hooks'
+import { deleteProjectMessage, ProjectFormModal } from './ProjectModals'
 
 export function Projects() {
   const { workspace } = useWorkspace()
-  const people = usePeople()
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [params, setParams] = useSearchParams()
   const [filter, setFilter] = useState<'all' | ProjectStatus>('all')
   const [search, setSearch] = useState('')
-  const empty = { name: '', description: '', status: 'planning' as ProjectStatus, due: '', hue: 22 }
-  const [form, setForm] = useState(empty)
+  const [editing, setEditing] = useState<Project | null>(null)
   const creating = params.get('new') === '1'
   const setCreating = (v: boolean) => setParams(v ? { new: '1' } : {}, { replace: true })
-  const query = useQuery({ queryKey: ['projects', workspace.id], queryFn: () => projectApi.list(workspace.id) })
-  const create = useAction(
-    () => projectApi.create(workspace.id, { name: form.name, description: form.description, status: form.status, hue: form.hue, dueDate: fromDateInput(form.due) ?? undefined }),
-    { success: 'Project created', silentError: true, onSuccess: (p) => { setForm(empty); navigate(`/projects/${p.id}`) } },
-  )
+
+  const query = useProjects()
   const all = query.data ?? []
+  const tasks = useTasksByProject(all.map((p) => p.id))
+  const access = useProjectAccess()
+  const canCreate = access.can('project.create')
+  const createHint = !access.isPending && !canCreate ? 'Your role can’t create projects in this workspace.' : undefined
+  const remove = useDeleteProject()
   const shown = all.filter((p) => (filter === 'all' || p.status === filter) && p.name.toLowerCase().includes(search.toLowerCase()))
+  const newButton = (label: string, primary = false) => (
+    <Button variant={primary ? 'primary' : 'soft'} icon={primary ? <Plus size={15} /> : undefined} disabled={!canCreate} title={createHint} onClick={() => setCreating(true)}>{label}</Button>
+  )
 
   return (
     <>
       <PageHeader eyebrow={workspace.name} title="Projects" description="Every initiative your team is working on."
-        actions={<Button variant="primary" icon={<Plus size={15} />} onClick={() => setCreating(true)}>New project</Button>} />
+        actions={newButton('New project', true)} />
+      {access.error && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <FormError error={new Error(`Your permissions couldn’t be checked, so editing is off. ${access.error.message}`)} />
+          <Button size="sm" onClick={access.retry}>Try again</Button>
+        </div>
+      )}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <Segmented label="Filter by status" value={filter} onChange={setFilter} options={[
-          { value: 'all', label: 'All', count: all.length },
-          ...Object.entries(PROJECT_STATUS).map(([k, v]) => ({ value: k as ProjectStatus, label: v.label, count: all.filter((p) => p.status === k).length })),
-        ]} />
+        <div className="max-w-full overflow-x-auto">
+          <Segmented label="Filter by status" value={filter} onChange={setFilter} options={[
+            { value: 'all', label: 'All', count: all.length },
+            ...Object.entries(PROJECT_STATUS).map(([k, v]) => ({ value: k as ProjectStatus, label: v.label, count: all.filter((p) => p.status === k).length })),
+          ]} />
+        </div>
         <label className="search-box"><Search size={15} /><input aria-label="Search projects" placeholder="Search projects" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
       </div>
 
-      {query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} />
+      {query.isError && !query.data ? <ErrorState error={query.error} retry={() => void query.refetch()} />
         : query.isPending ? <SkeletonGrid item="h-48" />
-        : !shown.length ? <div className="card"><EmptyState icon={<FolderKanban size={20} />} title="No projects here" action={<Button onClick={() => setCreating(true)}>Create a project</Button>}>Try another filter, or start something new.</EmptyState></div>
-        : (
+        : !shown.length ? (
+          <div className="card">
+            <EmptyState icon={<FolderKanban size={20} />} title={all.length ? 'No projects match' : 'No projects yet'} action={canCreate ? newButton('Create a project') : undefined}>
+              {all.length ? 'Try another filter or search.' : canCreate ? 'Start something new.' : 'Projects created in this workspace appear here.'}
+            </EmptyState>
+          </div>
+        ) : (
           <motion.div layout className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <AnimatePresence mode="popLayout">
               {shown.map((p, i) => {
-                const value = p.taskCount ? (p.doneCount / p.taskCount) * 100 : 0
-                const status = <Badge tone={PROJECT_STATUS[p.status].tone} dot>{PROJECT_STATUS[p.status].label}</Badge>
-                const team = <AvatarStack users={p.memberIds.map((id) => people.get(id))} />
+                const mine = tasks.byProject.get(p.id)
+                const progress = progressOf(mine ?? [])
+                const canEdit = access.can('project.edit', p.id)
+                const canDelete = access.can('project.delete', p.id)
                 return (
-                  <motion.div key={p.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0, transition: { delay: i * MOTION.stagger } }} exit={{ opacity: 0, scale: 0.96 }} transition={MOTION.spring}>
-                    <Link to={`/projects/${p.id}`} className="block h-full">
-                      <Card hover className="flex h-full flex-col gap-3 p-5">
-                        <div className="flex items-start justify-between gap-2"><span className="project-dot" style={hueStyle(p.hue)}><FolderKanban size={16} /></span>{status}</div>
-                        <div><h2 className="card-title">{p.name}</h2><p className="mt-1 line-clamp-2 text-sm text-muted">{p.description}</p></div>
-                        <div className="mt-auto space-y-2.5 pt-1">
-                          <div className="flex justify-between text-xs text-muted"><span>{p.doneCount} of {p.taskCount} tasks</span><span>Due {fmtDate(p.dueDate)}</span></div>
-                          <Progress value={value} hue={p.hue} />
-                          {team}
+                  <motion.div key={p.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 8) * MOTION.stagger } }} exit={{ opacity: 0, scale: 0.96 }} transition={MOTION.spring}>
+                    <Card hover className="relative flex h-full flex-col gap-3 p-5">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="project-dot" style={hueStyle(p.hue)}><FolderKanban size={16} /></span>
+                        <Badge tone={PROJECT_STATUS[p.status].tone} dot>{PROJECT_STATUS[p.status].label}</Badge>
+                      </div>
+                      <div>
+                        {/* The link stretches over the card; the buttons below sit above it. */}
+                        <h2 className="card-title"><Link to={`/projects/${p.id}`} className="after:absolute after:inset-0">{p.name}</Link></h2>
+                        <p className="mt-1 line-clamp-2 text-sm text-muted">{p.description}</p>
+                      </div>
+                      <div className="mt-auto space-y-2.5 pt-1">
+                        <div className="flex justify-between gap-2 text-xs text-muted">
+                          <span>{mine ? `${progress.done} of ${progress.total} tasks ready` : tasks.error ? 'Tasks unavailable' : 'Loading tasks…'}</span>
+                          <span>{p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>
                         </div>
-                      </Card>
-                    </Link>
+                        <Progress value={progress.value} hue={p.hue} />
+                        {(canEdit || canDelete) && (
+                          <div className="flex justify-end gap-1">
+                            {canEdit && <Button size="sm" variant="ghost" className="relative z-10" icon={<Pencil size={14} />} aria-label={`Edit “${p.name}”`} title="Edit project" onClick={() => setEditing(p)} />}
+                            {canDelete && <Button size="sm" variant="ghost" className="relative z-10" icon={<Trash2 size={14} />} aria-label={`Delete “${p.name}”`} title="Delete project"
+                              disabled={remove.isPending} onClick={async () => {
+                                if (await confirm({ title: 'Delete project?', message: deleteProjectMessage(p.name), confirmLabel: 'Delete project', danger: true })) remove.mutate(p.id)
+                              }} />}
+                          </div>
+                        )}
+                      </div>
+                    </Card>
                   </motion.div>
                 )
               })}
@@ -74,23 +106,9 @@ export function Projects() {
           </motion.div>
         )}
 
-      <Modal open={creating} onClose={() => { setCreating(false); create.reset() }} onSubmit={() => create.mutate()} title="New project"
-        footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button type="submit" variant="primary" loading={create.isPending}>Create project</Button></>}>
-        <Input label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Spring launch" data-autofocus />
-        <Textarea label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        <div className="grid grid-cols-2 gap-3">
-          <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ProjectStatus })}>
-            {Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </Select>
-          <Input label="Due date" type="date" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
-        </div>
-        <Field label="Colour">{() => (
-          <div className="flex gap-2">{HUES.map((h) => (
-            <button key={h} type="button" aria-label={`Colour ${h}`} aria-pressed={form.hue === h} onClick={() => setForm({ ...form, hue: h })} className={`swatch ${form.hue === h ? 'swatch-on' : ''}`} style={hueStyle(h)} />
-          ))}</div>
-        )}</Field>
-        <FormError error={create.error} />
-      </Modal>
+      <ProjectFormModal target={creating && canCreate ? 'new' : editing}
+        onClose={() => { if (creating) setCreating(false); setEditing(null) }}
+        onCreated={(id) => navigate(`/projects/${id}`)} />
     </>
   )
 }

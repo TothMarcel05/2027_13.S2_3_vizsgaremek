@@ -6,13 +6,15 @@ export const cn = (...parts: (string | false | null | undefined)[]) => parts.fil
 export const hueFrom = (id: string) => [...id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 360, 7)
 
 const DAY = 86_400_000
+/** A bare `yyyy-mm-dd` means that calendar day here; `new Date` alone would read it as UTC midnight. */
+const parseDate = (iso: string) => new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? `${iso}T00:00` : iso)
 export const fmtDate = (iso: string | null | undefined, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) =>
-  iso ? new Date(iso).toLocaleDateString('en-GB', opts) : '—'
+  iso ? parseDate(iso).toLocaleDateString('en-GB', opts) : '—'
 export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes())
 export const sameDay = (a: Date, b: Date) => startOfDay(a).getTime() === startOfDay(b).getTime()
-export const daysUntil = (iso: string) => Math.round((startOfDay(new Date(iso)).getTime() - startOfDay(new Date()).getTime()) / DAY)
+export const daysUntil = (iso: string) => Math.round((startOfDay(parseDate(iso)).getTime() - startOfDay(new Date()).getTime()) / DAY)
 
 export function dueLabel(iso: string | null) {
   if (!iso) return 'No due date'
