@@ -116,7 +116,8 @@ namespace PROTOTYPE_backend.Services.Storage
                     node.MimeType,
                     node.SizeBytes,
                     node.CreatedAt,
-                    dto.Labels ?? new List<string>()
+                    dto.Labels ?? new List<string>(),
+                    node.ParentId
                 );
             }
             catch (Exception ex)
@@ -177,7 +178,8 @@ namespace PROTOTYPE_backend.Services.Storage
                 null,
                 0,
                 folderNode.CreatedAt,
-                new List<string>()
+                new List<string>(),
+                folderNode.ParentId
             );
         }
 
@@ -263,7 +265,8 @@ namespace PROTOTYPE_backend.Services.Storage
                 n.MimeType,
                 n.SizeBytes,
                 n.CreatedAt,
-                n.StorageNodeLabels.Select(l => l.Label).ToList()
+                n.StorageNodeLabels.Select(l => l.Label).ToList(),
+                n.ParentId
             ));
         }
 

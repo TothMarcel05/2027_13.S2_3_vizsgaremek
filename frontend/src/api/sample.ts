@@ -1,6 +1,6 @@
 /**
- * Sample data for the modules that aren't connected yet (projects, tasks, files, chat, calendar,
- * notifications, trash, admin). They are answered by the in-browser mock in both modes.
+ * Sample data for the modules that aren't connected yet (chat, calendar,
+ * notifications, admin, the dashboard). They are answered by the in-browser mock in both modes.
  *
  * With the real API, workspace and user ids are UUIDs the mock has never seen. This bridge shows the
  * same demo workspace under every real one, and presents the demo user as the signed-in user, so
@@ -10,8 +10,6 @@ import type { Session } from './session'
 
 const SAMPLE_WORKSPACE = 'w1'
 const SAMPLE_USER = 'u1'
-
-export const SAMPLE_STORAGE = { storageUsed: 68.4e9, storageLimit: 100e9 }
 
 /** Copies a value, passing every string and every `{ id | userId, user }`-style object through. */
 function rewrite(value: unknown, swap: (text: string) => string, person: (record: Record<string, unknown>) => void): unknown {

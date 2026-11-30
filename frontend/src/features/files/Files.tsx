@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, FileText, Folder, FolderPlus, LayoutGrid, List, MoreHorizontal, Search, Share2, Tag, Trash2, UploadCloud, UserPlus, X } from 'lucide-react'
-import { fileApi } from '../../api/services'
+import { ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, FileText, Folder, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, Share2, Tag, Trash2, UploadCloud, UserPlus, X } from 'lucide-react'
+import { MAX_NAME_LENGTH, parseTags, storageFeatures, storageKeys, storageService, type StorageAccess } from '../../api/storage'
 import type { FileNode, Share, ShareRole } from '../../api/types'
 import { useAction, useMe, useMembers, usePeople, useWorkspace } from '../../lib/data'
 import { cn, fmtBytes, fmtDate, saveBlob } from '../../lib/utils'
@@ -22,13 +22,36 @@ function kindOf(f: FileNode) {
 
 const ROLE_HELP: Record<ShareRole, string> = { viewer: 'Can view and download', commenter: 'Can view and comment', editor: 'Can edit and re-share' }
 
+const NO_ACCESS: StorageAccess = { read: false, write: false, remove: false, share: false, trash: false }
+
+/** Names go into the database and, for files, onto disk, so they are checked before sending. */
+function checkName(value: string, what: string) {
+  const name = value.trim()
+  if (!name) throw new Error(`Name the ${what}.`)
+  if (name.length > MAX_NAME_LENGTH) throw new Error(`Keep the name under ${MAX_NAME_LENGTH} characters.`)
+  return name
+}
+
+const usedBytes = (n: number) => (n ? fmtBytes(n) : '0 B')
+
+/** Usage against the workspace's quota. */
+function QuotaBar({ used, limit }: { used: number; limit: number }) {
+  const percent = limit ? Math.min(100, (used / limit) * 100) : 0
+  return (
+    <div role="progressbar" aria-label="Storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}
+      aria-valuetext={`${usedBytes(used)} of ${fmtBytes(limit)}`} className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
+      <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${used ? Math.max(percent, 0.5) : 0}%`, background: percent >= 90 ? 'var(--danger)' : 'var(--accent)' }} />
+    </div>
+  )
+}
+
 function ShareModal({ node, onClose }: { node: FileNode | null; onClose: () => void }) {
   const members = useMembers().data ?? []
   const people = usePeople()
   const me = useMe()
   const [userId, setUserId] = useState('')
   const [role, setRole] = useState<ShareRole>('viewer')
-  const share = useAction((shares: Share[]) => fileApi.share(node!.id, shares), { success: 'Sharing updated' })
+  const share = useAction((shares: Share[]) => storageService.share(node!.id, shares), { success: 'Sharing updated' })
   const shares = node?.shares ?? []
   const candidates = members.filter((m) => m.userId !== node?.ownerId && !shares.some((s) => s.userId === m.userId))
   return (
@@ -85,9 +108,28 @@ export function Files() {
   const [folderName, setFolderName] = useState<string | null>(null)
   const [shareId, setShareId] = useState<string | null>(null)
   const [tagging, setTagging] = useState<{ id: string; value: string } | null>(null)
+  const [renaming, setRenaming] = useState<{ id: string; value: string; kind: FileNode['kind'] } | null>(null)
+  const [uploadTags, setUploadTags] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  const query = useQuery({ queryKey: ['files', workspace.id], queryFn: () => fileApi.list(workspace.id) })
-  const all = query.data ?? []
+  const accessQuery = useQuery({ queryKey: storageKeys.access(workspace.id), queryFn: () => storageService.access(workspace.id) })
+  const access = accessQuery.data ?? NO_ACCESS
+  const query = useQuery({ queryKey: storageKeys.files(workspace.id), queryFn: () => storageService.list(workspace.id), enabled: access.read })
+  const quota = useQuery({ queryKey: storageKeys.quota(workspace.id), queryFn: () => storageService.quota(workspace.id) }).data
+
+  // Trashing a folder leaves its contents in place on the server, so anything under it is hidden here.
+  const listed = query.data ?? []
+  const byId = new Map(listed.map((f) => [f.id, f]))
+  const reachable = (start: FileNode) => {
+    const seen = new Set<string>()
+    for (let node = start; node.parentId; ) {
+      const parent = byId.get(node.parentId)
+      if (!parent || seen.has(parent.id)) return false
+      seen.add(parent.id)
+      node = parent
+    }
+    return true
+  }
+  const all = listed.filter(reachable)
 
   const trail: FileNode[] = []
   for (let node = all.find((f) => f.id === folderId); node; node = all.find((f) => f.id === node!.parentId)) trail.unshift(node)
@@ -99,66 +141,88 @@ export function Files() {
     .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1))
   const tags = [...new Set(all.flatMap((f) => f.tags))].sort()
 
-  const createFolder = useAction(() => fileApi.createFolder(workspace.id, folderName ?? '', current), { success: 'Folder created', silentError: true, onSuccess: () => setFolderName(null) })
-  const remove = useAction((id: string) => fileApi.remove(id), { success: 'Moved to trash' })
-  const saveTags = useAction(() => fileApi.update(tagging!.id, { tags: [...new Set(tagging!.value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))] }), { success: 'Tags saved', onSuccess: () => setTagging(null) })
+  const createFolder = useAction(async () => storageService.createFolder(workspace.id, checkName(folderName ?? '', 'folder'), current), { success: 'Folder created', silentError: true, onSuccess: () => setFolderName(null) })
+  const rename = useAction(async () => storageService.rename(workspace.id, renaming!.id, checkName(renaming!.value, renaming!.kind)), { success: 'Renamed', silentError: true, onSuccess: () => setRenaming(null) })
+  const remove = useAction((id: string) => storageService.remove(workspace.id, id), { success: 'Moved to trash' })
+  const saveTags = useAction(() => storageService.setTags(tagging!.id, parseTags(tagging!.value)), { success: 'Tags saved', onSuccess: () => setTagging(null) })
 
   const upload = async (list: FileList | null) => {
     const files = [...(list ?? [])]
-    if (!files.length) return
+    if (!files.length || !access.write) return
     const target = current
+    const labels = storageFeatures.uploadTags ? parseTags(uploadTags) : []
     const queued = files.map((f) => ({ key: `${f.name}-${Math.random()}`, name: f.name }))
     setUploads((u) => [...u, ...queued])
     let ok = 0
     for (const [i, file] of files.entries()) {
-      try { await fileApi.upload(workspace.id, file, target); ok++ } catch (e) { toast((e as Error).message, 'error') }
-      setUploads((u) => u.filter((x) => x.key !== queued[i].key))
+      try { await storageService.upload(workspace.id, file, target, labels); ok++ } catch (e) { toast((e as Error).message, 'error') }
+      setUploads((u) => u.filter((x) => x.key !== queued[i]?.key))
       await client.invalidateQueries()
     }
     if (ok) toast(`${ok} ${ok === 1 ? 'file' : 'files'} uploaded`)
   }
   const download = async (f: FileNode) => {
-    try { saveBlob(await fileApi.download(f.id), f.name) } catch (e) { toast((e as Error).message, 'error') }
+    try { saveBlob(await storageService.download(workspace.id, f.id), f.name) } catch (e) { toast((e as Error).message, 'error') }
   }
   const openNode = (f: FileNode) => {
     if (f.kind === 'folder') { setFolderId(f.id); setTag(null); setSearch('') } else download(f)
   }
   const trash = async (f: FileNode) => {
-    if (await confirm({ title: `Move ${f.kind} to trash?`, message: `“${f.name}”${f.kind === 'folder' ? ' and everything inside it' : ''} can be restored for 30 days.`, confirmLabel: 'Move to trash', danger: true })) remove.mutate(f.id)
+    if (await confirm({ title: `Move ${f.kind} to trash?`, message: `“${f.name}”${f.kind === 'folder' ? ' and everything inside it' : ''} can be restored for 30 days.${f.kind === 'folder' && !storageFeatures.purge ? ' Files inside it still count towards storage.' : ''}`, confirmLabel: 'Move to trash', danger: true })) remove.mutate(f.id)
   }
 
-  const menu = (f: FileNode) => (
+  const menu = (f: FileNode) => (f.kind === 'folder' && !access.write && !access.remove && !(storageFeatures.sharing && access.share) ? null : (
     <Popover align="right" className="w-44 p-1.5"
       trigger={({ open, toggle }) => <button type="button" className="icon-btn !size-7" aria-expanded={open} aria-label={`Actions for ${f.name}`} onClick={toggle}><MoreHorizontal size={16} /></button>}>
       {(close) => (<>
         {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); download(f) }}><Download size={15} /> Download</button>}
-        <button type="button" className="menu-item" onClick={() => { close(); setShareId(f.id) }}><Share2 size={15} /> Share</button>
-        <button type="button" className="menu-item" onClick={() => { close(); setTagging({ id: f.id, value: f.tags.join(', ') }) }}><Tag size={15} /> Edit tags</button>
-        <button type="button" className="menu-item text-danger" onClick={() => { close(); trash(f) }}><Trash2 size={15} /> Move to trash</button>
+        {access.write && <button type="button" className="menu-item" onClick={() => { close(); rename.reset(); setRenaming({ id: f.id, value: f.name, kind: f.kind }) }}><Pencil size={15} /> Rename</button>}
+        {storageFeatures.sharing && access.share && <button type="button" className="menu-item" onClick={() => { close(); setShareId(f.id) }}><Share2 size={15} /> Share</button>}
+        {storageFeatures.editTags && access.write && <button type="button" className="menu-item" onClick={() => { close(); setTagging({ id: f.id, value: f.tags.join(', ') }) }}><Tag size={15} /> Edit tags</button>}
+        {access.remove && <button type="button" className="menu-item text-danger" onClick={() => { close(); trash(f) }}><Trash2 size={15} /> Move to trash</button>}
       </>)}
     </Popover>
-  )
+  ))
   const meta = (f: FileNode) => {
     if (f.kind === 'file') return fmtBytes(f.size)
     const n = all.filter((x) => x.parentId === f.id).length
     return `${n} ${n === 1 ? 'item' : 'items'}`
   }
 
-  return (
-    <div onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
-      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
-      onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}>
-      <PageHeader eyebrow={`${fmtBytes(workspace.storageUsed)} of ${fmtBytes(workspace.storageLimit)} used`} title="Files" description="Your team’s shared drive."
-        actions={<>
+  const header = (
+    <>
+      <PageHeader eyebrow={quota ? `${usedBytes(quota.used)} of ${fmtBytes(quota.limit)} used` : workspace.name} title="Files" description="Your team’s shared drive."
+        actions={access.write ? <>
           <Button variant="outline" icon={<FolderPlus size={15} />} onClick={() => { createFolder.reset(); setFolderName('') }}>New folder</Button>
           <Button variant="primary" icon={<UploadCloud size={15} />} onClick={() => input.current?.click()}>Upload</Button>
-          <input ref={input} type="file" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
-        </>} />
+          <input ref={input} type="file" multiple hidden aria-label="Choose files to upload" onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
+        </> : undefined} />
+      {quota && <QuotaBar used={quota.used} limit={quota.limit} />}
+    </>
+  )
 
-      <motion.button type="button" onClick={() => input.current?.click()} className={cn('dropzone', over && 'dropzone-over')} animate={{ scale: over ? 1.012 : 1 }}>
-        <motion.span animate={{ y: over ? -4 : 0 }}><UploadCloud size={22} /></motion.span>
-        <span><strong>{over ? 'Release to upload' : 'Drag files here'}</strong> <span className="text-muted">or click to browse · uploads go to {trail.at(-1)?.name ?? 'All files'}</span></span>
-      </motion.button>
+  if (accessQuery.isError) return <>{header}<ErrorState error={accessQuery.error} retry={() => accessQuery.refetch()} /></>
+  if (accessQuery.data && !access.read) {
+    return <>{header}<div className="card"><EmptyState icon={<Lock size={20} />} title="No access to files">Your role in this workspace can’t view its drive.</EmptyState></div></>
+  }
+
+  return (
+    <div onDragOver={(e) => { if (access.write && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
+      onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}>
+      {header}
+
+      {access.write && (
+        <motion.button type="button" onClick={() => input.current?.click()} className={cn('dropzone', over && 'dropzone-over')} animate={{ scale: over ? 1.012 : 1 }}>
+          <motion.span animate={{ y: over ? -4 : 0 }}><UploadCloud size={22} /></motion.span>
+          <span><strong>{over ? 'Release to upload' : 'Drag files here'}</strong> <span className="text-muted">or click to browse · uploads go to {trail.at(-1)?.name ?? 'All files'}</span></span>
+        </motion.button>
+      )}
+      {access.write && storageFeatures.uploadTags && (
+        <div className="mb-3 max-w-md">
+          <Input label="Labels for new uploads" hint="Optional, separated by commas. Labels can’t be changed after uploading." value={uploadTags} onChange={(e) => setUploadTags(e.target.value)} />
+        </div>
+      )}
       <AnimatePresence>
         {uploads.map((u) => (
           <motion.div key={u.key} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="mb-2">
@@ -183,8 +247,8 @@ export function Files() {
       </div>
 
       {query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} />
-        : query.isPending ? <SkeletonGrid count={8} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" />
-        : !shown.length ? <div className="card"><EmptyState icon={<Folder size={20} />} title={filtering ? 'No matching files' : 'This folder is empty'}>{filtering ? 'Try another tag or search.' : 'Drop files anywhere on this page.'}</EmptyState></div>
+        : accessQuery.isPending || query.isPending ? <SkeletonGrid count={8} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" />
+        : !shown.length ? <div className="card"><EmptyState icon={<Folder size={20} />} title={filtering ? 'No matching files' : 'This folder is empty'}>{filtering ? 'Try another tag or search.' : access.write ? 'Drop files anywhere on this page.' : 'Nothing has been added here yet.'}</EmptyState></div>
         : (
           <AnimatePresence mode="wait">
             <motion.div key={`${view}-${current}`} initial="hidden" animate="show" exit="exit" variants={MOTION.page}>
@@ -216,7 +280,7 @@ export function Files() {
                         <span className={`file-mini tone-${tone}`}><Icon size={16} /></span>
                         <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium" onClick={() => openNode(f)}>{f.name}</button>
                         <span className="hidden w-40 gap-1 overflow-hidden lg:flex">{f.tags.slice(0, 2).map((t) => <Badge key={t}>#{t}</Badge>)}</span>
-                        <span className="hidden w-32 truncate text-xs text-muted md:block">{people.get(f.ownerId)?.name}</span>
+                        {f.ownerId && <span className="hidden w-32 truncate text-xs text-muted md:block">{people.get(f.ownerId)?.name}</span>}
                         <span className="w-16 text-right text-xs text-muted">{meta(f)}</span>
                         <span className="hidden w-16 text-right text-xs text-muted sm:block">{fmtDate(f.updatedAt)}</span>
                         {menu(f)}
@@ -234,6 +298,11 @@ export function Files() {
         footer={<><Button variant="ghost" onClick={() => setFolderName(null)}>Cancel</Button><Button type="submit" variant="primary" loading={createFolder.isPending}>Create folder</Button></>}>
         <Input label="Folder name" value={folderName ?? ''} onChange={(e) => setFolderName(e.target.value)} data-autofocus />
         <FormError error={createFolder.error} />
+      </Modal>
+      <Modal open={!!renaming} onClose={() => setRenaming(null)} onSubmit={() => rename.mutate()} title={`Rename ${renaming?.kind ?? 'item'}`}
+        footer={<><Button variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button><Button type="submit" variant="primary" loading={rename.isPending}>Save name</Button></>}>
+        <Input label="Name" value={renaming?.value ?? ''} onChange={(e) => setRenaming({ ...renaming!, value: e.target.value })} data-autofocus />
+        <FormError error={rename.error} />
       </Modal>
       <Modal open={!!tagging} onClose={() => setTagging(null)} onSubmit={() => saveTags.mutate()} title="Edit tags"
         footer={<><Button variant="ghost" onClick={() => setTagging(null)}>Cancel</Button><Button type="submit" variant="primary" loading={saveTags.isPending}>Save tags</Button></>}>

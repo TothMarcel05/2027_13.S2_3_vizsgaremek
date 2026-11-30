@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CalendarDays, CheckSquare, File, Folder, FolderKanban, RotateCcw, Trash2, X } from 'lucide-react'
-import { trashApi } from '../../api/services'
+import { CalendarDays, CheckSquare, Building2, File, Folder, FolderKanban, Lock, RotateCcw, Trash2, X } from 'lucide-react'
+import { storageFeatures, storageKeys, storageService, trashService } from '../../api/storage'
 import type { TrashItem } from '../../api/types'
 import { useAction, usePeople, useWorkspace } from '../../lib/data'
 import { fmtDate, timeAgo } from '../../lib/utils'
 import { Button, EmptyState, ErrorState, PageHeader, Segmented, SkeletonGrid } from '../../components/ui/core'
 import { useConfirm } from '../../components/ui/overlay'
 
-const ICONS = { project: FolderKanban, task: CheckSquare, file: File, folder: Folder, event: CalendarDays }
-export const daysLeft = (item: TrashItem) => Math.max(0, Math.ceil(30 - (Date.now() - Date.parse(item.deletedAt)) / 86_400_000))
+const ICONS = { project: FolderKanban, task: CheckSquare, file: File, folder: Folder, event: CalendarDays, workspace: Building2 }
+const DAY = 86_400_000
+/** When the item stops being restorable. */
+const expiryOf = (item: TrashItem) => (item.expiresAt ? Date.parse(item.expiresAt) : Date.parse(item.deletedAt) + 30 * DAY)
+export const daysLeft = (item: TrashItem) => Math.max(0, Math.ceil((expiryOf(item) - Date.now()) / DAY))
 
 function Countdown({ days }: { days: number }) {
   const urgent = days <= 5
@@ -30,24 +33,33 @@ export function Trash() {
   const people = usePeople()
   const confirm = useConfirm()
   const [filter, setFilter] = useState<'all' | TrashItem['type']>('all')
-  const query = useQuery({ queryKey: ['trash', workspace.id], queryFn: () => trashApi.list(workspace.id) })
-  const restore = useAction((item: TrashItem) => trashApi.restore(item.id), { success: 'Restored' })
-  const purge = useAction((id: string) => trashApi.purge(id), { success: 'Deleted permanently' })
+  const accessQuery = useQuery({ queryKey: storageKeys.access(workspace.id), queryFn: () => storageService.access(workspace.id) })
+  const allowed = accessQuery.data?.trash === true
+  const query = useQuery({ queryKey: storageKeys.trash(workspace.id), queryFn: () => trashService.list(workspace.id), enabled: allowed })
+  const restore = useAction((item: TrashItem) => trashService.restore(workspace.id, item), { success: 'Restored' })
+  const purge = useAction((id: string) => trashService.purge(id), { success: 'Deleted permanently' })
   const all = query.data ?? []
   const shown = all.filter((i) => filter === 'all' || i.type === filter).sort((a, b) => daysLeft(a) - daysLeft(b))
   const types = [...new Set(all.map((i) => i.type))]
+  const header = <PageHeader eyebrow={workspace.name} title="Trash" description={storageFeatures.purge
+    ? 'Deleted items stay here for 30 days, then they’re removed for good.'
+    : 'Deleted files, folders, projects and workspaces that you created or own. They can be restored for 30 days.'} />
+  if (accessQuery.data && !allowed) {
+    return <>{header}<div className="card"><EmptyState icon={<Lock size={20} />} title="No access to the trash">Your role in this workspace can’t view or restore deleted items.</EmptyState></div></>
+  }
   return (
     <>
-      <PageHeader eyebrow={workspace.name} title="Trash" description="Deleted items stay here for 30 days, then they’re removed for good." />
+      {header}
       <div className="mb-4">
         <Segmented label="Filter by type" value={filter} onChange={setFilter} options={[
           { value: 'all', label: 'All', count: all.length },
           ...types.map((t) => ({ value: t, label: <span className="capitalize">{t}s</span>, count: all.filter((i) => i.type === t).length })),
         ]} />
       </div>
-      {query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} />
+      {accessQuery.isError ? <ErrorState error={accessQuery.error} retry={() => accessQuery.refetch()} />
+        : query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} />
         : query.isPending ? <SkeletonGrid count={4} className="space-y-2.5" item="h-16" />
-        : !shown.length ? <div className="card"><EmptyState icon={<Trash2 size={20} />} title="Trash is empty">Deleted projects, tasks, files and events show up here.</EmptyState></div>
+        : !shown.length ? <div className="card"><EmptyState icon={<Trash2 size={20} />} title="Trash is empty">{storageFeatures.purge ? 'Deleted projects, tasks, files and events show up here.' : 'Deleted files, folders and projects show up here.'}</EmptyState></div>
         : (
           <ul className="flex flex-col gap-2.5">
             <AnimatePresence>
@@ -58,13 +70,13 @@ export function Trash() {
                     <span className="empty-icon !size-10"><Icon size={17} /></span>
                     <div className="min-w-0 flex-1 basis-40">
                       <p className="truncate text-sm font-semibold">{item.name}</p>
-                      <p className="text-xs text-muted"><span className="capitalize">{item.type}</span> · deleted {timeAgo(item.deletedAt)} by {people.get(item.deletedBy)?.name ?? 'a former member'} · removed on {fmtDate(new Date(Date.parse(item.deletedAt) + 30 * 86_400_000).toISOString())}</p>
+                      <p className="text-xs text-muted"><span className="capitalize">{item.type}</span> · deleted {timeAgo(item.deletedAt)}{item.deletedBy && <> by {people.get(item.deletedBy)?.name ?? 'a former member'}</>} · {storageFeatures.purge ? 'removed on' : 'restorable until'} {fmtDate(new Date(expiryOf(item)).toISOString())}</p>
                     </div>
                     <Countdown days={daysLeft(item)} />
-                    <Button variant="outline" size="sm" icon={<RotateCcw size={14} />} loading={restore.isPending && restore.variables?.id === item.id} onClick={() => restore.mutate(item)}>Restore</Button>
-                    <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={`Delete ${item.name} permanently`} title="Delete permanently" onClick={async () => {
+                    <Button variant="outline" size="sm" icon={<RotateCcw size={14} />} loading={restore.isPending && restore.variables?.id === item.id} disabled={item.canRestore === false} onClick={() => restore.mutate(item)}>Restore</Button>
+                    {storageFeatures.purge && <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={`Delete ${item.name} permanently`} title="Delete permanently" onClick={async () => {
                       if (await confirm({ title: 'Delete permanently?', message: `“${item.name}” will be gone for good. This can’t be undone.`, confirmLabel: 'Delete forever', danger: true })) purge.mutate(item.id)
-                    }} />
+                    }} />}
                   </motion.li>
                 )
               })}

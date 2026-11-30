@@ -2,7 +2,7 @@
  * Module 3 (projects and tasks) follows ProjectController and WorkspaceController; with
  * VITE_USE_MOCK=true `projectsMock.ts` stands in. Every other service here isn't connected yet:
  * `http` answers it from the mock in both modes, and its paths and shapes are assumptions to replace
- * when it is connected. Module 2 lives in `workspaces.ts`.
+ * when it is connected. Module 2 lives in `workspaces.ts` and Module 4 in `storage.ts`.
  */
 import { http, request, USE_MOCK, type Query, type RequestOptions } from './client'
 import { getWorkspaceToken, workspaceRequest } from './workspaceToken'
@@ -209,28 +209,10 @@ export const calendarApi = {
   remove: (id: T.ID) => http.delete<void>(`/events/${id}`),
 }
 
-export const fileApi = {
-  list: (ws: T.ID) => http.get<T.FileNode[]>(`/workspaces/${ws}/files`),
-  createFolder: (ws: T.ID, name: string, parentId: T.ID | null) =>
-    http.post<T.FileNode>(`/workspaces/${ws}/folders`, { name, parentId }),
-  upload: (ws: T.ID, file: File, parentId: T.ID | null) =>
-    http.post<T.FileNode>(`/workspaces/${ws}/files`, { file, parentId }),
-  update: (id: T.ID, data: Partial<T.FileNode>) => http.patch<T.FileNode>(`/files/${id}`, data),
-  share: (id: T.ID, shares: T.Share[]) => http.put<T.FileNode>(`/files/${id}/shares`, { shares }),
-  remove: (id: T.ID) => http.delete<void>(`/files/${id}`),
-  download: (id: T.ID) => http.blob(`/files/${id}/download`),
-}
-
 export const notificationApi = {
   list: () => http.get<T.Notification[]>('/notifications'),
   markRead: (id: T.ID) => http.post<void>(`/notifications/${id}/read`),
   markAllRead: () => http.post<void>('/notifications/read-all'),
-}
-
-export const trashApi = {
-  list: (ws: T.ID) => http.get<T.TrashItem[]>(`/workspaces/${ws}/trash`),
-  restore: (id: T.ID) => http.post<void>(`/trash/${id}/restore`),
-  purge: (id: T.ID) => http.delete<void>(`/trash/${id}`),
 }
 
 export const adminApi = {

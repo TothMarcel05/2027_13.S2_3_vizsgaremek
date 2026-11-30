@@ -40,6 +40,8 @@ export interface RequestOptions {
   /** Send the body as a bare JSON string, for `[FromBody] string` parameters. */
   jsonString?: boolean
   blob?: boolean
+  /** Milliseconds, in place of the client's default. */
+  timeout?: number
 }
 
 function withQuery(path: string, query?: Query) {
@@ -51,10 +53,11 @@ function withQuery(path: string, query?: Query) {
   return s ? `${path}?${s}` : path
 }
 
-function toConfig({ method, path, body, query, anonymous, jsonString, blob }: RequestOptions): AxiosRequestConfig {
+function toConfig({ method, path, body, query, anonymous, jsonString, blob, timeout }: RequestOptions): AxiosRequestConfig {
   const config: AxiosRequestConfig = {
     method, url: withQuery(path, query), anonymous, data: body, responseType: blob ? 'blob' : 'json',
   }
+  if (timeout !== undefined) config.timeout = timeout
   if (jsonString) {
     // Encode here: axios would send a string like "12345678" unquoted, which parses as a number.
     config.data = JSON.stringify(body)
