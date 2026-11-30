@@ -38,7 +38,8 @@ namespace PROTOTYPE_backend.DTOs.Storage
         string? MimeType,
         ulong? SizeBytes,
         DateTime? CreatedAt,
-        List<string> Labels
+        List<string> Labels,
+        Guid? ParentId
     );
 
     public record GetNodesRequestDto(

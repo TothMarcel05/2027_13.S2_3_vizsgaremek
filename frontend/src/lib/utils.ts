@@ -60,6 +60,9 @@ export function useMediaQuery(query: string) {
   return match
 }
 
+/** The database stores UTC, but the API sends it without a zone, which browsers read as local time. */
+export const utc = (value: string) => (/(Z|[+-]\d\d:\d\d)$/i.test(value) ? value : `${value}Z`)
+
 export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const a = Object.assign(document.createElement('a'), { href: url, download: name })

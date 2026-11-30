@@ -1,8 +1,7 @@
 /** WorkspaceController, InvitationController and `GET /api/roles` (AdminController). */
 import { request, sessionStore, type Query, type RequestOptions } from './client'
 import { getWorkspaceToken, workspaceRequest } from './workspaceToken'
-import { SAMPLE_STORAGE } from './sample'
-import { hueFrom } from '../lib/utils'
+import { hueFrom, utc } from '../lib/utils'
 import * as D from './workspaceTypes'
 import type { WorkspaceService } from './workspaces'
 
@@ -19,9 +18,6 @@ async function allPages<T>(fetchPage: (query: Query) => Promise<T[]>): Promise<T
   }
 }
 
-/** The database stores UTC, but the API sends it without a zone, which browsers read as local time. */
-const utc = (value: string) => (/(Z|[+-]\d\d:\d\d)$/i.test(value) ? value : `${value}Z`)
-
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name)
 
 const scoped = <T>(id: string, options: RequestOptions) => workspaceRequest<T>(id, options)
@@ -33,8 +29,8 @@ export const apiWorkspaceService: WorkspaceService = {
     return rows
       .map((w) => ({
         id: w.workspaceId, name: w.workspaceName, ownerId: w.ownerId, hue: hueFrom(w.workspaceId),
-        // The backend has no plans, and the storage screens still show sample figures.
-        plan: '', ...SAMPLE_STORAGE,
+        // The backend has no plans. The Files screen reads usage and quota itself (`storage.ts`).
+        plan: '', storageUsed: 0, storageLimit: 0,
       }))
       .sort(byName)
   },

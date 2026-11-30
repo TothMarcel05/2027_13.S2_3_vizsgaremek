@@ -104,6 +104,12 @@ export function createAuthClient({ baseURL, store, lock, adapter }: Options) {
   client.interceptors.response.use(undefined, async (error: unknown) => {
     if (!(error instanceof AxiosError)) throw toApiError(error)
     const { config, response } = error
+    // A failed download still answers with the JSON error body, only wrapped in a Blob.
+    if (response && response.data instanceof Blob) {
+      try {
+        response.data = JSON.parse(await response.data.text()) as unknown
+      } catch { /* not JSON: the fallback message is used */ }
+    }
     if (response?.status !== 401 || !config || config.anonymous || config.retried || !config.sentToken) {
       throw toApiError(error)
     }

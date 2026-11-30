@@ -19,6 +19,9 @@ namespace PROTOTYPE_backend.DTOs.SoftDelete
         string EntityId,
         DateTime DeletedAt,
         DateTime RetentionExpiresAt,
-        bool CanRestore
+        bool CanRestore,
+        string Name,
+        sbyte? NodeType, // csak StorageNode esetén: 1 = mappa, 2 = fájl
+        Guid WorkspaceId
     );
 }

@@ -238,7 +238,10 @@ namespace PROTOTYPE_backend.Services.SoftDelete
                     node.Id.ToString(),
                     node.DeletedAt.Value,
                     expiresAt,
-                    expiresAt > DateTime.UtcNow
+                    expiresAt > DateTime.UtcNow,
+                    node.Name,
+                    node.Type,
+                    node.WorkspaceId
                 ));
             }
 
@@ -250,7 +253,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
             foreach (var proj in deletedProjects)
             {
                 var expiresAt = proj.DeletedAt!.Value.AddDays(RetentionDays);
-                result.Add(new DeletedItemDto("Project", proj.Id.ToString(), proj.DeletedAt.Value, expiresAt, expiresAt > DateTime.UtcNow));
+                result.Add(new DeletedItemDto("Project", proj.Id.ToString(), proj.DeletedAt.Value, expiresAt, expiresAt > DateTime.UtcNow, proj.Name, null, proj.WorkspaceId));
             }
 
             var deletedWorkspaces = await _context.Workspaces
@@ -261,7 +264,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
             foreach (var ws in deletedWorkspaces)
             {
                 var expiresAt = ws.DeletedAt!.Value.AddDays(RetentionDays);
-                result.Add(new DeletedItemDto("Workspace", ws.Id.ToString(), ws.DeletedAt.Value, expiresAt, expiresAt > DateTime.UtcNow));
+                result.Add(new DeletedItemDto("Workspace", ws.Id.ToString(), ws.DeletedAt.Value, expiresAt, expiresAt > DateTime.UtcNow, ws.Name, null, ws.Id));
             }
 
             return result;

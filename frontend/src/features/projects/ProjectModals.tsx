@@ -8,11 +8,11 @@ import { Modal } from '../../components/ui/overlay'
 
 export type EditableProject = Pick<Project, 'id' | 'name' | 'description' | 'status' | 'deadline'>
 
-/** What the delete confirmation says. The real Trash screen isn't connected yet, so it promises nothing there. */
+/** What the delete confirmation says. The real Trash lists a deleted project only for its owner. */
 export const deleteProjectMessage = (name: string) =>
   USE_MOCK
     ? `“${name}” and its tasks can be restored from Trash for 30 days.`
-    : `“${name}” and its tasks will disappear from the workspace. The server keeps them for 30 days, but the Trash screen can’t restore them yet.`
+    : `“${name}” and its tasks can be restored for 30 days. Only the project’s owner sees it in Trash.`
 
 const BLANK = { id: null as ID | null, name: '', description: '', status: 'planned' as ProjectStatus, deadline: '' }
 
