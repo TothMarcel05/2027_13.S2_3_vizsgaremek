@@ -280,8 +280,10 @@ export interface FileNode {
   size: number
   mime: string
   tags: string[]
-  ownerId: ID
-  updatedAt: string
+  /** The backend's node list doesn't name an owner. */
+  ownerId: ID | null
+  /** The backend only sends the creation time. */
+  updatedAt: string | null
   shares: Share[]
 }
 
@@ -298,10 +300,14 @@ export interface Notification {
 export interface TrashItem {
   id: ID
   workspaceId: ID
-  type: 'project' | 'task' | 'file' | 'folder' | 'event'
+  type: 'project' | 'task' | 'file' | 'folder' | 'event' | 'workspace'
   name: string
   deletedAt: string
-  deletedBy: ID
+  /** The backend doesn't say who deleted an item. */
+  deletedBy: ID | null
+  /** When the backend stops allowing a restore. The mock leaves it out: 30 days after deletion. */
+  expiresAt?: string
+  canRestore?: boolean
 }
 
 export interface Permission {
