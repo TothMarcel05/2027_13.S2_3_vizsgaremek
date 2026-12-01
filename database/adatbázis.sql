@@ -182,6 +182,8 @@ CREATE TABLE project (
     id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Projekt azonosító (UUID)',
     workspace_id    CHAR(36)     NOT NULL COMMENT 'Workspace, amelyhez a projekt tartozik',
     name            VARCHAR(255) NOT NULL COMMENT 'Projekt neve',
+    code            CHAR(5)      NOT NULL COMMENT '5 karakteres vizuális azonosító (A-Z, 0-9)',
+    color           CHAR(7)      NOT NULL DEFAULT '#C87D55' COMMENT 'Az azonosítóhoz tartozó szín (#RRGGBB)',
     description     TEXT COMMENT 'Projekt leírása',
     status          TINYINT      NOT NULL DEFAULT 1 COMMENT '1 = planned, 2 = active, 3 = on_hold, 4 = completed, 5 = archived',
     deadline        DATE COMMENT 'Határidő',
@@ -195,7 +197,9 @@ CREATE TABLE project (
         ON DELETE CASCADE,
     CONSTRAINT fk_project_owner
         FOREIGN KEY (owner_id) REFERENCES app_user(id)
-        ON DELETE SET NULL
+        ON DELETE SET NULL,
+    CONSTRAINT chk_project_code CHECK (code REGEXP '^[A-Z0-9]{5}$'),
+    CONSTRAINT chk_project_color CHECK (color REGEXP '^#[0-9A-F]{6}$')
 ) ENGINE=InnoDB COMMENT='Projektek';
 
 CREATE INDEX idx_project_workspace ON project(workspace_id);
