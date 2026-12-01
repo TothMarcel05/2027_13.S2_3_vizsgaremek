@@ -4,6 +4,7 @@ using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.DTOs.Workspace;
 using PROTOTYPE_backend.Models;
+using PROTOTYPE_backend.Services.Projects;
 using PROTOTYPE_backend.Services.Token;
 using System;
 using System.Collections.Generic;
@@ -140,7 +141,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
                 .ThenBy(p => p.Id)
                 .Skip((page - 1) * limit)
                 .Take(limit)
-                .Select(p => new WorkspaceProjectResponseDto(p.WorkspaceId, p.Id, p.Name, p.Status, p.Description, p.Deadline))
+                .Select(p => new WorkspaceProjectResponseDto(p.WorkspaceId, p.Id, p.Name, p.Status, p.Description, p.Deadline, p.Code, p.Color))
                 .ToListAsync();
         }
 
@@ -167,6 +168,9 @@ namespace PROTOTYPE_backend.Services.Workspaces
             if (dto.name.Length > 255)
                 throw new ArgumentException("A projekt neve legfeljebb 255 karakter lehet.");
 
+            var code = ProjectVisual.NormalizeCode(dto.code);
+            var color = dto.color == null ? ProjectVisual.DefaultColor : ProjectVisual.NormalizeColor(dto.color);
+
             if (dto.ownerId.HasValue && !await _context.AppUsers.AnyAsync(u =>
                     u.Id == dto.ownerId && u.DeletedAt == null
                     && _context.Workspaces.Any(w => w.Id == workspaceId
@@ -177,6 +181,8 @@ namespace PROTOTYPE_backend.Services.Workspaces
             {
                 WorkspaceId = workspaceId,
                 Name = dto.name,
+                Code = code,
+                Color = color,
                 Description = dto.description,
                 Deadline = dto.deadline,
                 OwnerId = dto.ownerId,
@@ -190,7 +196,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
                 "Új projekt létrehozva a munkaterületen belül. ProjectId: {ProjectId}, WorkspaceId: {WorkspaceId}, OwnerId: {OwnerId}",
                 project.Id, workspaceId, dto.ownerId);
 
-            return new WorkspaceProjectResponseDto(project.WorkspaceId, project.Id, project.Name, project.Status, project.Description, project.Deadline);
+            return new WorkspaceProjectResponseDto(project.WorkspaceId, project.Id, project.Name, project.Status, project.Description, project.Deadline, project.Code, project.Color);
         }
 
         public async Task<string> SwitchWorkspaceAsync(Guid userId, Guid workspaceId)

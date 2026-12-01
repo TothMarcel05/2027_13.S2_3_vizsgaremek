@@ -118,6 +118,15 @@
   .tone-amber { --bg-tone: #f9eed6; --fg-tone: #825a12; }
   .tone-red { --bg-tone: #f8e5df; --fg-tone: #9d3b27; }
   .tone-blue { --bg-tone: #e8ecef; --fg-tone: #45596b; }
+  .project-badge { display: inline-flex; flex-shrink: 0; align-items: center; gap: .3rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: .05rem .4rem; font-size: .65rem; font-weight: 650; letter-spacing: .08em; line-height: 1.5; color: var(--ink); white-space: nowrap; }
+  .project-badge-dot { width: .5rem; height: .5rem; flex-shrink: 0; border-radius: 99px; }
+  .swatch { display: grid; width: 1.75rem; height: 1.75rem; place-items: center; border-radius: 99px; color: #fff; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); transition: transform .15s; }
+  .swatch:hover { transform: scale(1.08); }
+  .swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .color-well { width: 2.45rem; height: 2.45rem; flex-shrink: 0; cursor: pointer; border: 1px solid var(--sand-2); border-radius: var(--r-ctl); background: var(--surface); padding: 3px; }
+  .project-options { display: flex; max-height: 11rem; flex-direction: column; gap: 1px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-pop); background: var(--bg); padding: .25rem; }
+  .project-options .pick-row { flex-shrink: 0; cursor: pointer; }
+  .project-options .pick-row:has(:focus-visible) { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
   .count-badge { display: inline-grid; place-items: center; min-width: 1.15rem; height: 1.15rem; border-radius: 99px; background: var(--accent-strong); padding-inline: .3rem; font-size: .66rem; font-weight: 700; color: var(--on-accent); }
   .bell-count { position: absolute; top: .15rem; right: .1rem; display: grid; place-items: center; min-width: 1.05rem; height: 1.05rem; border-radius: 99px; border: 2px solid var(--surface); background: var(--accent-strong); font-size: .6rem; font-weight: 700; color: var(--on-accent); line-height: 1; }
   .avatar { display: inline-grid; flex-shrink: 0; place-items: center; border-radius: 99px; background: hsl(var(--h) 42% 86%); color: hsl(var(--h) 38% 26%); font-weight: 650; line-height: 1; }
@@ -195,8 +204,15 @@
   .msg-mine .msg-body { align-items: flex-end; }
   .msg-mine .msg-meta { flex-direction: row-reverse; }
   .msg-mine .bubble { border-radius: 16px 4px 16px 16px; background: var(--accent-soft); }
+  .msg-actions { display: flex; align-items: center; align-self: center; gap: .1rem; opacity: 0; transition: opacity .15s; }
+  .msg:hover .msg-actions, .msg:focus-within .msg-actions { opacity: 1; }
+  @media (hover: none) { .msg-actions { opacity: 1; } }
+  .reply-quote { display: block; max-width: 100%; overflow: hidden; margin-bottom: .2rem; border-left: 3px solid var(--sand-2); padding: .1rem .55rem; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; color: var(--muted); }
+  button.reply-quote:hover { border-color: var(--accent); }
+  .msg-flash .bubble, .msg-flash .attachment { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .pick-row { display: flex; width: 100%; align-items: center; gap: .6rem; border-radius: var(--r-ctl); padding: .45rem .55rem; text-align: left; font-size: .85rem; }
+  .pick-row:hover { background: var(--sand); }
   .attachment { width: 13rem; max-width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-pop); background: var(--surface); }
-  .image-placeholder { background: radial-gradient(circle at 28% 34%, #f3d9bd 0 18%, transparent 19%), linear-gradient(160deg, transparent 52%, #b7c3ae 53% 68%, #8fa38a 69%), #efe8dd; }
   .composer { position: absolute; inset: auto .75rem .75rem; border: 1px solid var(--sand-2); border-radius: calc(var(--r-card) + 2px); background: rgb(255 255 255 / .94); box-shadow: var(--shadow-lift); backdrop-filter: blur(8px); }
   .composer:focus-within { border-color: var(--accent); }
   .composer-input { field-sizing: content; max-height: 8rem; min-height: 2.35rem; min-width: 0; flex: 1; resize: none; background: transparent; padding: .55rem .35rem; font-size: .875rem; outline: none; }

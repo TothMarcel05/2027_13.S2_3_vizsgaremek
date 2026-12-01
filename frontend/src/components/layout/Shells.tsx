@@ -7,7 +7,7 @@ import { MOTION } from '../../lib/motion'
 import { cn, useMediaQuery } from '../../lib/utils'
 import { Button } from '../ui/core'
 import { Drawer } from '../ui/overlay'
-import { Brand, isActive, NotificationBell, useNavItems, useUnreadChat, UserMenu, WorkspaceSwitcher } from './shared'
+import { Brand, isActive, NotificationBell, useNavItems, UserMenu, WorkspaceSwitcher } from './shared'
 
 interface ShellProps { children: ReactNode; signOut: () => void }
 
@@ -21,7 +21,6 @@ function useNavDrawer() {
 function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string }) {
   const { main, secondary } = useNavItems()
   const { pathname } = useLocation()
-  const unread = useUnreadChat()
   const link = ({ to, label, icon: Icon }: (typeof main)[number]) => {
     const active = isActive(pathname, to)
     return (
@@ -29,7 +28,6 @@ function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string })
         {active && <motion.span layoutId={`side-${group}`} className="side-pill" transition={MOTION.spring} />}
         <Icon size={18} className="relative shrink-0" />
         {!collapsed && <span className="relative flex-1">{label}</span>}
-        {to === '/chat' && unread > 0 && (collapsed ? <span className="absolute right-2 top-1.5 size-2 rounded-full bg-accent" /> : <span className="count-badge relative">{unread}</span>)}
       </NavLink>
     )
   }

@@ -68,7 +68,11 @@ export interface Project {
   status: ProjectStatus
   /** `yyyy-mm-dd` (`DateOnly`). */
   deadline: string | null
-  /** The backend stores no colour, so it is derived from the id. */
+  /** Five uppercase letters or digits, shown beside the colour dot. */
+  code: string
+  /** `#RRGGBB`, the colour of the dot. */
+  color: string
+  /** Derived from the id; tints the project tile and progress bar. */
   hue: number
 }
 
@@ -79,6 +83,8 @@ export interface ProjectDetails extends Omit<Project, 'workspaceId'> {
 
 export interface ProjectInput {
   name: string
+  code: string
+  color: string
   description: string
   deadline: string | null
 }
@@ -143,6 +149,8 @@ export interface WorkspaceProjectResponseDto {
   status: number
   description: string | null
   deadline: string | null
+  code: string
+  color: string
 }
 
 export interface ProjectDataDto {
@@ -153,6 +161,8 @@ export interface ProjectDataDto {
   ownerId: string | null
   createdAt: string | null
   updatedAt: string | null
+  code: string
+  color: string
 }
 
 export interface CreateProjectDto {
@@ -160,6 +170,8 @@ export interface CreateProjectDto {
   description: string | null
   deadline: string | null
   ownerId: string | null
+  code: string
+  color: string
 }
 
 export interface UpdateProjectDto {
@@ -167,6 +179,8 @@ export interface UpdateProjectDto {
   description: string | null
   status: number
   deadline: string | null
+  code: string
+  color: string
 }
 
 /** `ProjectTaskListDto` and `ProjectTaskResponseDto` have the same fields. */
@@ -223,34 +237,140 @@ export interface ReserveTaskDto {
   assigneeId: string
 }
 
-export type ChannelKind = 'project_channel' | 'group' | 'direct'
+/* ---------- Module 5: chat ---------- */
 
-export interface Channel {
+/** chat_room.type: 1 = direct, 2 = group, 3 = project_channel */
+export type ChatRoomKind = 'direct' | 'group' | 'project_channel'
+
+export interface ChatRoomMember {
+  userId: ID
+  name: string
+  avatarUrl: string | null
+}
+
+export interface ChatAttachment {
+  id: ID
+  /** An http(s) link, or the API path of a storage file. */
+  fileUrl: string
+  fileName: string
+  /** Set for files from Storage; the backend clears it if the file is removed for good. */
+  storageNodeId: ID | null
+}
+
+export interface ChatMessage {
+  id: ID
+  roomId: ID
+  /** Null once the sender's account is removed. */
+  senderId: ID | null
+  senderName: string | null
+  text: string
+  /** The message this one replies to. It may have been deleted since. */
+  parentId: ID | null
+  createdAt: string
+  attachments: ChatAttachment[]
+}
+
+export interface ChatRoom {
   id: ID
   workspaceId: ID
-  kind: ChannelKind
+  /** A `project_channel` without a project is a workspace-wide channel. */
+  projectId: ID | null
+  /** The linked project's visual identifier; both are null without a project. */
+  projectCode: string | null
+  projectColor: string | null
+  /** For direct rooms the stored name is the invited person's, so screens use `members`. */
   name: string
-  topic: string
+  kind: ChatRoomKind
+  isPrivate: boolean
+  createdAt: string | null
+  lastMessage: ChatMessage | null
+  members: ChatRoomMember[]
+}
+
+export interface NewChatRoom {
+  name: string
+  kind: Exclude<ChatRoomKind, 'direct'>
+  isPrivate: boolean
+  projectId: ID | null
   memberIds: ID[]
-  unread: number
-  lastMessage: string
-  lastAt: string
 }
 
-export interface Attachment {
+export interface NewChatMessage {
+  text: string
+  parentId: ID | null
+  attachments: { storageNodeId: ID; fileName: string }[]
+}
+
+/* DTOs, mirroring DTOs/Chat/ChatDtos.cs (camelCase). */
+
+export interface ChatMessageAttachmentDto {
+  id: string
+  fileUrl: string
+  fileName: string
+  storageNodeId: string | null
+}
+
+export interface ChatMessageDto {
+  id: string
+  roomId: string
+  senderId: string | null
+  senderName: string | null
+  senderAvatarUrl: string | null
+  messageText: string
+  parentId: string | null
+  createdAt: string | null
+  attachments: ChatMessageAttachmentDto[]
+}
+
+export interface ChatRoomMemberDto {
+  userId: string
   name: string
-  size: number
-  type: string
-  url?: string
+  avatarUrl: string | null
 }
 
-export interface Message {
-  id: ID
-  channelId: ID
-  authorId: ID
-  body: string
-  createdAt: string
-  attachments: Attachment[]
+export interface ChatRoomDto {
+  id: string
+  workspaceId: string
+  projectId: string | null
+  name: string | null
+  type: number
+  isPrivate: boolean
+  createdBy: string | null
+  createdAt: string | null
+  lastMessage: ChatMessageDto | null
+  members: ChatRoomMemberDto[]
+  projectCode: string | null
+  projectColor: string | null
+}
+
+export interface CreateChatRoomDto {
+  workspaceId: string
+  name: string | null
+  type: number
+  isPrivate: boolean
+  projectId: string | null
+  /** The creator is added by the server. */
+  memberUserIds: string[]
+}
+
+export interface SendMessageDto {
+  roomId: string
+  messageText: string
+  parentId: string | null
+  /** The server ignores `id`, and replaces the name and URL of storage files with its own. */
+  attachments: { fileUrl: string; fileName: string; storageNodeId: string }[]
+}
+
+/** The `MessageDeleted` event on `/hubs/chat`. */
+export interface MessageDeletedEvent {
+  roomId: string
+  messageId: string
+}
+
+/** The `RoomCreated` event on `/hubs/chat`. */
+export interface RoomCreatedEvent {
+  roomId: string
+  workspaceId: string
 }
 
 export interface CalendarEvent {

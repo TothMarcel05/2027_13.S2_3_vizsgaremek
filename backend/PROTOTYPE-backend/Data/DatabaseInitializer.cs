@@ -6,13 +6,15 @@ namespace PROTOTYPE_backend.Data;
 
 /// <summary>
 /// Fejlesztői környezetben létrehozza az adatbázist és betölti a sémát / tesztadatokat,
-/// ha az adatbázis még nem létezik vagy üres. Meglévő adatot soha nem töröl
+/// ha az adatbázis még nem létezik vagy üres. A meglévő, elavult sémát a frissítő szkripttel
+/// kiegészíti (új oszlopok). Meglévő adatot soha nem töröl
 /// (a DROP DATABASE / CREATE DATABASE / USE sorokat kihagyja a szkriptekből).
 /// </summary>
 public static class DatabaseInitializer
 {
     private const string SchemaFile = "adatbázis.sql";
     private const string SeedFile = "seed.sql";
+    private const string ProjectVisualMigrationFile = "migration_project_code_color.sql";
 
     public static async Task InitializeAsync(IServiceProvider services, IHostEnvironment env)
     {
@@ -64,7 +66,19 @@ public static class DatabaseInitializer
             await RunScriptAsync(conn, Path.Combine(databaseDir, SchemaFile));
         }
 
-        // 3. Tesztadatok csak akkor, ha az app_user tábla létezik és üres
+        // 3. Régebbi séma kiegészítése. A seed előtt fut, mert a seed.sql már az új oszlopokra épít.
+        //    Hiányzó oszlopokkal minden projekt- és chatlekérdezés 500-as hibát adna.
+        if (await ProjectVisualIsOutdatedAsync(conn))
+        {
+            if (databaseDir == null)
+                throw new InvalidOperationException($"A project tábla elavult, és a '{ProjectVisualMigrationFile}' fájlt tartalmazó 'database' mappa nem található.");
+
+            logger.LogWarning("Elavult project tábla (code / color): frissítés ({File}).", ProjectVisualMigrationFile);
+            await RunScriptAsync(conn, Path.Combine(databaseDir, ProjectVisualMigrationFile));
+            logger.LogInformation("A project tábla frissítése elkészült.");
+        }
+
+        // 4. Tesztadatok csak akkor, ha az app_user tábla létezik és üres
         var hasUserTable = await ScalarAsync(conn,
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'app_user';") > 0;
 
@@ -79,6 +93,23 @@ public static class DatabaseInitializer
             logger.LogInformation("Üres app_user tábla: tesztadatok betöltése ({File}).", SeedFile);
             await RunScriptAsync(conn, Path.Combine(databaseDir, SeedFile));
         }
+    }
+
+    // Naprakész: mindkét oszlop létezik és NOT NULL, és mindkét CHECK megszorítás megvan.
+    // Így a félbemaradt frissítést is észrevesszük.
+    private static async Task<bool> ProjectVisualIsOutdatedAsync(MySqlConnection conn)
+    {
+        if (await ScalarAsync(conn,
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'project';") == 0)
+            return false;
+
+        return await ScalarAsync(conn, @"
+            SELECT (SELECT COUNT(*) FROM information_schema.columns
+                    WHERE table_schema = DATABASE() AND table_name = 'project'
+                      AND column_name IN ('code', 'color') AND is_nullable = 'NO')
+                 + (SELECT COUNT(*) FROM information_schema.table_constraints
+                    WHERE table_schema = DATABASE() AND table_name = 'project'
+                      AND constraint_name IN ('chk_project_code', 'chk_project_color'));") < 4;
     }
 
     private static async Task<long> ScalarAsync(MySqlConnection conn, string sql)

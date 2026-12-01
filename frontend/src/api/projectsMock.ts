@@ -17,7 +17,7 @@ const TASK_TO: Record<TaskStatus, MockTaskStatus> = { planning: 'todo', in_progr
 
 const toProject = (p: MockProject): Project => ({
   id: p.id, workspaceId: p.workspaceId, name: p.name, description: p.description, status: fromStatus(p.status),
-  deadline: toDay(p.dueDate), hue: p.hue,
+  deadline: toDay(p.dueDate), hue: p.hue, code: p.code, color: p.color,
 })
 
 const toTask = (t: MockTask): Task => ({

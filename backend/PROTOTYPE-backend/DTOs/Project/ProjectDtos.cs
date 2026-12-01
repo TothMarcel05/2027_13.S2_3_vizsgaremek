@@ -19,7 +19,10 @@ namespace PROTOTYPE_backend.DTOs.Project
         [Required] string Name,
         string? Description,
         sbyte Status,
-        DateOnly? Deadline
+        DateOnly? Deadline,
+        // Ha elmarad (null), a tárolt érték nem változik
+        string? Code = null,
+        string? Color = null
     );
 
     public record UpdateTaskDto(
@@ -39,7 +42,9 @@ namespace PROTOTYPE_backend.DTOs.Project
     public record ProjectResponseDto(
         Guid projectId,
         string projectName,
-        Guid workspaceId
+        Guid workspaceId,
+        string code,
+        string color
         );
 
 
@@ -50,7 +55,9 @@ namespace PROTOTYPE_backend.DTOs.Project
         DateOnly? deadline,
         Guid? ownerId,
         DateTime? createdAt,
-        DateTime? updatedAt
+        DateTime? updatedAt,
+        string code,
+        string color
     );
 
     public record ProjectRoleDto(

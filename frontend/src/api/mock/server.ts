@@ -5,7 +5,7 @@ import { ME, TASK_ROLES, seed, type Db, type MockProject, type MockTask } from '
 import { registerAuthRoutes } from './auth'
 
 // Persisted per tab so edits survive reloads.
-const KEY = 'ws.mockdb.v1'
+const KEY = 'ws.mockdb.v2'
 let db: Db = load()
 function load(): Db {
   try {
@@ -35,44 +35,8 @@ const withCounts = (p: Db['projects'][number]): MockProject => {
   const mine = db.tasks.filter((t) => t.projectId === p.id)
   return { ...p, taskCount: mine.length, doneCount: mine.filter((t) => t.status === 'done').length }
 }
-const channelView = (c: Db['channels'][number]): T.Channel => {
-  const last = db.messages.filter((m) => m.channelId === c.id).at(-1)
-  return {
-    ...c,
-    name: c.kind === 'direct' ? find(db.users, c.name).name : c.name,
-    lastMessage: last ? last.body || last.attachments[0]?.name || '' : 'No messages yet',
-    lastAt: last?.createdAt ?? '',
-  }
-}
 const toTrash = (workspaceId: string, type: T.TrashItem['type'], name: string, payload: unknown) =>
   db.trash.unshift({ id: uid('x'), workspaceId, type, name, deletedAt: now(), deletedBy: ME, payload })
-
-/* ---------- live chat ---------- */
-type LiveEvent = { type: 'typing' | 'message'; userId: string }
-const listeners = new Map<string, Set<(e: LiveEvent) => void>>()
-export function subscribeMock(channelId: string, fn: (e: LiveEvent) => void) {
-  const set = listeners.get(channelId) ?? new Set()
-  set.add(fn)
-  listeners.set(channelId, set)
-  return () => { set.delete(fn) }
-}
-const REPLIES = [
-  'Sounds good to me.', 'Nice, I’ll take a look this afternoon.', 'Agreed. Let’s keep it simple.',
-  'Can you drop that in the shared folder?', 'Great work, this is much calmer.', 'On it 👍',
-]
-function simulateReply(channelId: string) {
-  const channel = find(db.channels, channelId)
-  const others = channel.memberIds.filter((id) => id !== ME)
-  const userId = others[Math.floor(Math.random() * others.length)]
-  if (!userId) return
-  const emit = (e: LiveEvent) => listeners.get(channelId)?.forEach((fn) => fn(e))
-  setTimeout(() => emit({ type: 'typing', userId }), 900)
-  setTimeout(() => {
-    db.messages.push({ id: uid('m'), channelId, authorId: userId, body: REPLIES[Math.floor(Math.random() * REPLIES.length)], createdAt: now(), attachments: [] })
-    save()
-    emit({ type: 'message', userId })
-  }, 2800)
-}
 
 /* ---------- routes ---------- */
 type Ctx = { p: string[]; q: URLSearchParams; body: any }
@@ -147,7 +111,7 @@ on('POST', '/invitations/:id/accept', ({ p }) => {
       db.workspaces.push({ id: inv.workspaceId, name: inv.targetName, plan: 'Team', hue: 190, ownerId: 'u11', storageUsed: 12e9, storageLimit: 50e9 })
     db.members.push({ workspaceId: inv.workspaceId, userId: ME, role: inv.role, joinedAt: now() })
   } else {
-    db.projects.push({ id: uid('p'), workspaceId: inv.workspaceId, name: inv.targetName, description: 'Shared with you.', status: 'active', hue: 40, dueDate: new Date(Date.now() + 45 * 86_400_000).toISOString(), memberIds: [ME] })
+    db.projects.push({ id: uid('p'), workspaceId: inv.workspaceId, name: inv.targetName, description: 'Shared with you.', status: 'active', hue: 40, code: 'SHRD1', color: '#7A6A58', dueDate: new Date(Date.now() + 45 * 86_400_000).toISOString(), memberIds: [ME] })
   }
   db.invitations = without(db.invitations, p[0])
 })
@@ -157,7 +121,7 @@ on('POST', '/invitations/:id/decline', ({ p }) => { db.invitations = without(db.
 on('GET', '/workspaces/:ws/projects', ({ p }) => db.projects.filter((x) => x.workspaceId === p[0]).map(withCounts))
 on('POST', '/workspaces/:ws/projects', ({ p, body }) => {
   if (!body.name?.trim()) fail('Give the project a name.')
-  const row = { id: uid('p'), workspaceId: p[0], name: body.name.trim(), description: body.description ?? '', status: body.status ?? 'planning', hue: body.hue ?? 22, dueDate: body.dueDate || new Date(Date.now() + 30 * 86_400_000).toISOString(), memberIds: [ME] }
+  const row = { id: uid('p'), workspaceId: p[0], name: body.name.trim(), description: body.description ?? '', status: body.status ?? 'planning', hue: body.hue ?? 22, code: body.code, color: body.color, dueDate: body.dueDate || new Date(Date.now() + 30 * 86_400_000).toISOString(), memberIds: [ME] }
   db.projects.push(row)
   return withCounts(row)
 })
@@ -212,17 +176,6 @@ on('DELETE', '/tasks/:id', ({ p }) => {
   toTrash(t.workspaceId, 'task', t.title, { tasks: [t] })
   db.tasks = without(db.tasks, p[0])
 })
-
-/* chat */
-on('GET', '/workspaces/:ws/channels', ({ p }) => db.channels.filter((c) => c.workspaceId === p[0]).map(channelView))
-on('GET', '/channels/:id/messages', ({ p }) => db.messages.filter((m) => m.channelId === p[0]))
-on('POST', '/channels/:id/messages', ({ p, body }) => {
-  const m: T.Message = { id: uid('m'), channelId: p[0], authorId: ME, body: body.body, attachments: body.attachments ?? [], createdAt: now() }
-  db.messages.push(m)
-  simulateReply(p[0])
-  return m
-})
-on('POST', '/channels/:id/read', ({ p }) => { find(db.channels, p[0]).unread = 0 })
 
 /* calendar */
 on('GET', '/workspaces/:ws/events', ({ p, q }) => {
