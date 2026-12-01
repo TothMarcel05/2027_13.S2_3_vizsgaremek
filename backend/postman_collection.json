@@ -2570,7 +2570,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman project\",\n  \"description\": \"Created by the Postman collection\",\n  \"deadline\": \"2027-06-30\",\n  \"ownerId\": \"{{user_marcel}}\"\n}",
+              "raw": "{\n  \"name\": \"Postman project\",\n  \"code\": \"PSTMN\",\n  \"color\": \"#C87D55\",\n  \"description\": \"Created by the Postman collection\",\n  \"deadline\": \"2027-06-30\",\n  \"ownerId\": \"{{user_marcel}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

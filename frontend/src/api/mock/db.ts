@@ -22,6 +22,8 @@ export interface MockProject {
   description: string
   status: MockProjectStatus
   hue: number
+  code: string
+  color: string
   dueDate: string
   memberIds: T.ID[]
   taskCount: number
@@ -100,17 +102,17 @@ const members = [
 ]
 
 type ProjectRow = Omit<MockProject, 'taskCount' | 'doneCount'>
-const project = (id: string, workspaceId: string, name: string, status: MockProjectStatus, hue: number, due: number, memberIds: string[], description: string): ProjectRow =>
-  ({ id, workspaceId, name, status, hue, dueDate: at(due), memberIds, description })
+const project = (id: string, workspaceId: string, name: string, status: MockProjectStatus, hue: number, due: number, memberIds: string[], description: string, code: string, color: string): ProjectRow =>
+  ({ id, workspaceId, name, status, hue, dueDate: at(due), memberIds, description, code, color })
 
 const projects: ProjectRow[] = [
-  project('p1', 'w1', 'Website Redesign', 'active', 22, 24, ['u1', 'u2', 'u5', 'u7'], 'A quieter, faster marketing site with a new editorial system.'),
-  project('p2', 'w1', 'Mobile Companion App', 'active', 150, 51, ['u1', 'u2', 'u4', 'u6'], 'Capture, triage and review tasks on the go.'),
-  project('p3', 'w1', 'Brand Guidelines 2.0', 'planning', 40, 70, ['u1', 'u5', 'u7'], 'Typography, voice and illustration principles.'),
-  project('p4', 'w1', 'Customer Research', 'on_hold', 265, 33, ['u3', 'u7'], 'Interview round with twelve long-term customers.'),
-  project('p5', 'w1', 'Onboarding Revamp', 'completed', 95, -9, ['u1', 'u3', 'u4'], 'Shorter first-run flow with guided setup.'),
-  project('p6', 'w2', 'Data Platform', 'active', 205, 40, ['u1', 'u4', 'u9', 'u10'], 'Unified event pipeline and warehouse.'),
-  project('p7', 'w2', 'Infra Hardening', 'planning', 12, 62, ['u4', 'u10'], 'Least-privilege access and backup drills.'),
+  project('p1', 'w1', 'Website Redesign', 'active', 22, 24, ['u1', 'u2', 'u5', 'u7'], 'A quieter, faster marketing site with a new editorial system.', 'WEB01', '#C87D55'),
+  project('p2', 'w1', 'Mobile Companion App', 'active', 150, 51, ['u1', 'u2', 'u4', 'u6'], 'Capture, triage and review tasks on the go.', 'MOB02', '#5C8A72'),
+  project('p3', 'w1', 'Brand Guidelines 2.0', 'planning', 40, 70, ['u1', 'u5', 'u7'], 'Typography, voice and illustration principles.', 'BRND2', '#C2953B'),
+  project('p4', 'w1', 'Customer Research', 'on_hold', 265, 33, ['u3', 'u7'], 'Interview round with twelve long-term customers.', 'RSRCH', '#8A6A8F'),
+  project('p5', 'w1', 'Onboarding Revamp', 'completed', 95, -9, ['u1', 'u3', 'u4'], 'Shorter first-run flow with guided setup.', 'ONB05', '#7E8F5E'),
+  project('p6', 'w2', 'Data Platform', 'active', 205, 40, ['u1', 'u4', 'u9', 'u10'], 'Unified event pipeline and warehouse.', 'DATA6', '#5F739C'),
+  project('p7', 'w2', 'Infra Hardening', 'planning', 12, 62, ['u4', 'u10'], 'Least-privilege access and backup drills.', 'INFR7', '#A8503A'),
 ]
 
 let taskSeq = 0
@@ -147,47 +149,6 @@ const tasks: MockTask[] = [
   task('p6', 'Dashboard wireframes', 'todo', 'medium', 13, 'u1', ['design']),
   task('p6', 'Backfill historic events', 'todo', 'low', 25, null, ['data']),
   task('p7', 'Rotate service credentials', 'todo', 'urgent', 7, null, ['security']),
-]
-
-const channel = (id: string, workspaceId: string, kind: T.ChannelKind, name: string, topic: string, memberIds: string[], unread = 0) =>
-  ({ id, workspaceId, kind, name, topic, memberIds, unread })
-const channels = [
-  channel('c1', 'w1', 'project_channel', 'website-redesign', 'Everything for the new site', ['u1', 'u2', 'u5', 'u7']),
-  channel('c2', 'w1', 'project_channel', 'mobile-app', 'Companion app build', ['u1', 'u2', 'u4', 'u6'], 2),
-  channel('c3', 'w1', 'project_channel', 'brand-2-0', 'Guidelines refresh', ['u1', 'u5', 'u7']),
-  channel('c4', 'w1', 'group', 'Design Critique', 'Thursdays, bring work in progress', ['u1', 'u5', 'u7'], 1),
-  channel('c5', 'w1', 'group', 'Coffee Corner', 'Off-topic and good links', ['u1', 'u2', 'u3', 'u4', 'u5']),
-  channel('c6', 'w1', 'direct', 'u2', '', ['u1', 'u2']),
-  channel('c7', 'w1', 'direct', 'u3', '', ['u1', 'u3'], 3),
-  channel('c8', 'w1', 'direct', 'u5', '', ['u1', 'u5']),
-  channel('c9', 'w2', 'project_channel', 'data-platform', 'Pipeline and warehouse', ['u1', 'u4', 'u9', 'u10'], 1),
-  channel('c10', 'w2', 'direct', 'u4', '', ['u1', 'u4']),
-]
-
-let msgSeq = 0
-const msg = (channelId: string, authorId: string, body: string, hoursAgo: number, attachments: T.Attachment[] = []): T.Message =>
-  ({ id: `m${++msgSeq}`, channelId, authorId, body, createdAt: ago(0, hoursAgo), attachments })
-const messages: T.Message[] = [
-  msg('c1', 'u7', 'First pass of the homepage story is up. I kept it to three beats.', 27),
-  msg('c1', 'u2', 'Reads really well. The second section could lose a paragraph.', 26),
-  msg('c1', 'u5', 'Here are the grid explorations for tomorrow.', 5, [
-    { name: 'grid-explorations.fig', size: 4.2e6, type: 'application/octet-stream' },
-    { name: 'moodboard.png', size: 1.8e6, type: 'image/png' },
-  ]),
-  msg('c1', 'u1', 'Love option B. Let’s test it with real copy.', 4),
-  msg('c1', 'u2', 'On it. I’ll have a preview link this afternoon.', 3),
-  msg('c2', 'u4', 'Offline sync works for create and edit. Deletes are next.', 8),
-  msg('c2', 'u6', 'I’ll start writing conflict cases today.', 2),
-  msg('c3', 'u5', 'Collecting specimens in the shared folder.', 50),
-  msg('c4', 'u5', 'Anyone have work to show this week?', 20),
-  msg('c5', 'u3', 'The new roaster downstairs is excellent.', 30),
-  msg('c6', 'u2', 'Can you look at the pricing table spacing?', 6),
-  msg('c7', 'u3', 'Timeline review moved to Friday.', 7),
-  msg('c7', 'u3', 'Could you send the updated estimate?', 6),
-  msg('c7', 'u3', 'No rush, end of day is fine.', 6),
-  msg('c8', 'u5', 'Thanks for the feedback on the illustrations!', 48),
-  msg('c9', 'u9', 'Event schema draft is ready for comments.', 9, [{ name: 'event-schema.json', size: 18_400, type: 'application/json' }]),
-  msg('c10', 'u4', 'Welcome to Northwind!', 200),
 ]
 
 const event = (id: string, workspaceId: string, projectId: string | null, title: string, day: number, hour: number, length: number, location = ''): T.CalendarEvent =>
@@ -277,7 +238,7 @@ const sessions: T.Session[] = [
 
 export function seed() {
   return structuredClone({
-    users, workspaces, members, projects, tasks, channels, messages, events, files, notifications, invitations, trash, permissions, roles, sessions,
+    users, workspaces, members, projects, tasks, events, files, notifications, invitations, trash, permissions, roles, sessions,
   })
 }
 export type Db = ReturnType<typeof seed>

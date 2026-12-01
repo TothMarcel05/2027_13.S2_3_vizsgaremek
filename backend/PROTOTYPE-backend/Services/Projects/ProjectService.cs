@@ -61,7 +61,7 @@ namespace PROTOTYPE_backend.Services.Projects
             return await _context.Projects
                 .AsNoTracking()
                 .Where(p => p.WorkspaceId == workspaceId && p.DeletedAt == null)
-                .Select(p => new ProjectResponseDto(p.Id, p.Name, p.WorkspaceId))
+                .Select(p => new ProjectResponseDto(p.Id, p.Name, p.WorkspaceId, p.Code, p.Color))
                 .ToListAsync();
         }
 
@@ -98,7 +98,9 @@ namespace PROTOTYPE_backend.Services.Projects
                     p.Deadline,
                     p.OwnerId,
                     p.CreatedAt,
-                    p.UpdatedAt
+                    p.UpdatedAt,
+                    p.Code,
+                    p.Color
                 ))
                 .FirstOrDefaultAsync();
 
@@ -291,8 +293,14 @@ namespace PROTOTYPE_backend.Services.Projects
                 throw new ArgumentException("A projekt státusza 1 és 5 közötti érték lehet.");
             }
 
+            // Előbb ellenőrzünk mindent, hogy hibás kérés ne módosítson semmit
+            var code = dto.Code == null ? project.Code : ProjectVisual.NormalizeCode(dto.Code);
+            var color = dto.Color == null ? project.Color : ProjectVisual.NormalizeColor(dto.Color);
+
             var oldStatus = project.Status;
             project.Name = dto.Name;
+            project.Code = code;
+            project.Color = color;
             project.Description = dto.Description;
             project.Status = dto.Status;
             project.Deadline = dto.Deadline;
@@ -311,7 +319,9 @@ namespace PROTOTYPE_backend.Services.Projects
                 project.Deadline,
                 project.OwnerId,
                 project.CreatedAt,
-                project.UpdatedAt
+                project.UpdatedAt,
+                project.Code,
+                project.Color
             );
         }
 

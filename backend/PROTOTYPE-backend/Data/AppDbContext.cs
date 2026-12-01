@@ -693,6 +693,17 @@ public partial class AppDbContext : DbContext
                 .HasMaxLength(255)
                 .HasComment("Projekt neve")
                 .HasColumnName("name");
+            entity.Property(e => e.Code)
+                .HasMaxLength(5)
+                .IsFixedLength()
+                .HasComment("5 karakteres vizuális azonosító (A-Z, 0-9)")
+                .HasColumnName("code");
+            entity.Property(e => e.Color)
+                .HasMaxLength(7)
+                .IsFixedLength()
+                .HasDefaultValueSql("'#C87D55'")
+                .HasComment("Az azonosítóhoz tartozó szín (#RRGGBB)")
+                .HasColumnName("color");
             entity.Property(e => e.OwnerId)
                 .HasComment("Projekt felelőse")
                 .HasColumnName("owner_id");

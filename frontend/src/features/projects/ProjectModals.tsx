@@ -5,8 +5,10 @@ import type { ID, Project, ProjectStatus } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { Button, FormError, Input, PROJECT_STATUS, Select, Textarea } from '../../components/ui/core'
 import { Modal } from '../../components/ui/overlay'
+import { DEFAULT_PROJECT_COLOR, isProjectCode, parseHexColor } from '../../lib/projectVisual'
+import { ProjectVisualFields } from './ProjectVisualFields'
 
-export type EditableProject = Pick<Project, 'id' | 'name' | 'description' | 'status' | 'deadline'>
+export type EditableProject = Pick<Project, 'id' | 'name' | 'code' | 'color' | 'description' | 'status' | 'deadline'>
 
 /** What the delete confirmation says. The real Trash lists a deleted project only for its owner. */
 export const deleteProjectMessage = (name: string) =>
@@ -14,7 +16,7 @@ export const deleteProjectMessage = (name: string) =>
     ? `“${name}” and its tasks can be restored from Trash for 30 days.`
     : `“${name}” and its tasks can be restored for 30 days. Only the project’s owner sees it in Trash.`
 
-const BLANK = { id: null as ID | null, name: '', description: '', status: 'planned' as ProjectStatus, deadline: '' }
+const BLANK = { id: null as ID | null, name: '', code: '', color: DEFAULT_PROJECT_COLOR, description: '', status: 'planned' as ProjectStatus, deadline: '' }
 
 interface Props {
   /** `new` creates, a project edits it, and null keeps the modal closed. */
@@ -34,14 +36,17 @@ export function ProjectFormModal({ target, onClose, onCreated }: Props) {
     setSeen(target)
     if (target) {
       setForm(target === 'new' ? BLANK : {
-        id: target.id, name: target.name, description: target.description, status: target.status,
+        id: target.id, name: target.name, code: target.code, color: target.color, description: target.description, status: target.status,
         deadline: target.deadline ?? '',
       })
     }
   }
 
   const save = useAction(async () => {
-    const input = { name: form.name.trim(), description: form.description.trim(), deadline: form.deadline || null }
+    const input = {
+      name: form.name.trim(), code: form.code, color: parseHexColor(form.color) ?? DEFAULT_PROJECT_COLOR,
+      description: form.description.trim(), deadline: form.deadline || null,
+    }
     if (form.id) {
       await projectApi.update(workspace.id, form.id, { ...input, status: form.status })
       return null
@@ -53,7 +58,7 @@ export function ProjectFormModal({ target, onClose, onCreated }: Props) {
     onSuccess: (createdId) => (createdId && onCreated ? onCreated(createdId) : onClose()),
   })
   const close = () => { save.reset(); onClose() }
-  const valid = !!form.name.trim()
+  const valid = !!form.name.trim() && isProjectCode(form.code) && !!parseHexColor(form.color)
 
   return (
     <Modal open={!!target} onClose={close} onSubmit={() => { if (valid && !save.isPending) save.mutate() }}
@@ -63,6 +68,8 @@ export function ProjectFormModal({ target, onClose, onCreated }: Props) {
         <Button type="submit" variant="primary" loading={save.isPending} disabled={!valid}>{form.id ? 'Save changes' : 'Create project'}</Button>
       </>}>
       <Input label="Name" value={form.name} maxLength={255} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Spring launch" data-autofocus />
+      <ProjectVisualFields code={form.code} color={form.color}
+        onCode={(code) => setForm((f) => ({ ...f, code }))} onColor={(color) => setForm((f) => ({ ...f, color }))} />
       <Textarea label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
       <div className="grid grid-cols-2 gap-3">
         {form.id && (

@@ -24,6 +24,16 @@ public partial class Project
     public string Name { get; set; } = null!;
 
     /// <summary>
+    /// 5 karakteres vizuális azonosító (A-Z, 0-9)
+    /// </summary>
+    public string Code { get; set; } = null!;
+
+    /// <summary>
+    /// Az azonosítóhoz tartozó szín (#RRGGBB)
+    /// </summary>
+    public string Color { get; set; } = null!;
+
+    /// <summary>
     /// Projekt leírása
     /// </summary>
     public string? Description { get; set; }

@@ -80,6 +80,7 @@ public class ChatTests : ApiTestBase
     {
         var ws = await CreateOwnerWithWorkspaceAsync();
         var other = await RegisterUserAsync("dm");
+        await AddMemberAsync(ws, other, TestData.RoleMember);
         var client = WithToken(ws.Owner.Token);
         var url = $"/api/chat/rooms/direct?workspaceId={ws.WorkspaceId}&targetUserId={other.Id}";
 
@@ -200,6 +201,95 @@ public class ChatTests : ApiTestBase
         var res = await (await UserAsync(NoraEmail)).DeleteAsync($"/api/chat/messages/{messageId}");
 
         await AssertError(res, HttpStatusCode.Forbidden, "NINCS_JOGOSULTSAG");
+    }
+
+    [Fact]
+    public async Task Rooms_Create_WithNonWorkspaceMember_Returns400()
+    {
+        var ws = await CreateOwnerWithWorkspaceAsync();
+        var outsider = await RegisterUserAsync("out");
+
+        var res = await WithToken(ws.Token).PostAsJsonAsync("/api/chat/rooms",
+            new { workspaceId = ws.WorkspaceId, name = "x", type = 2, memberUserIds = new[] { outsider.Id } });
+
+        await AssertError(res, HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
+    }
+
+    [Fact]
+    public async Task DirectRoom_WithNonWorkspaceMember_Returns400()
+    {
+        var ws = await CreateOwnerWithWorkspaceAsync();
+        var outsider = await RegisterUserAsync("out");
+
+        var res = await WithToken(ws.Owner.Token).PostAsync(
+            $"/api/chat/rooms/direct?workspaceId={ws.WorkspaceId}&targetUserId={outsider.Id}", null);
+
+        await AssertError(res, HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
+    }
+
+    [Fact]
+    public async Task Rooms_List_IncludesMembers()
+    {
+        var (ws, roomId) = await CreateGroupRoomAsync();
+
+        var rooms = await ReadJson(await WithToken(ws.Owner.Token).GetAsync($"/api/chat/rooms?workspaceId={ws.WorkspaceId}"));
+
+        var room = rooms.EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == roomId);
+        Assert.Equal(ws.Owner.Id, room.GetProperty("members")[0].GetProperty("userId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Messages_Delete_Parent_KeepsReplies_AndHidesParent()
+    {
+        var (ws, roomId) = await CreateGroupRoomAsync();
+        var owner = WithToken(ws.Owner.Token);
+        var url = $"/api/chat/rooms/{roomId}/messages";
+        var parentId = (await ReadJson(await owner.PostAsJsonAsync(url, new { roomId, messageText = "Kérdés" }))).GetProperty("id").GetGuid();
+        var reply = await owner.PostAsJsonAsync(url, new { roomId, messageText = "Válasz", parentId });
+        Assert.Equal(HttpStatusCode.Created, reply.StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/chat/messages/{parentId}")).StatusCode);
+
+        var remaining = Assert.Single((await ReadJson(await owner.GetAsync(url))).EnumerateArray());
+        Assert.Equal(parentId, remaining.GetProperty("parentId").GetGuid());
+        var rooms = await ReadJson(await owner.GetAsync($"/api/chat/rooms?workspaceId={ws.WorkspaceId}"));
+        Assert.Equal("Válasz", rooms[0].GetProperty("lastMessage").GetProperty("messageText").GetString());
+    }
+
+    [Fact]
+    public async Task Messages_Send_UnknownParent_Returns400()
+    {
+        var (ws, roomId) = await CreateGroupRoomAsync();
+
+        var res = await WithToken(ws.Owner.Token).PostAsJsonAsync($"/api/chat/rooms/{roomId}/messages",
+            new { roomId, messageText = "Válasz", parentId = TestData.Missing });
+
+        await AssertError(res, HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("https://example.com/a.pdf", true)]
+    public async Task Messages_Send_AttachmentOnly_ValidatesLink(string fileUrl, bool accepted)
+    {
+        var (ws, roomId) = await CreateGroupRoomAsync();
+
+        var res = await WithToken(ws.Owner.Token).PostAsJsonAsync($"/api/chat/rooms/{roomId}/messages",
+            new { roomId, messageText = "", attachments = new[] { new { fileUrl, fileName = "a.pdf" } } });
+
+        if (accepted) Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        else await AssertError(res, HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
+    }
+
+    [Fact]
+    public async Task Messages_Send_UnknownStorageNode_Returns400()
+    {
+        var (ws, roomId) = await CreateGroupRoomAsync();
+
+        var res = await WithToken(ws.Owner.Token).PostAsJsonAsync($"/api/chat/rooms/{roomId}/messages",
+            new { roomId, attachments = new[] { new { fileUrl = "x", fileName = "x", storageNodeId = TestData.Missing } } });
+
+        await AssertError(res, HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
     }
 
     [Fact]

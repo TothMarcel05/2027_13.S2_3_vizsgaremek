@@ -114,7 +114,7 @@ public abstract class ApiTestBase
     protected async Task<Guid> CreateProjectAsync(OwnedWorkspace ws, string? name = null)
     {
         var res = await WithToken(ws.Token).PostAsJsonAsync($"/api/workspaces/{ws.WorkspaceId}/project",
-            new { name = name ?? $"Projekt {Guid.NewGuid():N}", description = "d" });
+            new { name = name ?? $"Projekt {Guid.NewGuid():N}", description = "d", code = "TEST1" });
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("projectId").GetGuid();
     }
