@@ -57,12 +57,8 @@ namespace PROTOTYPE_backend.Hubs
             var userId = Context.User.GetUserId();
             var savedMessage = await _chatService.SaveMessageAsync(userId, dto);
 
-            if (savedMessage != null)
-            {
-                await Clients.Group(dto.RoomId.ToString())
-                    .SendAsync("ReceiveMessage", savedMessage);
-            }
-            else
+            // A "ReceiveMessage" eseményt a ChatService küldi, a REST végpontnál is.
+            if (savedMessage == null)
             {
                 _logger.LogWarning("SignalR SendMessage sikertelen (nem szobatag). UserId: {UserId}, RoomId: {RoomId}, ConnectionId: {ConnectionId}",
                     userId, dto.RoomId, Context.ConnectionId);

@@ -12,6 +12,7 @@ import { cn, daysUntil, dueLabel, fmtDate } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Avatar, Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, PRIORITY, PriorityBadge, PROJECT_STATUS, Progress, Segmented, Select, Skeleton, TASK_STATUS, Textarea } from '../../components/ui/core'
 import { Modal, useConfirm, useToast } from '../../components/ui/overlay'
+import { ProjectBadge } from '../../components/ui/ProjectBadge'
 import { progressOf, projectKeys, tasksQuery, useDeleteProject, useProjectAccess, useProjects, useWorkspacePeople } from './hooks'
 import { deleteProjectMessage, ProjectFormModal, type EditableProject } from './ProjectModals'
 import { TaskDrawer } from './TaskDrawer'
@@ -201,7 +202,7 @@ export function ProjectDetail() {
       )}
       {!p ? <Skeleton className="mb-6 h-20" /> : (
         <PageHeader
-          eyebrow={<span className="flex items-center gap-2"><Badge tone={PROJECT_STATUS[p.status].tone} dot>{PROJECT_STATUS[p.status].label}</Badge> {p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>}
+          eyebrow={<span className="flex flex-wrap items-center gap-2"><ProjectBadge code={p.code} color={p.color} /><Badge tone={PROJECT_STATUS[p.status].tone} dot>{PROJECT_STATUS[p.status].label}</Badge> {p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>}
           title={p.name} description={p.description || undefined}
           actions={<>
             {canEditProject && (

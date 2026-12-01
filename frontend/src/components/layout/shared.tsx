@@ -8,7 +8,7 @@ import {
   Plus, Settings2, ShieldCheck, Trash2, UserRound, AtSign, CheckSquare, Mail, FileText, Info,
 } from 'lucide-react'
 import { USE_MOCK } from '../../api/client'
-import { chatApi, notificationApi, workspaceApi } from '../../api/services'
+import { notificationApi, workspaceApi } from '../../api/services'
 import { CreateWorkspaceModal } from './CreateWorkspaceModal'
 import type { Notification } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
@@ -35,12 +35,6 @@ export function useNavItems() {
   return { main: NAV, secondary: NAV_SECONDARY.filter((n) => n.to !== '/admin' || me?.systemRole === 'super_admin') }
 }
 export const isActive = (pathname: string, to: string) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`))
-
-export function useUnreadChat() {
-  const { workspace } = useWorkspace()
-  const { data = [] } = useQuery({ queryKey: ['channels', workspace.id], queryFn: () => chatApi.channels(workspace.id) })
-  return data.reduce((n, c) => n + c.unread, 0)
-}
 
 export function Brand({ compact }: { compact?: boolean }) {
   return (

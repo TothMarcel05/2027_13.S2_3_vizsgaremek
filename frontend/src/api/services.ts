@@ -1,13 +1,14 @@
 /**
  * Module 3 (projects and tasks) follows ProjectController and WorkspaceController; with
- * VITE_USE_MOCK=true `projectsMock.ts` stands in. Every other service here isn't connected yet:
+ * VITE_USE_MOCK=true `projectsMock.ts` stands in. Module 5 (chat) follows ChatController and has no
+ * mock. Every other service here isn't connected yet:
  * `http` answers it from the mock in both modes, and its paths and shapes are assumptions to replace
  * when it is connected. Module 2 lives in `workspaces.ts` and Module 4 in `storage.ts`.
  */
 import { http, request, USE_MOCK, type Query, type RequestOptions } from './client'
 import { getWorkspaceToken, workspaceRequest } from './workspaceToken'
 import { mockProjectService, mockTaskService } from './projectsMock'
-import { hueFrom } from '../lib/utils'
+import { hueFrom, utc } from '../lib/utils'
 import type * as T from './types'
 
 /** Sample data only. `members` feeds the names and avatars on the sample screens. */
@@ -36,12 +37,13 @@ function fromCode<K extends string>(codes: Record<K, number>, code: number, fall
 const toProject = (dto: T.WorkspaceProjectResponseDto): T.Project => ({
   id: dto.projectId, workspaceId: dto.workspaceId, name: dto.projectName, description: dto.description ?? '',
   status: fromCode(PROJECT_STATUS_CODE, dto.status, 'planned'), deadline: dto.deadline, hue: hueFrom(dto.projectId),
+  code: dto.code, color: dto.color,
 })
 
 const toProjectDetails = (id: T.ID, dto: T.ProjectDataDto): T.ProjectDetails => ({
   id, name: dto.projectName, description: dto.description ?? '',
   status: fromCode(PROJECT_STATUS_CODE, dto.status, 'planned'), deadline: dto.deadline, ownerId: dto.ownerId,
-  hue: hueFrom(id),
+  hue: hueFrom(id), code: dto.code, color: dto.color,
 })
 
 const toTask = (dto: T.ProjectTaskDto): T.Task => ({
@@ -110,6 +112,7 @@ const apiProjectService: ProjectService = {
   async create(workspaceId, input, ownerId) {
     const body: T.CreateProjectDto = {
       name: input.name, description: input.description || null, deadline: input.deadline, ownerId,
+      code: input.code, color: input.color,
     }
     const created = await scoped<T.WorkspaceProjectResponseDto>(
       workspaceId, { method: 'POST', path: `/workspaces/${workspaceId}/project`, body })
@@ -121,7 +124,7 @@ const apiProjectService: ProjectService = {
     const next = { ...await getProject(id), ...patch }
     const body: T.UpdateProjectDto = {
       name: next.name, description: next.description || null, status: PROJECT_STATUS_CODE[next.status],
-      deadline: next.deadline,
+      deadline: next.deadline, code: next.code, color: next.color,
     }
     await scoped(workspaceId, { method: 'PUT', path: `/projects/${id}`, body })
   },
@@ -181,24 +184,73 @@ const apiTaskService: TaskService = {
 export const projectApi: ProjectService = USE_MOCK ? mockProjectService : apiProjectService
 export const taskApi: TaskService = USE_MOCK ? mockTaskService : apiTaskService
 
+/* ---------- Module 5: chat ---------- */
+
+export const CHAT_ROOM_TYPE: Record<T.ChatRoomKind, number> = { direct: 1, group: 2, project_channel: 3 }
+export const MESSAGE_PAGE_SIZE = 50
+/** Chat has no demo data: it always needs the real backend. */
+export const CHAT_AVAILABLE = !USE_MOCK
+
+export const toChatMessage = (dto: T.ChatMessageDto): T.ChatMessage => ({
+  id: dto.id, roomId: dto.roomId, senderId: dto.senderId, senderName: dto.senderName, text: dto.messageText,
+  parentId: dto.parentId, attachments: dto.attachments,
+  // History arrives without a zone, sends and live events with one.
+  createdAt: dto.createdAt ? utc(dto.createdAt) : new Date().toISOString(),
+})
+
+const toChatRoom = (dto: T.ChatRoomDto): T.ChatRoom => ({
+  id: dto.id, workspaceId: dto.workspaceId, projectId: dto.projectId, name: dto.name ?? 'Untitled room',
+  kind: fromCode(CHAT_ROOM_TYPE, dto.type, 'group'), isPrivate: dto.isPrivate,
+  createdAt: dto.createdAt && utc(dto.createdAt),
+  lastMessage: dto.lastMessage && toChatMessage(dto.lastMessage), members: dto.members,
+  projectCode: dto.projectCode, projectColor: dto.projectColor,
+})
+
 export const chatApi = {
-  channels: (ws: T.ID) => http.get<T.Channel[]>(`/workspaces/${ws}/channels`),
-  messages: (channelId: T.ID) => http.get<T.Message[]>(`/channels/${channelId}/messages`),
-  send: (channelId: T.ID, body: string, attachments: T.Attachment[]) =>
-    http.post<T.Message>(`/channels/${channelId}/messages`, { body, attachments }),
-  markRead: (channelId: T.ID) => http.post<void>(`/channels/${channelId}/read`),
-  /** Live updates from the mock's in-memory event bus. The backend will use SignalR. */
-  subscribe(channelId: T.ID, onEvent: (e: { type: 'typing' | 'message'; userId: T.ID }) => void): () => void {
-    let stop: (() => void) | undefined
-    let cancelled = false
-    import('./mock/server').then((m) => {
-      if (!cancelled) stop = m.subscribeMock(channelId, onEvent)
-    })
-    return () => {
-      cancelled = true
-      stop?.()
-    }
+  /** Only the rooms the signed-in user is a member of. */
+  async rooms(workspaceId: T.ID): Promise<T.ChatRoom[]> {
+    const rows = await request<T.ChatRoomDto[]>({ method: 'GET', path: '/chat/rooms', query: { workspaceId } })
+    return rows.map(toChatRoom)
   },
+
+  async canCreateRoom(workspaceId: T.ID): Promise<boolean> {
+    const { permissions, isSystemAdmin } = await getWorkspaceToken(workspaceId, true)
+    return isSystemAdmin || permissions.includes('chat.room.create')
+  },
+
+  /** Needs `chat.room.create`. The member list can't be changed afterwards. */
+  async createRoom(workspaceId: T.ID, input: T.NewChatRoom): Promise<T.ChatRoom> {
+    const body: T.CreateChatRoomDto = {
+      workspaceId, name: input.name, type: CHAT_ROOM_TYPE[input.kind], isPrivate: input.isPrivate,
+      projectId: input.projectId, memberUserIds: input.memberIds,
+    }
+    return toChatRoom(await scoped<T.ChatRoomDto>(workspaceId, { method: 'POST', path: '/chat/rooms', body }))
+  },
+
+  /** Returns the existing 1:1 room, or creates it. */
+  async directRoom(workspaceId: T.ID, targetUserId: T.ID): Promise<T.ChatRoom> {
+    return toChatRoom(await request<T.ChatRoomDto>(
+      { method: 'POST', path: '/chat/rooms/direct', query: { workspaceId, targetUserId } }))
+  },
+
+  /** Page 1 holds the newest messages; each page is oldest first. */
+  async messages(roomId: T.ID, page: number): Promise<T.ChatMessage[]> {
+    const rows = await request<T.ChatMessageDto[]>(
+      { method: 'GET', path: `/chat/rooms/${roomId}/messages`, query: { page, limit: MESSAGE_PAGE_SIZE } })
+    return rows.map(toChatMessage)
+  },
+
+  async send(roomId: T.ID, input: T.NewChatMessage): Promise<T.ChatMessage> {
+    const body: T.SendMessageDto = {
+      roomId, messageText: input.text, parentId: input.parentId,
+      attachments: input.attachments.map((a) => ({ ...a, fileUrl: `/api/storage/nodes/${a.storageNodeId}/download` })),
+    }
+    return toChatMessage(await request<T.ChatMessageDto>(
+      { method: 'POST', path: `/chat/rooms/${roomId}/messages`, body }))
+  },
+
+  /** Only the sender may delete a message. */
+  remove: (messageId: T.ID) => request<void>({ method: 'DELETE', path: `/chat/messages/${messageId}` }),
 }
 
 export const calendarApi = {

@@ -1,7 +1,9 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.DTOs.Chat;
+using PROTOTYPE_backend.Hubs;
 using PROTOTYPE_backend.Models;
 
 namespace PROTOTYPE_backend.Services.Chat
@@ -11,8 +13,11 @@ namespace PROTOTYPE_backend.Services.Chat
         private readonly AppDbContext _context;
         private readonly ILogger<ChatService> _logger;
 
-        public ChatService(AppDbContext context, ILogger<ChatService> logger)
+        private readonly IHubContext<ChatHub> _hub;
+
+        public ChatService(AppDbContext context, ILogger<ChatService> logger, IHubContext<ChatHub> hub)
         {
+            _hub = hub;
             _context = context;
             _logger = logger;
         }
@@ -27,11 +32,27 @@ namespace PROTOTYPE_backend.Services.Chat
                 && !await _context.Projects.AnyAsync(p => p.Id == dto.ProjectId && p.WorkspaceId == dto.WorkspaceId))
                 throw new ArgumentException("A megadott projekt nem ehhez a munkaterülethez tartozik.");
 
+            if (dto.Type is < 1 or > 3)
+                throw new ArgumentException("Érvénytelen szobatípus (1 = direct, 2 = group, 3 = project_channel).");
+
+            if (dto.Name?.Length > 255)
+                throw new ArgumentException("A szoba neve legfeljebb 255 karakter lehet.");
+
+            var otherMemberIds = (dto.MemberUserIds ?? new List<Guid>())
+                .Where(id => id != userId)
+                .Distinct()
+                .ToList();
+
             // Ha direct (1) csevegés, megnézzük létezik-e már a két fél között ebben a workspace-ben
-            if (dto.Type == 1 && dto.MemberUserIds?.Count > 0)
+            if (dto.Type == 1)
             {
-                return await GetOrCreateDirectRoomAsync(userId, dto.WorkspaceId, dto.MemberUserIds[0]);
+                if (otherMemberIds.Count != 1)
+                    throw new ArgumentException("Privát beszélgetéshez pontosan egy másik résztvevő szükséges.");
+
+                return await GetOrCreateDirectRoomAsync(userId, dto.WorkspaceId, otherMemberIds[0]);
             }
+
+            await EnsureUsersBelongToWorkspaceAsync(dto.WorkspaceId, otherMemberIds);
 
             var room = new ChatRoom
             {
@@ -57,22 +78,16 @@ namespace PROTOTYPE_backend.Services.Chat
 
             int memberCount = 1;
 
-            // Tagok hozzáadása (ha group/direct)
-            if (dto.MemberUserIds != null)
+            // Tagok hozzáadása
+            foreach (var memberId in otherMemberIds)
             {
-                foreach (var memberId in dto.MemberUserIds.Distinct())
+                _context.ChatRoomMembers.Add(new ChatRoomMember
                 {
-                    if (memberId != userId)
-                    {
-                        _context.ChatRoomMembers.Add(new ChatRoomMember
-                        {
-                            RoomId = room.Id,
-                            UserId = memberId,
-                            JoinedAt = DateTime.UtcNow
-                        });
-                        memberCount++;
-                    }
-                }
+                    RoomId = room.Id,
+                    UserId = memberId,
+                    JoinedAt = DateTime.UtcNow
+                });
+                memberCount++;
             }
 
             await _context.SaveChangesAsync();
@@ -81,17 +96,9 @@ namespace PROTOTYPE_backend.Services.Chat
                 "Új chat szoba létrehozva. RoomId: {RoomId}, WorkspaceId: {WorkspaceId}, ProjectId: {ProjectId}, Type: {RoomType}, CreatedBy: {UserId}, TagokSzáma: {MemberCount}",
                 room.Id, room.WorkspaceId, room.ProjectId, room.Type, userId, memberCount);
 
-            return new ChatRoomDto(
-                room.Id,
-                room.WorkspaceId,
-                room.ProjectId,
-                room.Name,
-                room.Type,
-                room.IsPrivate,
-                room.CreatedBy,
-                room.CreatedAt,
-                null
-            );
+            await NotifyRoomAsync(room.Id, "RoomCreated", new { roomId = room.Id, workspaceId = room.WorkspaceId });
+
+            return await ToRoomDtoAsync(room);
         }
 
         // 2. DIRECT (1:1) SZOBA KERESÉSE VAGY LÉTREHOZÁSA
@@ -107,21 +114,13 @@ namespace PROTOTYPE_backend.Services.Chat
             if (existingRoomId != Guid.Empty)
             {
                 var existingRoom = await _context.ChatRooms.FirstAsync(r => r.Id == existingRoomId);
-                return new ChatRoomDto(
-                    existingRoom.Id,
-                    existingRoom.WorkspaceId,
-                    existingRoom.ProjectId,
-                    existingRoom.Name,
-                    existingRoom.Type,
-                    existingRoom.IsPrivate,
-                    existingRoom.CreatedBy,
-                    existingRoom.CreatedAt,
-                    null
-                );
+                return await ToRoomDtoAsync(existingRoom);
             }
 
             if (!await _context.Workspaces.AnyAsync(w => w.Id == workspaceId))
                 throw new KeyNotFoundException("A megadott munkaterület nem található.");
+
+            await EnsureUsersBelongToWorkspaceAsync(workspaceId, new List<Guid> { targetUserId });
 
             var targetUser = await _context.AppUsers.FindAsync(targetUserId);
             var newRoom = new ChatRoom
@@ -148,17 +147,9 @@ namespace PROTOTYPE_backend.Services.Chat
                 "Új 1:1 (direct) chat szoba létrehozva. RoomId: {RoomId}, WorkspaceId: {WorkspaceId}, InitiatorUserId: {UserId}, TargetUserId: {TargetUserId}",
                 newRoom.Id, workspaceId, userId, targetUserId);
 
-            return new ChatRoomDto(
-                newRoom.Id,
-                newRoom.WorkspaceId,
-                newRoom.ProjectId,
-                newRoom.Name,
-                newRoom.Type,
-                newRoom.IsPrivate,
-                newRoom.CreatedBy,
-                newRoom.CreatedAt,
-                null
-            );
+            await NotifyRoomAsync(newRoom.Id, "RoomCreated", new { roomId = newRoom.Id, workspaceId });
+
+            return await ToRoomDtoAsync(newRoom);
         }
 
         // 3. SZOBÁK LISTÁZÁSA WORKSPACE ALAPJÁN
@@ -177,6 +168,7 @@ namespace PROTOTYPE_backend.Services.Chat
                     m.Room.CreatedBy,
                     m.Room.CreatedAt,
                     m.Room.ChatMessages
+                        .Where(msg => msg.DeletedAt == null)
                         .OrderByDescending(msg => msg.CreatedAt)
                         .Select(msg => new ChatMessageDto(
                             msg.Id,
@@ -191,7 +183,12 @@ namespace PROTOTYPE_backend.Services.Chat
                                 a.Id, a.FileUrl, a.FileName, a.StorageNodeId
                             )).ToList()
                         ))
-                        .FirstOrDefault()
+                        .FirstOrDefault(),
+                    m.Room.ChatRoomMembers
+                        .Select(x => new ChatRoomMemberDto(x.UserId, x.User.Name, x.User.AvatarUrl))
+                        .ToList(),
+                    m.Room.Project != null ? m.Room.Project.Code : null,
+                    m.Room.Project != null ? m.Room.Project.Color : null
                 ))
                 .ToListAsync();
         }
@@ -222,6 +219,16 @@ namespace PROTOTYPE_backend.Services.Chat
                 return null;
             }
 
+            var text = dto.MessageText?.Trim() ?? string.Empty;
+            if (text.Length == 0 && (dto.Attachments == null || dto.Attachments.Count == 0))
+                throw new ArgumentException("Az üzenet szövege és a mellékletek listája egyszerre nem lehet üres.");
+
+            if (dto.ParentId.HasValue && !await _context.ChatMessages.AnyAsync(
+                    m => m.Id == dto.ParentId && m.RoomId == dto.RoomId && m.DeletedAt == null))
+                throw new ArgumentException("A megválaszolt üzenet nem található ebben a csevegőszobában.");
+
+            var attachments = await ResolveAttachmentsAsync(dto.RoomId, dto.Attachments);
+
             var user = await _context.AppUsers.FindAsync(userId);
 
             var message = new ChatMessage
@@ -230,7 +237,7 @@ namespace PROTOTYPE_backend.Services.Chat
                 RoomId = dto.RoomId,
                 SenderId = userId,
                 ParentId = dto.ParentId,
-                MessageText = dto.MessageText,
+                MessageText = text,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -239,9 +246,9 @@ namespace PROTOTYPE_backend.Services.Chat
             var attachmentDtos = new List<ChatMessageAttachmentDto>();
 
             // Mellékletek mentése (ha vannak)
-            if (dto.Attachments != null && dto.Attachments.Count > 0)
+            if (attachments.Count > 0)
             {
-                foreach (var att in dto.Attachments)
+                foreach (var att in attachments)
                 {
                     var attachment = new ChatMessageAttachment
                     {
@@ -262,7 +269,7 @@ namespace PROTOTYPE_backend.Services.Chat
                 "Chat üzenet elmentve. MessageId: {MessageId}, RoomId: {RoomId}, SenderId: {UserId}, MellékletekSzáma: {AttachmentCount}",
                 message.Id, dto.RoomId, userId, attachmentDtos.Count);
 
-            return new ChatMessageDto(
+            var result = new ChatMessageDto(
                 message.Id,
                 message.RoomId,
                 message.SenderId,
@@ -273,6 +280,10 @@ namespace PROTOTYPE_backend.Services.Chat
                 message.CreatedAt,
                 attachmentDtos
             );
+
+            await NotifyRoomAsync(message.RoomId, "ReceiveMessage", result);
+
+            return result;
         }
 
         // 6. ÜZENETHISTÓRIA LEKÉRDEZÉSE
@@ -287,8 +298,9 @@ namespace PROTOTYPE_backend.Services.Chat
 
             var pageItems = await _context.ChatMessages
                 .AsNoTracking()
-                .Where(m => m.RoomId == roomId)
+                .Where(m => m.RoomId == roomId && m.DeletedAt == null)
                 .OrderByDescending(m => m.CreatedAt)
+                .ThenByDescending(m => m.Id) // azonos másodpercben is stabil lapozás
                 .Skip((page - 1) * limit)
                 .Take(limit)
                 .Select(m => new ChatMessageDto(
@@ -314,7 +326,7 @@ namespace PROTOTYPE_backend.Services.Chat
         public async Task DeleteMessageAsync(Guid userId, Guid messageId)
         {
             var message = await _context.ChatMessages
-                .FirstOrDefaultAsync(m => m.Id == messageId);
+                .FirstOrDefaultAsync(m => m.Id == messageId && m.DeletedAt == null);
 
             if (message == null)
             {
@@ -329,9 +341,15 @@ namespace PROTOTYPE_backend.Services.Chat
                 throw new UnauthorizedAccessException("Csak a saját üzenetedet törölheted!");
             }
 
+            if (!await IsUserMemberOfRoomAsync(userId, message.RoomId))
+                throw new UnauthorizedAccessException("Nem vagy tagja ennek a csevegőszobának!");
+
+            // Soft delete: a fizikai törlés a parent_id kaszkád miatt mások válaszait is eltüntetné.
             var roomId = message.RoomId;
-            _context.ChatMessages.Remove(message);
+            message.DeletedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+
+            await NotifyRoomAsync(roomId, "MessageDeleted", new { roomId, messageId });
 
             _logger.LogInformation("Chat üzenet törölve. MessageId: {MessageId}, RoomId: {RoomId}, UserId: {UserId}", messageId, roomId, userId);
         }
@@ -341,6 +359,111 @@ namespace PROTOTYPE_backend.Services.Chat
         {
             return await _context.ChatRoomMembers
                 .AnyAsync(m => m.UserId == userId && m.RoomId == roomId);
+        }
+
+        private async Task<ChatRoomDto> ToRoomDtoAsync(ChatRoom room)
+        {
+            var members = await _context.ChatRoomMembers
+                .AsNoTracking()
+                .Where(m => m.RoomId == room.Id)
+                .Select(m => new ChatRoomMemberDto(m.UserId, m.User.Name, m.User.AvatarUrl))
+                .ToListAsync();
+
+            var project = room.ProjectId == null
+                ? null
+                : await _context.Projects
+                    .AsNoTracking()
+                    .Where(p => p.Id == room.ProjectId)
+                    .Select(p => new { p.Code, p.Color })
+                    .FirstOrDefaultAsync();
+
+            return new ChatRoomDto(
+                room.Id,
+                room.WorkspaceId,
+                room.ProjectId,
+                room.Name,
+                room.Type,
+                room.IsPrivate,
+                room.CreatedBy,
+                room.CreatedAt,
+                null,
+                members,
+                project?.Code,
+                project?.Color
+            );
+        }
+
+        private async Task EnsureUsersBelongToWorkspaceAsync(Guid workspaceId, List<Guid> userIds)
+        {
+            if (userIds.Count == 0)
+                return;
+
+            var found = await _context.AppUsers
+                .CountAsync(u => userIds.Contains(u.Id) && u.DeletedAt == null
+                    && (_context.WorkspaceMembers.Any(m => m.WorkspaceId == workspaceId && m.UserId == u.Id)
+                        || _context.Workspaces.Any(w => w.Id == workspaceId && w.OwnerId == u.Id)));
+
+            if (found != userIds.Count)
+                throw new ArgumentException("Csak a munkaterület tagjai vehetők fel a csevegésbe.");
+        }
+
+        // Tárhelyes mellékletnél a név és az URL a szerveren áll elő, a kliens értékeiben nem bízunk.
+        private async Task<List<ChatMessageAttachmentDto>> ResolveAttachmentsAsync(Guid roomId, List<ChatMessageAttachmentDto>? requested)
+        {
+            var resolved = new List<ChatMessageAttachmentDto>();
+            if (requested == null || requested.Count == 0)
+                return resolved;
+
+            var workspaceId = await _context.ChatRooms
+                .Where(r => r.Id == roomId)
+                .Select(r => r.WorkspaceId)
+                .FirstAsync();
+
+            foreach (var att in requested)
+            {
+                if (att.StorageNodeId is Guid nodeId)
+                {
+                    var name = await _context.StorageNodes
+                        .Where(n => n.Id == nodeId && n.WorkspaceId == workspaceId && n.DeletedAt == null && n.Type == 2)
+                        .Select(n => n.Name)
+                        .FirstOrDefaultAsync();
+
+                    if (name == null)
+                        throw new ArgumentException("A csatolt fájl nem található ezen a munkaterületen.");
+
+                    resolved.Add(att with { FileName = name, FileUrl = $"/api/storage/nodes/{nodeId}/download" });
+                    continue;
+                }
+
+                var isWebLink = Uri.TryCreate(att.FileUrl, UriKind.Absolute, out var uri)
+                    && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+                if (!isWebLink || att.FileUrl.Length > 500 || string.IsNullOrWhiteSpace(att.FileName) || att.FileName.Length > 255)
+                    throw new ArgumentException("Érvénytelen melléklet: tárhelyfájl vagy http(s) hivatkozás és fájlnév szükséges.");
+
+                resolved.Add(att);
+            }
+
+            return resolved;
+        }
+
+        // A címzetteket küldéskor az adatbázisból vesszük, így az eltávolított tag a nyitott kapcsolatán sem kap semmit.
+        private async Task NotifyRoomAsync(Guid roomId, string eventName, object payload)
+        {
+            try
+            {
+                var userIds = await _context.ChatRoomMembers
+                    .Where(m => m.RoomId == roomId)
+                    .Select(m => m.UserId)
+                    .ToListAsync();
+
+                await _hub.Clients.Users(userIds.Select(id => id.ToString()).ToList()).SendAsync(eventName, payload);
+            }
+            catch (Exception ex)
+            {
+                // A mentés már megtörtént, az értesítés hibája nem hiúsíthatja meg a kérést.
+                _logger.LogWarning(ex, "SignalR értesítés sikertelen. RoomId: {RoomId}, Esemény: {EventName}", roomId, eventName);
+            }
         }
     }
 }

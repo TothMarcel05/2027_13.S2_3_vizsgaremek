@@ -32,7 +32,11 @@ public record CreateProjectDto(
     [Required] string name,
     string? description,
     DateOnly? deadline,
-    Guid? ownerId
+    Guid? ownerId,
+    // Kötelező; a szolgáltatás ellenőrzi, így a hiba az egységes ERVENYTELEN_KERES formátumú
+    string? code = null,
+    // Elhagyható: ekkor az alapértelmezett szín
+    string? color = null
 );
 
 public record ReserveTaskDto
@@ -102,7 +106,9 @@ public record WorkspaceProjectResponseDto(
     string projectName,
     sbyte status,
     string? description,
-    DateOnly? deadline
+    DateOnly? deadline,
+    string code,
+    string color
 );
 
 public record ReserveTaskResultDto

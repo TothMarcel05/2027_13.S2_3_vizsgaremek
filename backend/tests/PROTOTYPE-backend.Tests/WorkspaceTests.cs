@@ -123,7 +123,7 @@ public class WorkspaceTests : ApiTestBase
     {
         var ws = await CreateOwnerWithWorkspaceAsync();
         var res = await WithToken(ws.Token).PostAsJsonAsync($"/api/workspaces/{ws.WorkspaceId}/project",
-            new { name = "Új projekt", description = "leírás", deadline = "2030-01-31" });
+            new { name = "Új projekt", description = "leírás", deadline = "2030-01-31", code = "UJPR1" });
 
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         Assert.Equal("Új projekt", (await ReadJson(res)).GetProperty("projectName").GetString());

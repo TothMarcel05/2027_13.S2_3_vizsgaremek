@@ -7,6 +7,7 @@ import { useWorkspace } from '../../lib/data'
 import { fmtDate } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Badge, Button, Card, EmptyState, ErrorState, FormError, PageHeader, PROJECT_STATUS, Progress, Segmented, SkeletonGrid, hueStyle } from '../../components/ui/core'
+import { ProjectBadge } from '../../components/ui/ProjectBadge'
 import { useConfirm } from '../../components/ui/overlay'
 import { progressOf, useDeleteProject, useProjectAccess, useProjects, useTasksByProject } from './hooks'
 import { deleteProjectMessage, ProjectFormModal } from './ProjectModals'
@@ -74,7 +75,10 @@ export function Projects() {
                   <motion.div key={p.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 8) * MOTION.stagger } }} exit={{ opacity: 0, scale: 0.96 }} transition={MOTION.spring}>
                     <Card hover className="relative flex h-full flex-col gap-3 p-5">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="project-dot" style={hueStyle(p.hue)}><FolderKanban size={16} /></span>
+                        <span className="flex items-center gap-2">
+                          <span className="project-dot" style={hueStyle(p.hue)}><FolderKanban size={16} /></span>
+                          <ProjectBadge code={p.code} color={p.color} />
+                        </span>
                         <Badge tone={PROJECT_STATUS[p.status].tone} dot>{PROJECT_STATUS[p.status].label}</Badge>
                       </div>
                       <div>

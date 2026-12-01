@@ -27,7 +27,18 @@ namespace PROTOTYPE_backend.DTOs.Chat
         bool IsPrivate,
         Guid? CreatedBy,
         DateTime? CreatedAt,
-        ChatMessageDto? LastMessage
+        ChatMessageDto? LastMessage,
+        List<ChatRoomMemberDto> Members,
+        // A kapcsolt projekt vizuális azonosítója; projekt nélküli szobánál null
+        string? ProjectCode,
+        string? ProjectColor
+    );
+
+    // Szobatag (a direct szobáknál ebből derül ki a másik fél)
+    public record ChatRoomMemberDto(
+        Guid UserId,
+        string Name,
+        string? AvatarUrl
     );
 
     // Melléklet DTO
@@ -43,9 +54,8 @@ namespace PROTOTYPE_backend.DTOs.Chat
         [Required]
         Guid RoomId,
 
-        [Required]
-        [MinLength(1)]
-        string MessageText,
+        // Üres is lehet, ha van melléklet (a szolgáltatás ellenőrzi).
+        string? MessageText = null,
 
         Guid? ParentId = null,
         List<ChatMessageAttachmentDto>? Attachments = null

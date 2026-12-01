@@ -1,5 +1,5 @@
 /**
- * Sample data for the modules that aren't connected yet (chat, calendar,
+ * Sample data for the modules that aren't connected yet (calendar,
  * notifications, admin, the dashboard). They are answered by the in-browser mock in both modes.
  *
  * With the real API, workspace and user ids are UUIDs the mock has never seen. This bridge shows the
