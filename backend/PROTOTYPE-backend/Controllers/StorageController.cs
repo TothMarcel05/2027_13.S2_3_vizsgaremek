@@ -249,9 +249,11 @@ namespace PROTOTYPE_backend.Controllers
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> GetVisibilityRoles()
+        public async Task<IActionResult> GetVisibilityRoles([FromQuery] Guid? workspaceId = null)
         {
-            var roles = await _storageService.GetVisibilityRolesAsync();
+            // Csak az aktív munkaterület szerepkörei kérdezhetők le (a SystemAdmin bármelyikét kérheti)
+            var activeWorkspace = Guid.TryParse(User.FindFirst("active_workspace_id")?.Value, out var active) ? active : (Guid?)null;
+            var roles = await _storageService.GetVisibilityRolesAsync(User.IsSystemAdmin() ? workspaceId ?? activeWorkspace : activeWorkspace);
             return Ok(roles);
         }
 

@@ -134,11 +134,19 @@ CREATE TABLE permission (
 
 CREATE TABLE app_role (
     id           CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Szerepkör azonosító (UUID)',
-    name         VARCHAR(100) NOT NULL UNIQUE COMMENT 'Szerepkör neve (globálisan egyedi)',
+    workspace_id CHAR(36)     NULL COMMENT 'NULL = globális alapértelmezett szerepkör, egyébként a munkaterület egyedi szerepköre',
+    name         VARCHAR(100) NOT NULL COMMENT 'Szerepkör neve (munkaterületen belül egyedi; a globális nevekkel nem ütközhet)',
     description  TEXT COMMENT 'Leírás',
     is_system    BOOLEAN      NOT NULL DEFAULT FALSE COMMENT 'Beépített szerepkör (nem törölhető)',
-    created_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP COMMENT 'Létrehozás ideje'
-) ENGINE=InnoDB COMMENT='Globális szerepkörök';
+    created_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP COMMENT 'Létrehozás ideje',
+
+    UNIQUE KEY uq_app_role_ws_name (workspace_id, name),
+    KEY idx_app_role_name (name),
+
+    CONSTRAINT fk_app_role_workspace
+        FOREIGN KEY (workspace_id) REFERENCES workspace(id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Globális és munkaterület-specifikus szerepkörök';
 
 CREATE TABLE role_permission (
     role_id       CHAR(36) NOT NULL COMMENT 'Szerepkör',

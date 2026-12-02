@@ -114,6 +114,12 @@ export function useWorkspacePeople() {
     byId,
     isPending: query.isPending,
     error: query.error,
+    /** What `Avatar` needs for an assignee; undefined when nobody is assigned. */
+    avatarOf: (id: ID | null | undefined) => {
+      if (!id) return undefined
+      const m = byId.get(id)
+      return { name: m?.name ?? (query.isPending ? 'Loading…' : 'Unknown member'), hue: m?.hue ?? 30, avatarUrl: m?.avatarUrl }
+    },
     /** A task can stay with someone who has left, or who only belongs to the project. */
     nameOf: (id: ID) => byId.get(id)?.name ?? (query.isPending ? 'Loading…' : 'Unknown member'),
   }

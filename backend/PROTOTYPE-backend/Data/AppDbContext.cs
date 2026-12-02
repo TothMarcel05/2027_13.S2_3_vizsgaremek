@@ -151,11 +151,19 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("app_role", tb => tb.HasComment("Globális szerepkörök"));
 
-            entity.HasIndex(e => e.Name, "name").IsUnique();
+            entity.HasIndex(e => new { e.WorkspaceId, e.Name }, "uq_app_role_ws_name").IsUnique();
+            entity.HasIndex(e => e.Name, "idx_app_role_name");
 
             entity.Property(e => e.Id)
                 .HasComment("Szerepkör azonosító (UUID)")
                 .HasColumnName("id");
+            entity.Property(e => e.WorkspaceId)
+                .HasComment("NULL = globális alapértelmezett szerepkör, egyébként a munkaterület egyedi szerepköre")
+                .HasColumnName("workspace_id");
+            entity.HasOne(d => d.Workspace).WithMany()
+                .HasForeignKey(d => d.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_app_role_workspace");
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasComment("Létrehozás ideje")

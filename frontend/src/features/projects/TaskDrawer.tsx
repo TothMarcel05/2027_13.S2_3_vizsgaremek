@@ -7,6 +7,7 @@ import { projectApi, taskApi } from '../../api/services'
 import type { Priority, Task, TaskPatch, TaskStatus } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { dueLabel } from '../../lib/utils'
+import { DirectMessageButton, UserLink } from '../../components/userProfileContext'
 import { Avatar, Badge, Button, EmptyState, ErrorState, Input, PRIORITY, PriorityBadge, Select, Skeleton, TASK_STATUS, Textarea } from '../../components/ui/core'
 import { Drawer, useConfirm, useToast } from '../../components/ui/overlay'
 import { projectKeys, tasksQuery, useProjectAccess, useTaskRoles, useWorkspacePeople } from './hooks'
@@ -61,7 +62,7 @@ function Body({ task }: { task: Task }) {
   const unreserve = useAction(() => taskApi.unreserve(workspace.id, task.projectId, task.id, me?.id ?? ''), { success: 'Task released back to the team.' })
 
   const canEdit = access.can('task.edit', task.projectId)
-  const holder = task.assigneeId ? { name: people.nameOf(task.assigneeId), hue: people.byId.get(task.assigneeId)?.hue ?? 30 } : undefined
+  const holder = people.avatarOf(task.assigneeId)
   const mine = !!me && task.assigneeId === me.id
   const takenByOther = !!task.assigneeId && !mine
   // Releasing needs only the permission; reserving also needs project membership.
@@ -101,13 +102,14 @@ function Body({ task }: { task: Task }) {
 
       <motion.section layout className={`reserve-box ${mine ? 'reserve-mine' : ''}`}>
         <div className="flex items-center gap-3">
-          <Avatar user={holder} size={36} />
+          <UserLink userId={task.assigneeId} label={holder ? `Open profile of ${holder.name}` : undefined} className="!rounded-full"><Avatar user={holder} size={36} /></UserLink>
           <AnimatePresence mode="wait" initial={false}>
             <motion.p key={task.assigneeId ?? 'open'} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="min-w-0 text-sm">
-              <span className="block break-words font-semibold">{mine ? 'Reserved by you' : holder ? `Assigned to ${holder.name}` : 'Open task'}</span>
+              <span className="block break-words font-semibold">{mine ? 'Reserved by you' : holder ? <>Assigned to <UserLink userId={task.assigneeId} className="!rounded-sm">{holder.name}</UserLink></> : 'Open task'}</span>
               <span className="break-words text-xs text-muted">{explanation}</span>
             </motion.p>
           </AnimatePresence>
+          <span className="ml-auto"><DirectMessageButton userId={task.assigneeId} name={holder?.name} /></span>
         </div>
         {mine ? (
           <Button size="lg" variant="outline" className="w-full" icon={<BookmarkCheck size={17} />} loading={unreserve.isPending}

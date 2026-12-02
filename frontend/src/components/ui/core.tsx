@@ -1,4 +1,4 @@
-import { forwardRef, useId, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, type PointerEvent } from 'react'
+import { forwardRef, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, type PointerEvent } from 'react'
 import { motion, useMotionValue, useReducedMotion, useSpring, type HTMLMotionProps } from 'framer-motion'
 import { Loader2, AlertCircle } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -89,15 +89,21 @@ export const hueStyle = (hue: number) => ({ '--h': hue }) as CSSProperties
 
 export const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
 
-export function Avatar({ user, size = 28, className }: { user?: Pick<User, 'name' | 'hue'>; size?: number; className?: string }) {
+/** Shows the picture when there is one and it loads; otherwise the initials badge. */
+export function Avatar({ user, size = 28, className }: { user?: Pick<User, 'name' | 'hue'> & { avatarUrl?: string | null }; size?: number; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const url = user?.avatarUrl?.trim() || null
+  const showImage = !!url && failed !== url
   return (
     <span
-      className={cn('avatar', className)}
-      style={{ ...hueStyle(user?.hue ?? 30), width: size, height: size, fontSize: size * 0.37 }}
+      className={cn('avatar shrink-0 aspect-square overflow-hidden rounded-full', className)}
+      style={{ ...hueStyle(user?.hue ?? 30), width: size, height: size, minWidth: size, fontSize: size * 0.37 }}
       title={user?.name ?? 'Unassigned'}
       aria-label={user?.name ?? 'Unassigned'}
     >
-      {user ? initials(user.name) : '?'}
+      {showImage
+        ? <img src={url} alt="" width={size} height={size} className="h-full w-full rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
+        : user ? initials(user.name) : '?'}
     </span>
   )
 }

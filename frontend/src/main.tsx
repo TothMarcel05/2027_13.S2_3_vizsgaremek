@@ -10,6 +10,7 @@ import './styles/base.css'
 import { App } from './App'
 import { OverlayProvider } from './components/ui/overlay'
 import { sessionStore } from './api/client'
+import { ThemeProvider } from './lib/theme'
 
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false } } })
 // Subscribed before React renders, so one account's cached data is never shown to the next.
@@ -24,11 +25,13 @@ sessionStore.subscribe(() => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
+      <ThemeProvider>
       <MotionConfig reducedMotion="user">
         <BrowserRouter>
           <OverlayProvider><App /></OverlayProvider>
         </BrowserRouter>
       </MotionConfig>
+      </ThemeProvider>
     </QueryClientProvider>
   </StrictMode>,
 )

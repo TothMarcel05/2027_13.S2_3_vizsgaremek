@@ -2,12 +2,10 @@
 import { http } from './client'
 import { workspaceApi } from './services'
 import type { Invitation, Workspace, WorkspaceRole } from './types'
-import type { RoleOption, WorkspaceService } from './workspaces'
+import { WORKSPACE_PERMISSIONS } from './mock/db'
+import type { WorkspaceService } from './workspaces'
 
-const ROLES: RoleOption[] = [
-  { id: 'owner', name: 'Owner', assignable: false }, { id: 'admin', name: 'Admin', assignable: true },
-  { id: 'member', name: 'Member', assignable: true }, { id: 'viewer', name: 'Viewer', assignable: true },
-]
+interface RoleDto { roleId: string; roleName: string; permissions: string[]; isDefault: boolean }
 const asRole = (id: string) => id as WorkspaceRole
 
 export const mockWorkspaceService: WorkspaceService = {
@@ -21,17 +19,29 @@ export const mockWorkspaceService: WorkspaceService = {
     const role = members.find((m) => m.userId === me.userId)?.role
     const owner = role === 'owner'
     const manager = owner || role === 'admin'
-    return { rename: manager, remove: owner, manageMembers: manager, viewRoles: true, manageInvitations: manager }
+    return { rename: manager, remove: owner, manageMembers: manager, viewRoles: true, manageRoles: manager, manageInvitations: manager }
   },
 
   async members(id) {
     const rows = await workspaceApi.members(id)
     return rows.map((m) => ({
-      userId: m.userId, name: m.user.name, email: m.user.email, roleId: m.role, joinedAt: m.joinedAt, hue: m.user.hue,
+      userId: m.userId, name: m.user.name, email: m.user.email, roleId: m.role, joinedAt: m.joinedAt, hue: m.user.hue, avatarUrl: m.user.avatarUrl ?? null,
     }))
   },
 
-  roles: async () => ROLES,
+  async roles(id) {
+    const rows = await http.get<RoleDto[]>(`/workspaces/${id}/roles`)
+    return rows.map((r) => ({ id: r.roleId, name: r.roleName, assignable: r.roleId !== 'owner', custom: !r.isDefault }))
+  },
+  async rolePermissions(id) {
+    const rows = await http.get<RoleDto[]>(`/workspaces/${id}/roles`)
+    return { roles: rows.map((r) => ({ id: r.roleId, name: r.roleName, permissions: r.permissions, isDefault: r.isDefault })), permissions: WORKSPACE_PERMISSIONS }
+  },
+  async createRole(id, name) { await http.post(`/workspaces/${id}/roles`, { name, permissions: [] }) },
+  async saveRolePermissions(id, roles) {
+    for (const r of roles.filter((x) => !x.isDefault)) await http.put<void>(`/workspaces/${id}/roles/${r.id}/permissions`, { permissions: r.permissions })
+  },
+  deleteRole: (id, roleId) => http.delete<void>(`/workspaces/${id}/roles/${roleId}`),
   setRole: (id, userId, roleId) => http.patch<void>(`/workspaces/${id}/members/${userId}`, { role: asRole(roleId) }),
   removeMember: (id, userId) => http.delete<void>(`/workspaces/${id}/members/${userId}`),
 

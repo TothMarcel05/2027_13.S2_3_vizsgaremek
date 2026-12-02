@@ -30,7 +30,11 @@ public record UserAdminViewDto(
     sbyte GlobalRole,
     bool Is2FaEnabled,
     DateTime CreatedAt,
-    DateTime? DeletedAt
+    DateTime? DeletedAt,
+    string? AvatarUrl = null,
+    bool IsActive = true,
+    sbyte TwoFactorType = 0,
+    DateTime? UpdatedAt = null
 );
 
 public record SystemOverviewStatsDto(
@@ -44,7 +48,10 @@ public record SystemOverviewStatsDto(
 public record UserRoleResponseDto(
     Guid RoleId,
     string RoleName,
-    List<string> Permissions 
+    List<string> Permissions,
+    bool IsDefault = true,
+    bool IsReadOnly = false,
+    Guid? WorkspaceId = null
 );
 
 #endregion

@@ -194,13 +194,18 @@ namespace PROTOTYPE_backend.Services.Projects
 
         public async Task<List<ProjectRoleDto>> GetProjectRolesAsync(Guid projectId)
         {
-            if (!await _context.Projects.AnyAsync(p => p.Id == projectId && p.DeletedAt == null))
+            var projectWorkspaceId = await _context.Projects
+                .Where(p => p.Id == projectId && p.DeletedAt == null)
+                .Select(p => (Guid?)p.WorkspaceId)
+                .FirstOrDefaultAsync();
+            if (projectWorkspaceId == null)
             {
                 throw new KeyNotFoundException("A megadott projekt nem található.");
             }
 
             return await _context.AppRoles
                 .AsNoTracking()
+                .Where(r => r.WorkspaceId == null || r.WorkspaceId == projectWorkspaceId)
                 .OrderBy(r => r.Name)
                 .Select(r => new ProjectRoleDto(r.Id, r.Name, r.ProjectMembers.Count(m => m.ProjectId == projectId)))
                 .ToListAsync();

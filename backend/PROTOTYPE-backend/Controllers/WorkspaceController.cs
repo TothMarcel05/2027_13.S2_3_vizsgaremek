@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using PROTOTYPE_backend.Authorization;
+using PROTOTYPE_backend.DTOs.Admin;
 using PROTOTYPE_backend.DTOs.Auth;
 using PROTOTYPE_backend.DTOs.Workspace;
 using PROTOTYPE_backend.Extensions;
@@ -217,6 +218,59 @@ namespace PROTOTYPE_backend.Controllers
                 ?? throw new KeyNotFoundException("A tag vagy munkaterület nem található.");
 
             return Ok(result);
+        }
+
+        // 12/a. MUNKATERÜLET SZEREPKÖREI: globális alapértelmezettek + a munkaterület egyedi szerepkörei
+        [HttpGet("{workspaceId:guid}/roles")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetWorkspaceRoles(Guid workspaceId)
+        {
+            await EnsureCanReadWorkspaceAsync(workspaceId);
+            return Ok(await _workspaceService.GetWorkspaceRolesAsync(workspaceId, User.IsSystemAdmin()));
+        }
+
+        // 12/b. EGYEDI SZEREPKÖR LÉTREHOZÁSA A MUNKATERÜLETEN
+        [HttpPost("{workspaceId:guid}/roles")]
+        [Authorize(Policy = "workspace.roles.manage")]
+        [ProducesResponseType(StatusCodes.Status201Created)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> CreateWorkspaceRole(Guid workspaceId, [FromBody] AdminCreateRoleDto dto)
+        {
+            var role = await _workspaceService.CreateWorkspaceRoleAsync(User.GetUserId(), User.IsSystemAdmin(), workspaceId, dto);
+            return Created($"api/workspaces/{workspaceId}/roles", role);
+        }
+
+        // 12/c. EGYEDI SZEREPKÖR JOGOSULTSÁGAINAK MÓDOSÍTÁSA (az alapértelmezett szerepkörök tiltottak)
+        [HttpPut("{workspaceId:guid}/roles/{roleId:guid}/permissions")]
+        [Authorize(Policy = "workspace.roles.manage")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> UpdateWorkspaceRolePermissions(Guid workspaceId, Guid roleId, [FromBody] UpdateRolePermissionsDto dto)
+        {
+            if (dto.Permissions == null)
+                throw new ArgumentException("A jogosultságok listája nem lehet null.");
+
+            await _workspaceService.UpdateWorkspaceRolePermissionsAsync(User.GetUserId(), User.IsSystemAdmin(), workspaceId, roleId, dto);
+            return Ok(new { message = "Jogosultságok frissítve." });
+        }
+
+        // 12/d. EGYEDI SZEREPKÖR TÖRLÉSE (az alapértelmezett szerepkörök tiltottak)
+        [HttpDelete("{workspaceId:guid}/roles/{roleId:guid}")]
+        [Authorize(Policy = "workspace.roles.manage")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> DeleteWorkspaceRole(Guid workspaceId, Guid roleId)
+        {
+            await _workspaceService.DeleteWorkspaceRoleAsync(workspaceId, roleId);
+            return NoContent();
         }
 
         // 13. TAG ELTÁVOLÍTÁSA A MUNKATERÜLETRŐL

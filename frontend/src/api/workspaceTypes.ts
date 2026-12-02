@@ -20,6 +20,17 @@ export interface WorkspaceDataChangeDto {
   description: string | null
 }
 
+/** `POST /api/workspaces/{id}/roles` (AdminCreateRoleDto) */
+export interface CreateWorkspaceRoleDto {
+  name: string
+  permissions: string[]
+}
+
+/** `PUT /api/workspaces/{id}/roles/{roleId}/permissions` */
+export interface UpdateRolePermissionsDto {
+  permissions: string[]
+}
+
 export interface WorkspaceMemberRoleChangeDto {
   roleId: string
 }
@@ -43,6 +54,7 @@ export interface WorkspaceMemberResponseDto {
   /** The role's id (app_role). */
   role: string
   joinedAt: string | null
+  avatarUrl?: string | null
 }
 
 export interface WorkspaceTokenDto {
@@ -53,6 +65,11 @@ export interface UserRoleResponseDto {
   roleId: string
   roleName: string
   permissions: string[]
+  /** True for the global default roles (`workspaceId` is null). */
+  isDefault?: boolean
+  /** Default roles are read-only unless the caller is a global admin. */
+  isReadOnly?: boolean
+  workspaceId?: string | null
 }
 
 export interface CreateInvitationDto {

@@ -10,6 +10,7 @@ import { WorkspaceContext, useMeQuery } from './lib/data'
 import { MOTION } from './lib/motion'
 import { Button, EmptyState, ErrorState, Skeleton, SkeletonGrid } from './components/ui/core'
 import { Shell } from './components/layout/Shells'
+import { UserProfileProvider } from './components/userProfileContext'
 import { CreateWorkspaceModal } from './components/layout/CreateWorkspaceModal'
 import { useToast } from './components/ui/overlay'
 import { ForgotPassword, Login, Register, ResetPassword, TwoFactor } from './features/auth/Auth'
@@ -75,6 +76,7 @@ function Workspace({ signOut }: { signOut: () => void }) {
 
   return (
     <WorkspaceContext.Provider value={{ workspace, workspaces: list, setWorkspace }}>
+      <UserProfileProvider>
       <Shell signOut={signOut}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={`${workspace.id}:${section}`} initial="hidden" animate="show" exit="exit" variants={MOTION.page}
@@ -95,6 +97,7 @@ function Workspace({ signOut }: { signOut: () => void }) {
           </motion.div>
         </AnimatePresence>
       </Shell>
+      </UserProfileProvider>
     </WorkspaceContext.Provider>
   )
 }
