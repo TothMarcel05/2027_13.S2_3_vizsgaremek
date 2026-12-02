@@ -26,11 +26,11 @@ function ProjectCard({ p, tasks }: { p: Project; tasks: Task[] | undefined }) {
       <Card hover className="flex h-full flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <span className="project-dot" style={hueStyle(p.hue)}><FolderKanban size={15} /></span>
-          <span className="text-xs text-muted">{p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>
+          <span className="shrink-0 text-xs text-muted">{p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>
         </div>
         <div>
-          <h3 className="card-title">{p.name}</h3>
-          <p className="mt-1 line-clamp-2 text-sm text-muted">{p.description}</p>
+          <h3 className="card-title line-clamp-2 break-words" title={p.name}>{p.name}</h3>
+          <p className="mt-1 line-clamp-2 break-words text-sm text-muted" title={p.description}>{p.description}</p>
         </div>
         <div className="mt-auto space-y-2">
           <Progress value={progress.value} hue={p.hue} />
@@ -50,8 +50,8 @@ function TaskRows({ tasks, projects, onOpen }: { tasks: Task[]; projects: Projec
           <button type="button" className="list-row w-full text-left" onClick={() => onOpen(t)}>
             <span className={`status-ring tone-${TASK_STATUS[t.status].tone}`} aria-label={TASK_STATUS[t.status].label} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{t.title}</span>
-              <span className="block truncate text-xs text-muted">{projects.find((p) => p.id === t.projectId)?.name ?? TASK_STATUS[t.status].label}</span>
+              <span className="block truncate text-sm font-medium" title={t.title}>{t.title}</span>
+              <span className="block truncate text-xs text-muted" title={projects.find((p) => p.id === t.projectId)?.name}>{projects.find((p) => p.id === t.projectId)?.name ?? TASK_STATUS[t.status].label}</span>
             </span>
             <span className="hidden sm:block"><PriorityBadge value={t.priority} /></span>
             <span className={`w-24 shrink-0 text-right text-xs ${t.dueDate && daysUntil(t.dueDate) <= 0 ? 'font-semibold text-danger' : 'text-muted'}`}>{dueLabel(t.dueDate)}</span>
@@ -70,9 +70,9 @@ function EventRows({ events }: { events: CalendarEvent[] }) {
         <Item key={e.id}>
           <Link to="/calendar" className="list-row">
             <span className="date-chip"><span>{fmtDate(e.start, { month: 'short' })}</span><strong>{new Date(e.start).getDate()}</strong></span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium">{e.title}</span>
-              <span className="flex items-center gap-1 text-xs text-muted">{fmtTime(e.start)}–{fmtTime(e.end)}{e.location && <><MapPin size={11} className="ml-1" />{e.location}</>}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium" title={e.title}>{e.title}</span>
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted"><span className="shrink-0">{fmtTime(e.start)}–{fmtTime(e.end)}</span>{e.location && <><MapPin size={11} className="ml-1 shrink-0" /><span className="truncate" title={e.location}>{e.location}</span></>}</span>
             </span>
           </Link>
         </Item>
@@ -96,7 +96,7 @@ function StorageBar({ storage }: { storage: DashboardData['storage'] }) {
       {!storage.breakdown.length && <p className="mt-3 text-xs text-muted">No files yet.</p>}
       <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
         {storage.breakdown.map((b, i) => (
-          <li key={b.label} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STORAGE_TONES[i] }} /><span className="flex-1 truncate text-muted">{b.label}</span>{fmtBytes(b.bytes)}</li>
+          <li key={b.label} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STORAGE_TONES[i] }} /><span className="min-w-0 flex-1 truncate text-muted">{b.label}</span><span className="shrink-0">{fmtBytes(b.bytes)}</span></li>
         ))}
       </ul>
     </div>
@@ -150,13 +150,13 @@ export function Dashboard() {
     <>
       <PageHeader eyebrow={workspace.name} title={`${greeting()}, ${me?.name.split(' ')[0] ?? ''}`} description="Here’s what needs your attention today."
         actions={<Button variant="primary" icon={<FolderKanban size={15} />} disabled={!access.can('project.create')} onClick={() => navigate('/projects?new=1')}>New project</Button>} />
-      <Stagger className="grid gap-4 lg:grid-cols-3">
-        <div className="grid grid-cols-2 gap-4 lg:col-span-3 lg:grid-cols-4">
+      <Stagger className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-3 lg:grid-cols-4">
           {stats.map((s) => (
             <Item key={s.label}>
-              <Card hover className="flex items-center justify-between p-4">
-                <div><p className="text-xs text-muted">{s.label}</p><p className="display mt-1 text-3xl">{s.value}</p></div>
-                <span className="empty-icon"><s.icon size={17} /></span>
+              <Card hover className="flex items-center justify-between gap-2 p-4">
+                <div className="min-w-0"><p className="text-xs leading-tight text-muted">{s.label}</p><p className="display mt-1 text-3xl">{s.value}</p></div>
+                <span className="empty-icon shrink-0 max-[420px]:hidden"><s.icon size={17} /></span>
               </Card>
             </Item>
           ))}
@@ -165,7 +165,7 @@ export function Dashboard() {
           <SectionTitle title="Active projects" action={more('/projects', 'All projects')} />
           {projects.isError && !projects.data ? <div className="card"><ErrorState error={projects.error} retry={() => void projects.refetch()} /></div>
             : projects.isPending ? <SkeletonGrid count={3} item="h-44" />
-            : active.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{active.map((p) => <ProjectCard key={p.id} p={p} tasks={tasks.byProject.get(p.id)} />)}</div>
+            : active.length ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{active.map((p) => <ProjectCard key={p.id} p={p} tasks={tasks.byProject.get(p.id)} />)}</div>
             : <div className="card"><EmptyState icon={<FolderKanban size={18} />} title="No active projects yet" /></div>}
         </Item>
         <Panel title="My tasks" className="lg:col-span-2 lg:row-span-2">

@@ -75,19 +75,19 @@ export function Projects() {
                   <motion.div key={p.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 8) * MOTION.stagger } }} exit={{ opacity: 0, scale: 0.96 }} transition={MOTION.spring}>
                     <Card hover className="relative flex h-full flex-col gap-3 p-5">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="flex items-center gap-2">
+                        <span className="flex min-w-0 items-center gap-2">
                           <span className="project-dot" style={hueStyle(p.hue)}><FolderKanban size={16} /></span>
                           <ProjectBadge code={p.code} color={p.color} />
                         </span>
-                        <Badge tone={PROJECT_STATUS[p.status].tone} dot>{PROJECT_STATUS[p.status].label}</Badge>
+                        <span className="shrink-0"><Badge tone={PROJECT_STATUS[p.status].tone} dot>{PROJECT_STATUS[p.status].label}</Badge></span>
                       </div>
                       <div>
                         {/* The link stretches over the card; the buttons below sit above it. */}
-                        <h2 className="card-title"><Link to={`/projects/${p.id}`} className="after:absolute after:inset-0">{p.name}</Link></h2>
-                        <p className="mt-1 line-clamp-2 text-sm text-muted">{p.description}</p>
+                        <h2 className="card-title line-clamp-2 break-words" title={p.name}><Link to={`/projects/${p.id}`} className="after:absolute after:inset-0">{p.name}</Link></h2>
+                        <p className="mt-1 line-clamp-2 break-words text-sm text-muted" title={p.description}>{p.description}</p>
                       </div>
                       <div className="mt-auto space-y-2.5 pt-1">
-                        <div className="flex justify-between gap-2 text-xs text-muted">
+                        <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-xs text-muted">
                           <span>{mine ? `${progress.done} of ${progress.total} tasks ready` : tasks.error ? 'Tasks unavailable' : 'Loading tasks…'}</span>
                           <span>{p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>
                         </div>

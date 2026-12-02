@@ -57,8 +57,8 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
             <motion.li key={m.userId} layout exit={{ opacity: 0, x: 40 }} className="flex flex-wrap items-center gap-3 py-3">
               <Avatar user={m} size={36} />
               <div className="min-w-0 flex-1 basis-40">
-                <p className="truncate text-sm font-medium">{m.name}{m.userId === myId && <span className="text-muted"> (you)</span>}</p>
-                <p className="truncate text-xs text-muted">{m.email && `${m.email} · `}joined {fmtDate(m.joinedAt, { month: 'short', year: 'numeric' })}</p>
+                <p className="truncate text-sm font-medium" title={m.name}>{m.name}{m.userId === myId && <span className="text-muted"> (you)</span>}</p>
+                <p className="truncate text-xs text-muted" title={m.email ?? undefined}>{m.email && `${m.email} · `}joined {fmtDate(m.joinedAt, { month: 'short', year: 'numeric' })}</p>
               </div>
               {roleControl(m)}
               {/* Hidden rather than disabled; the invisible one keeps the role column aligned. */}
@@ -127,7 +127,7 @@ function Invitations({ admin, myId }: { admin: Admin; myId: ID | undefined }) {
           {invitations.data?.map((i) => (
             <motion.li key={i.id} layout initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 40 }} className="flex flex-wrap items-center gap-3 py-3">
               <span className="empty-icon !size-9"><Mail size={15} /></span>
-              <div className="min-w-0 flex-1 basis-40"><p className="truncate text-sm font-medium">{i.email}</p><p className="text-xs text-muted">Invited by {inviter(i)} · {timeAgo(i.sentAt)}</p></div>
+              <div className="min-w-0 flex-1 basis-40"><p className="truncate text-sm font-medium" title={i.email}>{i.email}</p><p className="break-words text-xs text-muted">Invited by {inviter(i)} · {timeAgo(i.sentAt)}</p></div>
               {roleName(roles.data, i.roleId) && <Badge>{roleName(roles.data, i.roleId)}</Badge>}
               <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={async () => {
                 if (await confirm({ title: 'Cancel this invitation?', message: `${i.email} will no longer be able to accept it.`, confirmLabel: 'Cancel invitation', danger: true })) cancel.mutate(i.id)

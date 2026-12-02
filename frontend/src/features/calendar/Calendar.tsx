@@ -89,9 +89,9 @@ export function CalendarView() {
   const endHour = Math.max(19, ...events.map((e) => new Date(e.end).getHours() + 1))
   const hours = Array.from({ length: Math.min(24, endHour) - startHour }, (_, i) => startHour + i)
 
-  const chip = (e: CalendarEvent) => (
-    <motion.button layout key={e.id} type="button" className="event-chip" style={hueStyle(hue(e))} onClick={(ev) => { ev.stopPropagation(); open(draftOf(e)) }} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}>
-      <span className="opacity-70 max-md:hidden">{fmtTime(e.start)}</span> <span className="truncate">{e.title}</span>
+  const chip = (e: CalendarEvent, compact = false) => (
+    <motion.button layout key={e.id} type="button" className={cn('event-chip', compact && 'event-chip-dot')} title={e.title} aria-label={compact ? e.title : undefined} style={hueStyle(hue(e))} onClick={(ev) => { ev.stopPropagation(); open(draftOf(e)) }} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}>
+      <span className="opacity-70 max-md:hidden">{fmtTime(e.start)}</span> <span className={cn('truncate', compact && 'sr-only')}>{e.title}</span>
     </motion.button>
   )
 
@@ -125,12 +125,12 @@ export function CalendarView() {
                   {WEEKDAYS.map((d) => <div key={d} className="eyebrow border-b border-line px-2 py-2 text-center">{d}</div>)}
                   {days.map((day) => {
                     const list = on(day)
-                    const limit = narrow ? 2 : 3
+                    const limit = narrow ? 3 : 3
                     return (
                       <div key={day.toISOString()} className={cn('day-cell', day.getMonth() !== cursor.getMonth() && 'day-out')} onClick={() => open(draftFor(day))}>
                         <button type="button" className={cn('day-num', sameDay(day, new Date()) && 'day-today')} aria-label={`Add event on ${fmtDate(day.toISOString(), { day: 'numeric', month: 'long' })}`}>{day.getDate()}</button>
-                        {list.slice(0, limit).map(chip)}
-                        {list.length > limit && <button type="button" className="link text-left text-[0.68rem]" onClick={(e) => { e.stopPropagation(); setCursor(day); setMode('week') }}>+{list.length - limit} more</button>}
+                        {list.slice(0, limit).map((e) => chip(e, narrow))}
+                        {list.length > limit && <button type="button" className="link text-left text-[0.68rem]" onClick={(e) => { e.stopPropagation(); setCursor(day); setMode('week') }}>+{list.length - limit}<span className="max-sm:hidden"> more</span></button>}
                       </div>
                     )
                   })}
@@ -140,7 +140,7 @@ export function CalendarView() {
                   {days.map((day) => (
                     <li key={day.toISOString()} className="flex gap-3 p-3">
                       <button type="button" className={cn('day-num !size-9 shrink-0', sameDay(day, new Date()) && 'day-today')} onClick={() => open(draftFor(day))} aria-label={`Add event on ${fmtDate(day.toISOString())}`}>{day.getDate()}</button>
-                      <div className="flex min-w-0 flex-1 flex-col gap-1"><span className="eyebrow">{fmtDate(day.toISOString(), { weekday: 'long' })}</span>{on(day).map(chip)}{!on(day).length && <span className="text-xs text-muted">No events</span>}</div>
+                      <div className="flex min-w-0 flex-1 flex-col gap-1"><span className="eyebrow">{fmtDate(day.toISOString(), { weekday: 'long' })}</span>{on(day).map((e) => chip(e))}{!on(day).length && <span className="text-xs text-muted">No events</span>}</div>
                     </li>
                   ))}
                 </ul>
@@ -161,7 +161,7 @@ export function CalendarView() {
                             const top = (s.getHours() - startHour + s.getMinutes() / 60) * HOUR_PX
                             const height = Math.max(24, Math.min((Date.parse(e.end) - s.getTime()) / 3_600_000 * HOUR_PX, hours.length * HOUR_PX - top) - 3)
                             return (
-                              <motion.button key={e.id} type="button" className="week-event" style={{ ...hueStyle(hue(e)), top, height, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }} onClick={() => open(draftOf(e))} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} whileHover={{ scale: 1.02 }}>
+                              <motion.button key={e.id} type="button" className="week-event" style={{ ...hueStyle(hue(e)), top, height, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }} onClick={() => open(draftOf(e))} title={e.title} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} whileHover={{ scale: 1.02 }}>
                                 <strong className="block truncate">{e.title}</strong><span className="opacity-70">{fmtTime(e.start)}</span>
                               </motion.button>
                             )
