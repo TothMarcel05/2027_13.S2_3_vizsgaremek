@@ -866,8 +866,8 @@
 <text x="1570" y="244" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TIMESTAMP</text>
 </g>
 <g id="tbl_chat_room_member">
-<rect x="1223" y="323" width="360" height="100" rx="7" fill="#000" opacity="0.10"/>
-<rect x="1220" y="320" width="360" height="100" rx="7" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.6"/>
+<rect x="1223" y="323" width="360" height="120" rx="7" fill="#000" opacity="0.10"/>
+<rect x="1220" y="320" width="360" height="120" rx="7" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.6"/>
 <path d="M1220,350 L1220,327 Q1220,320 1227,320 L1573,320 Q1580,320 1580,327 L1580,350 Z" fill="#0E7C86"/>
 <text x="1400.0" y="341.0" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="'DejaVu Sans','Segoe UI','Helvetica Neue',Arial,sans-serif">chat_room_member</text>
 <rect x="1228" y="354" width="22" height="12" rx="3" fill="#C77700"/>
@@ -885,6 +885,9 @@
 <text x="1570" y="384" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">CHAR(36)</text>
 <text x="1286" y="404" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">joined_at</text>
 <text x="1570" y="404" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TIMESTAMP</text>
+<rect x="1221" y="410" width="358" height="20" fill="#E4F4F5" opacity="0.55"/>
+<text x="1286" y="424" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">last_read_at</text>
+<text x="1570" y="424" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TIMESTAMP</text>
 </g>
 <g id="tbl_chat_message">
 <rect x="1223" y="483" width="360" height="180" rx="7" fill="#000" opacity="0.10"/>
