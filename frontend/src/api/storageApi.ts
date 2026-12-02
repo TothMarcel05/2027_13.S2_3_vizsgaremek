@@ -18,20 +18,16 @@ const scoped = <T>(workspaceId: string, options: RequestOptions) => workspaceReq
 const toNode = (dto: D.StorageNodeResponseDto): FileNode => ({
   id: dto.id, workspaceId: dto.workspaceId, parentId: dto.parentId,
   kind: dto.type === D.NODE_TYPE.folder ? 'folder' : 'file',
-  name: dto.name, size: dto.sizeBytes ?? 0, mime: dto.mimeType ?? '', tags: dto.labels,
-  // The list names neither an owner nor who a node is shared with, and only has the creation time.
-  ownerId: null, updatedAt: dto.createdAt && utc(dto.createdAt), shares: [],
+  name: dto.name, size: dto.sizeBytes ?? 0, mime: dto.mimeType ?? '',
+  roleIds: dto.roleIds ?? [], projectId: dto.projectId ?? null, isProtected: dto.isProtected ?? false,
+  // The list names no owner and only has the creation time.
+  ownerId: null, updatedAt: dto.createdAt && utc(dto.createdAt),
 })
 
 const unavailable = () => Promise.reject(new ApiError(0, 'The server doesn’t support this yet.'))
 
-/**
- * No endpoint reads or removes a node's shares, changes labels, or deletes one trash item.
- * `POST /storage/nodes/{id}/share/{roleId}` is left unused: it cannot be listed or undone.
- */
-export const apiStorageFeatures: StorageFeatures = {
-  sharing: false, editTags: false, uploadTags: true, purge: false,
-}
+/** No endpoint deletes one trash item for good. */
+export const apiStorageFeatures: StorageFeatures = { purge: false }
 
 export const apiStorageService: StorageService = {
   async list(workspaceId) {
@@ -60,18 +56,23 @@ export const apiStorageService: StorageService = {
     }
   },
 
-  async createFolder(workspaceId, name, parentId) {
-    const body: D.CreateFolderDto = { workspaceId, projectId: null, parentId, folderName: name }
+  async roles(workspaceId) {
+    const rows = await scoped<D.StorageRoleDto[]>(workspaceId, { method: 'GET', path: '/storage/roles' })
+    return rows.map((r) => ({ id: r.id, name: r.name }))
+  },
+
+  async createFolder(workspaceId, name, parentId, roleIds) {
+    const body: D.CreateFolderDto = { workspaceId, projectId: null, parentId, folderName: name, roleIds }
     await scoped(workspaceId, { method: 'POST', path: '/storage/folders', body })
   },
 
-  async upload(workspaceId, file, parentId, tags) {
+  async upload(workspaceId, file, parentId, roleIds) {
     if (!file.size) throw new ApiError(0, `“${file.name}” is empty, so it can’t be uploaded.`)
     if (file.size > MAX_UPLOAD_BYTES) throw new ApiError(0, `“${file.name}” is too large. The limit is about 29 MB.`)
     const body = new FormData()
     body.append('WorkspaceId', workspaceId)
     if (parentId) body.append('ParentId', parentId)
-    tags.forEach((tag) => body.append('Labels', tag))
+    roleIds.forEach((roleId) => body.append('RoleIds', roleId))
     body.append('File', file, file.name)
     await scoped(workspaceId, { method: 'POST', path: '/storage/upload', body, timeout: TRANSFER_TIMEOUT })
   },
@@ -81,8 +82,14 @@ export const apiStorageService: StorageService = {
     await scoped(workspaceId, { method: 'PUT', path: '/storage/nodes/change-data', body })
   },
 
-  setTags: unavailable,
-  share: unavailable,
+  async setRoles(workspaceId, id, roleIds) {
+    const body: D.SetNodeRolesDto = { roleIds }
+    await scoped(workspaceId, { method: 'PUT', path: `/storage/nodes/${id}/roles`, body })
+  },
+
+  async projectFolder(workspaceId, projectId) {
+    return toNode(await scoped<D.StorageNodeResponseDto>(workspaceId, { method: 'GET', path: `/storage/projects/${projectId}/folder` }))
+  },
 
   remove: (workspaceId, id) => scoped<void>(workspaceId, { method: 'DELETE', path: `/storage/nodes/${id}` }),
 

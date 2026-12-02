@@ -1,10 +1,10 @@
 /** Demo-mode stand-in for Module 4, built on the in-browser mock's routes. Everything is allowed. */
 import { http } from './client'
 import type { FileNode, TrashItem, Workspace } from './types'
-import type { StorageFeatures, StorageService, TrashService } from './storage'
+import type { StorageFeatures, StorageRole, StorageService, TrashService } from './storage'
 
 export const mockStorageFeatures: StorageFeatures = {
-  sharing: true, editTags: true, uploadTags: false, purge: true,
+  purge: true,
 }
 
 export const mockStorageService: StorageService = {
@@ -17,17 +17,19 @@ export const mockStorageService: StorageService = {
 
   access: async () => ({ read: true, write: true, remove: true, share: true, trash: true }),
 
-  async createFolder(workspaceId, name, parentId) {
-    await http.post(`/workspaces/${workspaceId}/folders`, { name, parentId })
+  roles: (workspaceId) => http.get<StorageRole[]>(`/workspaces/${workspaceId}/file-roles`),
+
+  async createFolder(workspaceId, name, parentId, roleIds) {
+    await http.post(`/workspaces/${workspaceId}/folders`, { name, parentId, roleIds })
   },
 
-  async upload(workspaceId, file, parentId) {
-    await http.post(`/workspaces/${workspaceId}/files`, { file, parentId })
+  async upload(workspaceId, file, parentId, roleIds) {
+    await http.post(`/workspaces/${workspaceId}/files`, { file, parentId, roleIds })
   },
 
   async rename(_workspaceId, id, name) { await http.patch(`/files/${id}`, { name }) },
-  async setTags(id, tags) { await http.patch(`/files/${id}`, { tags }) },
-  async share(id, shares) { await http.put(`/files/${id}/shares`, { shares }) },
+  async setRoles(_workspaceId, id, roleIds) { await http.put(`/files/${id}/roles`, { roleIds }) },
+  projectFolder: (_workspaceId, projectId) => http.get<FileNode>(`/projects/${projectId}/folder`),
   remove: (_workspaceId, id) => http.delete<void>(`/files/${id}`),
   download: (_workspaceId, id) => http.blob(`/files/${id}/download`),
 }

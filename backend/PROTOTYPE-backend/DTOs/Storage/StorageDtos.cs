@@ -15,15 +15,22 @@ namespace PROTOTYPE_backend.DTOs.Storage
         Guid? ParentId,
         [Required] IFormFile File,
         List<string>? Labels,
-        [Required] Guid UserId
+        [Required] Guid UserId,
+        List<Guid>? RoleIds = null
     );
 
     public record CreateFolderDto(
         [Required] Guid WorkspaceId,
         Guid? ProjectId,
         Guid? ParentId,
-        [Required] string FolderName
+        [Required] string FolderName,
+        List<Guid>? RoleIds = null
     );
+
+    /// <summary>A fájl/mappa látható szerepköreinek teljes cseréje; üres lista = a munkaterület minden tagja láthatja.</summary>
+    public record StorageRoleDto(Guid Id, string Name);
+
+public record SetNodeRolesDto(List<Guid>? RoleIds);
 
     public record ShareNodeDto(
         [Required] Guid NodeId,
@@ -39,7 +46,10 @@ namespace PROTOTYPE_backend.DTOs.Storage
         ulong? SizeBytes,
         DateTime? CreatedAt,
         List<string> Labels,
-        Guid? ParentId
+        Guid? ParentId,
+        List<Guid>? RoleIds = null,
+        Guid? ProjectId = null,
+        bool IsProtected = false
     );
 
     public record GetNodesRequestDto(
