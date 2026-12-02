@@ -388,13 +388,6 @@ export interface CalendarEvent {
   createdBy?: ID | null
 }
 
-export type ShareRole = 'viewer' | 'commenter' | 'editor'
-
-export interface Share {
-  userId: ID
-  role: ShareRole
-}
-
 export interface FileNode {
   id: ID
   workspaceId: ID
@@ -403,12 +396,16 @@ export interface FileNode {
   name: string
   size: number
   mime: string
-  tags: string[]
+  /** Roles allowed to see this item. Empty: every member with storage access. */
+  roleIds: ID[]
+  /** Set on a project's own folder inside `Projektek`. */
+  projectId: ID | null
+  /** The `Projektek` root and project folders can't be renamed or deleted. */
+  isProtected: boolean
   /** The backend's node list doesn't name an owner. */
   ownerId: ID | null
   /** The backend only sends the creation time. */
   updatedAt: string | null
-  shares: Share[]
 }
 
 export interface Notification {

@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using PROTOTYPE_backend.Services.Storage;
 using Microsoft.Extensions.Logging;
 using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.Data;
@@ -191,6 +192,9 @@ namespace PROTOTYPE_backend.Services.Workspaces
             };
             _context.Projects.Add(project);
             await _context.SaveChangesAsync();
+
+            // A projekt saját mappát kap a munkaterület "Projektek" gyökérmappájában
+            await ProjectFolders.EnsureFolderAsync(_context, project, dto.ownerId);
 
             _logger.LogInformation(
                 "Új projekt létrehozva a munkaterületen belül. ProjectId: {ProjectId}, WorkspaceId: {WorkspaceId}, OwnerId: {OwnerId}",

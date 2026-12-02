@@ -93,6 +93,11 @@ public static class DatabaseInitializer
             logger.LogInformation("Üres app_user tábla: tesztadatok betöltése ({File}).", SeedFile);
             await RunScriptAsync(conn, Path.Combine(databaseDir, SeedFile));
         }
+
+        // 5. A meglévő projektek hiányzó mappáinak pótlása a "Projektek" gyökérmappában
+        if (hasUserTable && await ScalarAsync(conn,
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'storage_node';") > 0)
+            await PROTOTYPE_backend.Services.Storage.ProjectFolders.EnsureAllAsync(context, logger);
     }
 
     // Naprakész: mindkét oszlop létezik és NOT NULL, és mindkét CHECK megszorítás megvan.

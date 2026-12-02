@@ -16,6 +16,21 @@ export interface StorageNodeResponseDto {
   createdAt: string | null
   labels: string[]
   parentId: string | null
+  /** Roles that may see the node; empty means every member with `storage.read`. */
+  roleIds: string[]
+  projectId: string | null
+  isProtected: boolean
+}
+
+/** `GET /storage/roles` */
+export interface StorageRoleDto {
+  id: string
+  name: string
+}
+
+/** The body of `PUT /storage/nodes/{id}/roles`. */
+export interface SetNodeRolesDto {
+  roleIds: string[]
 }
 
 export interface CreateFolderDto {
@@ -23,6 +38,7 @@ export interface CreateFolderDto {
   projectId: string | null
   parentId: string | null
   folderName: string
+  roleIds?: string[]
 }
 
 /** The body of `PUT /storage/nodes/change-data` (named `GetNodesRequestDto` in C#). It only renames. */

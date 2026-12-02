@@ -10,11 +10,17 @@ namespace PROTOTYPE_backend.Services.Storage
     {
 
         Task<NodeDataChangeResponseDto> ChangeNodeData(GetNodesRequestDto dto);
-        Task<StorageNodeResponseDto> UploadFileAsync(UploadFileDto dto);
-        Task<StorageNodeResponseDto> CreateFolderAsync(Guid workspaceId, Guid? projectId, Guid? parentId, string folderName, Guid userId);
+        Task<StorageNodeResponseDto> UploadFileAsync(UploadFileDto dto, bool isSystemAdmin = false);
+        Task<StorageNodeResponseDto> CreateFolderAsync(Guid workspaceId, Guid? projectId, Guid? parentId, string folderName, Guid userId,
+            IReadOnlyCollection<Guid>? roleIds = null, bool isSystemAdmin = false);
         Task<(Stream FileStream, string ContentType, string FileName)?> GetFileStreamAsync(Guid nodeId);
 
-        Task<IEnumerable<StorageNodeResponseDto>> GetNodesByWorkspaceAsync(Guid workspaceId, string? tagFilter);
+        Task<IEnumerable<StorageNodeResponseDto>> GetNodesByWorkspaceAsync(Guid workspaceId, string? tagFilter, Guid? viewerId = null, bool isSystemAdmin = false);
+
+        Task EnsureNodeVisibleAsync(Guid nodeId, Guid viewerId, bool isSystemAdmin);
+        Task<IReadOnlyList<StorageRoleDto>> GetVisibilityRolesAsync();
+        Task<IReadOnlyList<Guid>> SetNodeRolesAsync(Guid nodeId, IReadOnlyCollection<Guid> roleIds, Guid actorId, bool isSystemAdmin);
+        Task<StorageNodeResponseDto> GetProjectFolderAsync(Guid projectId, Guid viewerId, bool isSystemAdmin);
 
         Task<bool> ShareNodeWithRoleAsync(Guid nodeId, Guid roleId);
 

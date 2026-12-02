@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using PROTOTYPE_backend.Services.Storage;
 using Microsoft.Extensions.Logging;
 using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.DTOs.Project;
@@ -307,6 +308,7 @@ namespace PROTOTYPE_backend.Services.Projects
             project.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+            await ProjectFolders.SyncNameAsync(_context, project);
 
             _logger.LogInformation(
                 "Projekt adatai frissítve. ProjectId: {ProjectId}, WorkspaceId: {WorkspaceId}, RégiStátusz: {OldStatus}, ÚjStátusz: {NewStatus}, Deadline: {Deadline}",

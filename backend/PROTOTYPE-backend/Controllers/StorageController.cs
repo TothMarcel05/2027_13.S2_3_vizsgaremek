@@ -51,7 +51,7 @@ namespace PROTOTYPE_backend.Controllers
 
             await _authorizationService.EnsurePermissionOnAsync(User, "storage.read", "Workspace", workspaceId);
 
-            var nodes = await _storageService.GetNodesByWorkspaceAsync(workspaceId, tagFilter);
+            var nodes = await _storageService.GetNodesByWorkspaceAsync(workspaceId, tagFilter, User.GetUserId(), User.IsSystemAdmin());
             return Ok(nodes);
             
         }
@@ -67,6 +67,7 @@ namespace PROTOTYPE_backend.Controllers
         public async Task<IActionResult> DownloadFile(Guid id)
         {
             await _authorizationService.EnsurePermissionOnAsync(User, "storage.read", "StorageNode", id);
+            await _storageService.EnsureNodeVisibleAsync(id, User.GetUserId(), User.IsSystemAdmin());
 
             var fileData = await _storageService.GetFileStreamAsync(id);
 
@@ -104,10 +105,13 @@ namespace PROTOTYPE_backend.Controllers
 
             await _authorizationService.EnsurePermissionOnAsync(User, "storage.write", "Workspace", dto.WorkspaceId);
 
+            if (dto.RoleIds is { Count: > 0 })
+                await _authorizationService.EnsurePermissionOnAsync(User, "storage.share", "Workspace", dto.WorkspaceId);
+
             var userId = User.GetUserId();
             var updatedDto = dto with { UserId = userId };
 
-            var result = await _storageService.UploadFileAsync(updatedDto);
+            var result = await _storageService.UploadFileAsync(updatedDto, User.IsSystemAdmin());
             return CreatedAtAction(nameof(DownloadFile), new { id = result.Id }, result);
             
         }
@@ -129,13 +133,18 @@ namespace PROTOTYPE_backend.Controllers
 
             await _authorizationService.EnsurePermissionOnAsync(User, "storage.write", "Workspace", dto.WorkspaceId);
 
+            if (dto.RoleIds is { Count: > 0 })
+                await _authorizationService.EnsurePermissionOnAsync(User, "storage.share", "Workspace", dto.WorkspaceId);
+
             var userId = User.GetUserId();
             var folder = await _storageService.CreateFolderAsync(
                 dto.WorkspaceId,
                 dto.ProjectId,
                 dto.ParentId,
                 dto.FolderName,
-                userId
+                userId,
+                dto.RoleIds,
+                User.IsSystemAdmin()
             );
 
             return StatusCode(StatusCodes.Status201Created, folder);
@@ -159,6 +168,7 @@ namespace PROTOTYPE_backend.Controllers
             }
 
             await _authorizationService.EnsurePermissionOnAsync(User, "storage.write", "StorageNode", dto.NodeId.GetValueOrDefault());
+            await _storageService.EnsureNodeVisibleAsync(dto.NodeId.GetValueOrDefault(), User.GetUserId(), User.IsSystemAdmin());
 
             var result = await _storageService.ChangeNodeData(dto);
             return Ok(result);
@@ -176,6 +186,7 @@ namespace PROTOTYPE_backend.Controllers
         public async Task<IActionResult> SoftDeleteNode(Guid id)
         {
             await _authorizationService.EnsurePermissionOnAsync(User, "storage.delete", "StorageNode", id);
+            await _storageService.EnsureNodeVisibleAsync(id, User.GetUserId(), User.IsSystemAdmin());
 
             var userId = User.GetUserId();
             var success = await _storageService.SoftDeleteNodeAsync(id, userId);
@@ -200,6 +211,7 @@ namespace PROTOTYPE_backend.Controllers
         public async Task<IActionResult> ShareWithRole(Guid id, Guid roleId)
         {
             await _authorizationService.EnsurePermissionOnAsync(User, "storage.share", "StorageNode", id);
+            await _storageService.EnsureNodeVisibleAsync(id, User.GetUserId(), User.IsSystemAdmin());
 
             var success = await _storageService.ShareNodeWithRoleAsync(id, roleId);
 
@@ -210,6 +222,53 @@ namespace PROTOTYPE_backend.Controllers
 
             return Ok(new { message = "A hozzáférés sikeresen megadva." });
             
+        }
+
+        // 7/b. LÁTHATÓSÁG BEÁLLÍTÁSA SZEREPKÖRÖKKEL (üres lista = a munkaterület minden tagja láthatja)
+        [HttpPut("nodes/{id:guid}/roles")]
+        [Authorize(Policy = "storage.share")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> SetNodeRoles(Guid id, [FromBody] SetNodeRolesDto dto)
+        {
+            await _authorizationService.EnsurePermissionOnAsync(User, "storage.share", "StorageNode", id);
+
+            var roleIds = await _storageService.SetNodeRolesAsync(id, dto.RoleIds ?? new List<Guid>(), User.GetUserId(), User.IsSystemAdmin());
+            return Ok(new { nodeId = id, roleIds });
+        }
+
+        // 7/a. A LÁTHATÓSÁGHOZ VÁLASZTHATÓ SZEREPKÖRÖK
+        [HttpGet("roles")]
+        [Authorize(Policy = "storage.share")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> GetVisibilityRoles()
+        {
+            var roles = await _storageService.GetVisibilityRolesAsync();
+            return Ok(roles);
+        }
+
+        // 7/c. A PROJEKT MAPPÁJA ("Projektek/<projekt neve>"), SZÜKSÉG ESETÉN LÉTREHOZVA
+        [HttpGet("projects/{projectId:guid}/folder")]
+        [Authorize(Policy = "storage.read")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> GetProjectFolder(Guid projectId)
+        {
+            await _authorizationService.EnsurePermissionOnAsync(User, "storage.read", "Project", projectId);
+
+            var folder = await _storageService.GetProjectFolderAsync(projectId, User.GetUserId(), User.IsSystemAdmin());
+            return Ok(folder);
         }
 
         // 8. TÁRHELY ELEM VISSZAÁLLÍTÁSA
@@ -223,6 +282,7 @@ namespace PROTOTYPE_backend.Controllers
         public async Task<IActionResult> RestoreNode(Guid id)
         {
             await _authorizationService.EnsurePermissionOnAsync(User, "trash.manage", "StorageNode", id);
+            await _storageService.EnsureNodeVisibleAsync(id, User.GetUserId(), User.IsSystemAdmin());
 
             var success = await _storageService.RestoreNodeAsync(id);
 
