@@ -1,11 +1,11 @@
 /** In-browser stand-in for the REST API. The route table doubles as the backend contract. */
 import { ApiError } from '../client'
 import type * as T from '../types'
-import { ME, TASK_ROLES, seed, type Db, type MockProject, type MockTask } from './db'
+import { ME, PROJECT_ROOT, TASK_ROLES, projectFolder, seed, type Db, type MockProject, type MockTask } from './db'
 import { registerAuthRoutes } from './auth'
 
 // Persisted per tab so edits survive reloads.
-const KEY = 'ws.mockdb.v2'
+const KEY = 'ws.mockdb.v3'
 let db: Db = load()
 function load(): Db {
   try {
@@ -118,20 +118,46 @@ on('POST', '/invitations/:id/accept', ({ p }) => {
 on('POST', '/invitations/:id/decline', ({ p }) => { db.invitations = without(db.invitations, p[0]) })
 
 /* projects & tasks */
+/** Mirrors the backend: a protected "Projektek" root per workspace, and one folder per project inside it. */
+function ensureProjectRoot(workspaceId: string) {
+  let root = db.files.find((f) => f.workspaceId === workspaceId && !f.parentId && f.name === PROJECT_ROOT)
+  if (!root) {
+    root = { id: 'fr-' + workspaceId, workspaceId, parentId: null, kind: 'folder', name: PROJECT_ROOT, size: 0, mime: '', roleIds: [], projectId: null, isProtected: true, ownerId: ME, updatedAt: now() }
+    db.files.push(root)
+  }
+  return root
+}
+function ensureProjectFolder(project: { id: string; workspaceId: string; name: string }) {
+  const root = ensureProjectRoot(project.workspaceId)
+  let folder = db.files.find((f) => f.projectId === project.id)
+  if (!folder) {
+    folder = { ...projectFolder(project), parentId: root.id, updatedAt: now() }
+    db.files.push(folder)
+  }
+  return folder
+}
+on('GET', '/projects/:id/folder', ({ p }) => ensureProjectFolder(find(db.projects, p[0])))
 on('GET', '/workspaces/:ws/projects', ({ p }) => db.projects.filter((x) => x.workspaceId === p[0]).map(withCounts))
 on('POST', '/workspaces/:ws/projects', ({ p, body }) => {
   if (!body.name?.trim()) fail('Give the project a name.')
   const row = { id: uid('p'), workspaceId: p[0], name: body.name.trim(), description: body.description ?? '', status: body.status ?? 'planning', hue: body.hue ?? 22, code: body.code, color: body.color, dueDate: body.dueDate || new Date(Date.now() + 30 * 86_400_000).toISOString(), memberIds: [ME] }
   db.projects.push(row)
+  ensureProjectFolder(row)
   return withCounts(row)
 })
 on('GET', '/projects/:id', ({ p }) => withCounts(find(db.projects, p[0])))
-on('PATCH', '/projects/:id', ({ p, body }) => withCounts(Object.assign(find(db.projects, p[0]), body)))
+on('PATCH', '/projects/:id', ({ p, body }) => {
+  const project = Object.assign(find(db.projects, p[0]), body)
+  const folder = db.files.find((f) => f.projectId === project.id)
+  if (folder) folder.name = project.name
+  return withCounts(project)
+})
 on('DELETE', '/projects/:id', ({ p }) => {
   const project = find(db.projects, p[0])
   toTrash(project.workspaceId, 'project', project.name, { project, tasks: db.tasks.filter((t) => t.projectId === p[0]) })
   db.projects = without(db.projects, p[0])
   db.tasks = db.tasks.filter((t) => t.projectId !== p[0])
+  // As in the backend, the folder is hidden with its project and returns with it.
 })
 const holdsRole = (projectId: string, roleId: string, userId: string) =>
   find(db.projects, projectId).memberIds.includes(userId) && !!TASK_ROLES.find((r) => r.id === roleId)?.holderIds.includes(userId)
@@ -201,11 +227,19 @@ on('DELETE', '/events/:id', ({ p }) => {
 })
 
 /* files */
-on('GET', '/workspaces/:ws/files', ({ p }) => db.files.filter((f) => f.workspaceId === p[0]))
+on('GET', '/workspaces/:ws/files', ({ p }) => {
+  ensureProjectRoot(p[0])
+  db.projects.filter((x) => x.workspaceId === p[0]).forEach(ensureProjectFolder)
+  // A deleted project's folder stays out of the list.
+  return db.files.filter((f) => f.workspaceId === p[0] && (!f.projectId || db.projects.some((x) => x.id === f.projectId)))
+})
+on('GET', '/workspaces/:ws/file-roles', () => db.fileRoles)
+const protectedFile = (f: T.FileNode) => { if (f.isProtected) fail('Project folders can’t be renamed or deleted.', 409) }
+const cleanRoles = (value: unknown) => (Array.isArray(value) ? [...new Set(value.filter((x): x is string => typeof x === 'string'))] : [])
 on('POST', '/workspaces/:ws/folders', ({ p, body }) => {
   const name = body.name?.trim() || fail('Name the folder.')
   if (db.files.some((f) => f.workspaceId === p[0] && f.parentId === body.parentId && f.name === name)) fail('A folder with that name already exists here.', 409)
-  const f: T.FileNode = { id: uid('f'), workspaceId: p[0], parentId: body.parentId ?? null, kind: 'folder', name, size: 0, mime: '', tags: [], ownerId: ME, updatedAt: now(), shares: [] }
+  const f: T.FileNode = { id: uid('f'), workspaceId: p[0], parentId: body.parentId ?? null, kind: 'folder', name, size: 0, mime: '', roleIds: cleanRoles(body.roleIds), projectId: null, isProtected: false, ownerId: ME, updatedAt: now() }
   db.files.push(f)
   return f
 })
@@ -213,16 +247,26 @@ on('POST', '/workspaces/:ws/files', ({ p, body }) => {
   const file = body.file as File
   const w = find(db.workspaces, p[0])
   if (w.storageUsed + file.size > w.storageLimit) fail('This upload would exceed the storage limit.', 413)
-  const f: T.FileNode = { id: uid('f'), workspaceId: p[0], parentId: body.parentId ?? null, kind: 'file', name: file.name, size: file.size, mime: file.type, tags: ['upload'], ownerId: ME, updatedAt: now(), shares: [] }
+  const f: T.FileNode = { id: uid('f'), workspaceId: p[0], parentId: body.parentId ?? null, kind: 'file', name: file.name, size: file.size, mime: file.type, roleIds: cleanRoles(body.roleIds), projectId: null, isProtected: false, ownerId: ME, updatedAt: now() }
   blobs.set(f.id, file)
   db.files.push(f)
   w.storageUsed += file.size
   return f
 })
-on('PATCH', '/files/:id', ({ p, body }) => Object.assign(find(db.files, p[0]), body, { updatedAt: now() }))
-on('PUT', '/files/:id/shares', ({ p, body }) => Object.assign(find(db.files, p[0]), { shares: body.shares }))
+on('PATCH', '/files/:id', ({ p, body }) => {
+  const f = find(db.files, p[0])
+  protectedFile(f)
+  return Object.assign(f, { name: body.name ?? f.name, updatedAt: now() })
+})
+on('PUT', '/files/:id/roles', ({ p, body }) => {
+  const f = find(db.files, p[0])
+  if (f.isProtected && !f.projectId) fail('The visibility of the Projektek folder can’t be changed.', 409)
+  f.roleIds = cleanRoles(body.roleIds)
+  return { nodeId: f.id, roleIds: f.roleIds }
+})
 on('DELETE', '/files/:id', ({ p }) => {
   const root = find(db.files, p[0])
+  protectedFile(root)
   const ids = new Set([root.id])
   for (let grew = true; grew; ) {
     grew = false

@@ -171,24 +171,40 @@ const events: T.CalendarEvent[] = [
 
 const node = (
   id: string, workspaceId: string, parentId: string | null, kind: 'file' | 'folder', name: string,
-  size = 0, mime = '', tags: string[] = [], days = 3, ownerId = ME, shares: T.Share[] = [],
-): T.FileNode => ({ id, workspaceId, parentId, kind, name, size, mime, tags, ownerId, updatedAt: ago(days), shares })
+  size = 0, mime = '', roleIds: string[] = [], days = 3, ownerId = ME,
+): T.FileNode => ({ id, workspaceId, parentId, kind, name, size, mime, roleIds, projectId: null, isProtected: false, ownerId, updatedAt: ago(days) })
 const files: T.FileNode[] = [
-  node('f1', 'w1', null, 'folder', 'Design', 0, '', ['design'], 1),
-  node('f2', 'w1', null, 'folder', 'Research', 0, '', ['research'], 6, 'u3'),
-  node('f3', 'w1', null, 'folder', 'Contracts', 0, '', ['legal'], 20),
-  node('f4', 'w1', null, 'file', 'Q4-roadmap.pdf', 2.4e6, 'application/pdf', ['planning'], 2, 'u3', [{ userId: 'u2', role: 'viewer' }]),
-  node('f5', 'w1', null, 'file', 'team-offsite.jpg', 5.8e6, 'image/jpeg', ['culture'], 12, 'u5'),
-  node('f6', 'w1', null, 'file', 'budget-forecast.xlsx', 640_000, 'application/vnd.ms-excel', ['planning', 'finance'], 4),
-  node('f7', 'w1', 'f1', 'file', 'homepage-v3.fig', 18.2e6, 'application/octet-stream', ['design'], 1, 'u5', [{ userId: 'u1', role: 'editor' }]),
-  node('f8', 'w1', 'f1', 'file', 'moodboard.png', 1.8e6, 'image/png', ['design', 'brand'], 2, 'u5'),
-  node('f9', 'w1', 'f1', 'folder', 'Icons', 0, '', ['design'], 15),
-  node('f10', 'w1', 'f9', 'file', 'icon-set.zip', 3.1e6, 'application/zip', ['design'], 15),
-  node('f11', 'w1', 'f2', 'file', 'interview-notes.docx', 88_000, 'application/msword', ['research'], 6, 'u7'),
-  node('f12', 'w1', 'f3', 'file', 'vendor-agreement.pdf', 410_000, 'application/pdf', ['legal'], 20),
-  node('f13', 'w2', null, 'folder', 'Schemas', 0, '', ['data'], 2, 'u9'),
-  node('f14', 'w2', null, 'file', 'architecture.pdf', 3.3e6, 'application/pdf', ['data', 'planning'], 5, 'u4'),
+  node('f1', 'w1', null, 'folder', 'Design', 0, '', [], 1),
+  node('f2', 'w1', null, 'folder', 'Research', 0, '', [], 6, 'u3'),
+  node('f3', 'w1', null, 'folder', 'Contracts', 0, '', ['admin'], 20),
+  node('f4', 'w1', null, 'file', 'Q4-roadmap.pdf', 2.4e6, 'application/pdf', [], 2, 'u3'),
+  node('f5', 'w1', null, 'file', 'team-offsite.jpg', 5.8e6, 'image/jpeg', [], 12, 'u5'),
+  node('f6', 'w1', null, 'file', 'budget-forecast.xlsx', 640_000, 'application/vnd.ms-excel', [], 4),
+  node('f7', 'w1', 'f1', 'file', 'homepage-v3.fig', 18.2e6, 'application/octet-stream', [], 1, 'u5'),
+  node('f8', 'w1', 'f1', 'file', 'moodboard.png', 1.8e6, 'image/png', [], 2, 'u5'),
+  node('f9', 'w1', 'f1', 'folder', 'Icons', 0, '', [], 15),
+  node('f10', 'w1', 'f9', 'file', 'icon-set.zip', 3.1e6, 'application/zip', [], 15),
+  node('f11', 'w1', 'f2', 'file', 'interview-notes.docx', 88_000, 'application/msword', [], 6, 'u7'),
+  node('f12', 'w1', 'f3', 'file', 'vendor-agreement.pdf', 410_000, 'application/pdf', [], 20),
+  node('f13', 'w2', null, 'folder', 'Schemas', 0, '', [], 2, 'u9'),
+  node('f14', 'w2', null, 'file', 'architecture.pdf', 3.3e6, 'application/pdf', [], 5, 'u4'),
 ]
+
+/** The roles an item can be restricted to in the demo. */
+const fileRoles: { id: string; name: string }[] = [
+  { id: 'owner', name: 'Owner' }, { id: 'admin', name: 'Admin' }, { id: 'member', name: 'Member' }, { id: 'viewer', name: 'Viewer' },
+]
+
+/** Every workspace has a protected "Projektek" root and each project a protected folder inside it. */
+export const PROJECT_ROOT = 'Projektek'
+export const projectFolder = (project: { id: string; workspaceId: string; name: string }): T.FileNode => ({
+  ...node('fp-' + project.id, project.workspaceId, 'fr-' + project.workspaceId, 'folder', project.name, 0, '', [], 1),
+  projectId: project.id, isProtected: true,
+})
+for (const w of workspaces) {
+  files.push({ ...node('fr-' + w.id, w.id, null, 'folder', PROJECT_ROOT, 0, '', [], 1), isProtected: true })
+  projects.filter((p) => p.workspaceId === w.id).forEach((p) => files.push(projectFolder(p)))
+}
 
 const note = (id: string, type: T.Notification['type'], title: string, body: string, hours: number, read: boolean, link: string): T.Notification =>
   ({ id, type, title, body, createdAt: ago(0, hours), read, link })
@@ -211,7 +227,7 @@ type Trashed = T.TrashItem & { payload: unknown }
 const trashed = (id: string, type: T.TrashItem['type'], name: string, days: number, payload: unknown): Trashed =>
   ({ id, workspaceId: 'w1', type, name, deletedAt: ago(days), deletedBy: ME, payload })
 const trash: Trashed[] = [
-  trashed('x1', 'file', 'old-logo.svg', 2, { files: [node('f90', 'w1', null, 'file', 'old-logo.svg', 24_000, 'image/svg+xml', ['brand'])] }),
+  trashed('x1', 'file', 'old-logo.svg', 2, { files: [node('f90', 'w1', null, 'file', 'old-logo.svg', 24_000, 'image/svg+xml')] }),
   trashed('x2', 'task', 'Explore dark theme', 14, { tasks: [task('p1', 'Explore dark theme', 'todo', 'low', 30, null)] }),
   trashed('x3', 'folder', 'Archive 2024', 27, { files: [node('f91', 'w1', null, 'folder', 'Archive 2024')] }),
   trashed('x4', 'event', 'Cancelled vendor call', 21, { event: event('e90', 'w1', null, 'Cancelled vendor call', 4, 10, 1) }),
@@ -238,7 +254,7 @@ const sessions: T.Session[] = [
 
 export function seed() {
   return structuredClone({
-    users, workspaces, members, projects, tasks, events, files, notifications, invitations, trash, permissions, roles, sessions,
+    users, workspaces, members, projects, tasks, events, files, fileRoles, notifications, invitations, trash, permissions, roles, sessions,
   })
 }
 export type Db = ReturnType<typeof seed>

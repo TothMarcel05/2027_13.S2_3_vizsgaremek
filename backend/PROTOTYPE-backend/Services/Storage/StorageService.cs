@@ -25,7 +25,7 @@ namespace PROTOTYPE_backend.Services.Storage
             _logger = logger;
         }
 
-        public async Task<StorageNodeResponseDto> UploadFileAsync(UploadFileDto dto)
+        public async Task<StorageNodeResponseDto> UploadFileAsync(UploadFileDto dto, bool isSystemAdmin = false)
         {
             var workspace = await _context.Workspaces.FindAsync(dto.WorkspaceId);
             if (workspace == null)
@@ -37,6 +37,8 @@ namespace PROTOTYPE_backend.Services.Storage
             }
 
             await EnsureSameWorkspaceAsync(dto.WorkspaceId, dto.ProjectId, dto.ParentId);
+            var parent = await EnsureParentAccessibleAsync(dto.WorkspaceId, dto.ParentId, dto.UserId, isSystemAdmin);
+            var roles = await LoadRolesAsync(dto.RoleIds);
 
             var fileName = GetSafeFileName(dto.File.FileName);
 
@@ -74,7 +76,7 @@ namespace PROTOTYPE_backend.Services.Storage
                 {
                     Id = nodeId,
                     WorkspaceId = dto.WorkspaceId,
-                    ProjectId = dto.ProjectId,
+                    ProjectId = dto.ProjectId ?? parent?.ProjectId,
                     ParentId = dto.ParentId,
                     Name = fileName,
                     Type = 2,
@@ -83,7 +85,8 @@ namespace PROTOTYPE_backend.Services.Storage
                     SizeBytes = (ulong)dto.File.Length,
                     CreatedBy = dto.UserId,
                     CreatedAt = DateTime.UtcNow,
-                    DeletedAt = null
+                    DeletedAt = null,
+                    Roles = roles
                 };
 
                 _context.StorageNodes.Add(node);
@@ -117,7 +120,9 @@ namespace PROTOTYPE_backend.Services.Storage
                     node.SizeBytes,
                     node.CreatedAt,
                     dto.Labels ?? new List<string>(),
-                    node.ParentId
+                    node.ParentId,
+                    roles.Select(r => r.Id).ToList(),
+                    node.ProjectId
                 );
             }
             catch (Exception ex)
@@ -143,24 +148,28 @@ namespace PROTOTYPE_backend.Services.Storage
             }
         }
 
-        public async Task<StorageNodeResponseDto> CreateFolderAsync(Guid workspaceId, Guid? projectId, Guid? parentId, string folderName, Guid userId)
+        public async Task<StorageNodeResponseDto> CreateFolderAsync(Guid workspaceId, Guid? projectId, Guid? parentId, string folderName, Guid userId,
+            IReadOnlyCollection<Guid>? roleIds = null, bool isSystemAdmin = false)
         {
             if (!await _context.Workspaces.AnyAsync(w => w.Id == workspaceId))
                 throw new KeyNotFoundException("A megadott munkaterület nem található.");
 
             await EnsureSameWorkspaceAsync(workspaceId, projectId, parentId);
+            var parent = await EnsureParentAccessibleAsync(workspaceId, parentId, userId, isSystemAdmin);
+            var roles = await LoadRolesAsync(roleIds);
 
             var folderNode = new StorageNode
             {
                 Id = Guid.NewGuid(),
                 WorkspaceId = workspaceId,
-                ProjectId = projectId,
+                ProjectId = projectId ?? parent?.ProjectId,
                 ParentId = parentId,
                 Name = folderName,
                 Type = 1,
                 CreatedBy = userId,
                 CreatedAt = DateTime.UtcNow,
-                DeletedAt = null
+                DeletedAt = null,
+                Roles = roles
             };
 
             _context.StorageNodes.Add(folderNode);
@@ -179,7 +188,9 @@ namespace PROTOTYPE_backend.Services.Storage
                 0,
                 folderNode.CreatedAt,
                 new List<string>(),
-                folderNode.ParentId
+                folderNode.ParentId,
+                roles.Select(r => r.Id).ToList(),
+                folderNode.ProjectId
             );
         }
 
@@ -242,32 +253,228 @@ namespace PROTOTYPE_backend.Services.Storage
             return (memoryStream, contentType, node.Name);
         }
 
-        public async Task<IEnumerable<StorageNodeResponseDto>> GetNodesByWorkspaceAsync(Guid workspaceId, string? tagFilter)
+        public async Task<IEnumerable<StorageNodeResponseDto>> GetNodesByWorkspaceAsync(Guid workspaceId, string? tagFilter, Guid? viewerId = null, bool isSystemAdmin = false)
         {
-            var query = _context.StorageNodes
+            // A felhasználói listázás biztosítja a "Projektek" gyökérmappát és a projektek hiányzó mappáit
+            if (viewerId != null)
+                await ProjectFolders.EnsureWorkspaceAsync(_context, workspaceId, viewerId);
+
+            var all = await _context.StorageNodes
                 .AsNoTracking()
                 .Where(n => n.WorkspaceId == workspaceId && n.DeletedAt == null)
                 .Include(n => n.StorageNodeLabels)
-                .AsQueryable();
+                .Include(n => n.Roles)
+                .ToListAsync();
 
+            var rootId = all.FirstOrDefault(ProjectFolders.IsRoot)?.Id;
+            var visible = viewerId == null ? all : await FilterVisibleAsync(workspaceId, all, viewerId.Value, isSystemAdmin);
+
+            IEnumerable<StorageNode> nodes = visible;
             if (!string.IsNullOrWhiteSpace(tagFilter))
             {
-                query = query.Where(n => n.StorageNodeLabels.Any(l => l.Label.ToLower() == tagFilter.ToLower()));
+                nodes = nodes.Where(n => n.StorageNodeLabels.Any(l => string.Equals(l.Label, tagFilter, StringComparison.OrdinalIgnoreCase)));
             }
 
-            var nodes = await query.ToListAsync();
+            return nodes.Select(n => ToDto(n, rootId)).ToList();
+        }
 
-            return nodes.Select(n => new StorageNodeResponseDto(
-                n.Id,
-                n.WorkspaceId,
-                n.Name,
-                n.Type,
-                n.MimeType,
-                n.SizeBytes,
-                n.CreatedAt,
-                n.StorageNodeLabels.Select(l => l.Label).ToList(),
-                n.ParentId
-            ));
+        private static StorageNodeResponseDto ToDto(StorageNode n, Guid? rootId) => new(
+            n.Id,
+            n.WorkspaceId,
+            n.Name,
+            n.Type,
+            n.MimeType,
+            n.SizeBytes,
+            n.CreatedAt,
+            n.StorageNodeLabels.Select(l => l.Label).ToList(),
+            n.ParentId,
+            n.Roles.Select(r => r.Id).ToList(),
+            n.ProjectId,
+            ProjectFolders.IsRoot(n) || ProjectFolders.IsProjectFolder(n, rootId));
+
+        // ---------- Szerepkör-alapú láthatóság ----------
+
+        private sealed class Viewer
+        {
+            public bool IsAdmin { get; init; }
+            public Guid? WorkspaceRoleId { get; init; }
+            public HashSet<Guid> OwnProjects { get; } = new();
+            public List<(Guid ProjectId, Guid RoleId)> ProjectRoles { get; } = new();
+        }
+
+        private async Task<Viewer> LoadViewerAsync(Guid workspaceId, Guid viewerId, bool isSystemAdmin)
+        {
+            var ownerId = await _context.Workspaces.AsNoTracking()
+                .Where(w => w.Id == workspaceId).Select(w => (Guid?)w.OwnerId).FirstOrDefaultAsync();
+            var membership = await _context.WorkspaceMembers.AsNoTracking()
+                .Where(m => m.WorkspaceId == workspaceId && m.UserId == viewerId)
+                .Select(m => new
+                {
+                    m.RoleId,
+                    m.Role.Name,
+                    CanManage = m.Role.Permissions.Any(p => p.Code == "workspace.manage")
+                })
+                .FirstOrDefaultAsync();
+
+            var viewer = new Viewer
+            {
+                IsAdmin = isSystemAdmin || ownerId == viewerId
+                    || (membership != null && (membership.Name == "Owner" || membership.Name == "Admin" || membership.CanManage)),
+                WorkspaceRoleId = membership?.RoleId
+            };
+
+            foreach (var pm in await _context.ProjectMembers.AsNoTracking()
+                         .Where(pm => pm.WorkspaceId == workspaceId && pm.UserId == viewerId)
+                         .Select(pm => new { pm.ProjectId, pm.RoleId }).ToListAsync())
+            {
+                viewer.OwnProjects.Add(pm.ProjectId);
+                viewer.ProjectRoles.Add((pm.ProjectId, pm.RoleId));
+            }
+
+            foreach (var id in await _context.Projects.AsNoTracking()
+                         .Where(p => p.WorkspaceId == workspaceId && p.OwnerId == viewerId).Select(p => p.Id).ToListAsync())
+                viewer.OwnProjects.Add(id);
+
+            return viewer;
+        }
+
+        // Saját megszorítás: megadott szerepkörök esetén azok birtokosai; a projektmappa alapból a projekt tagjaié.
+        private static bool PassesOwnRestriction(StorageNode n, Viewer v, Guid? rootId)
+        {
+            if (n.Roles.Count > 0)
+                return n.Roles.Any(r => r.Id == v.WorkspaceRoleId
+                    || v.ProjectRoles.Any(p => p.RoleId == r.Id && (n.ProjectId == null || p.ProjectId == n.ProjectId)));
+
+            if (ProjectFolders.IsProjectFolder(n, rootId))
+                return v.OwnProjects.Contains(n.ProjectId!.Value);
+
+            return true;
+        }
+
+        private async Task<List<StorageNode>> FilterVisibleAsync(Guid workspaceId, List<StorageNode> all, Guid viewerId, bool isSystemAdmin)
+        {
+            var visible = await VisibleIdsAsync(workspaceId, all, viewerId, isSystemAdmin);
+            return all.Where(n => visible.Contains(n.Id)).ToList();
+        }
+
+        // Egy elem csak akkor látható, ha az összes szülőmappája is az. A törölt projekt mappája senkinek sem látható.
+        private async Task<HashSet<Guid>> VisibleIdsAsync(Guid workspaceId, List<StorageNode> all, Guid viewerId, bool isSystemAdmin)
+        {
+            var viewer = await LoadViewerAsync(workspaceId, viewerId, isSystemAdmin);
+            var rootId = all.FirstOrDefault(ProjectFolders.IsRoot)?.Id;
+            var deletedProjects = (await _context.Projects.AsNoTracking()
+                .Where(p => p.WorkspaceId == workspaceId && p.DeletedAt != null).Select(p => p.Id).ToListAsync()).ToHashSet();
+            var byId = all.ToDictionary(n => n.Id);
+            var memo = new Dictionary<Guid, bool>();
+
+            bool Visible(StorageNode n, int depth)
+            {
+                if (memo.TryGetValue(n.Id, out var known)) return known;
+
+                bool result;
+                if (ProjectFolders.IsProjectFolder(n, rootId) && deletedProjects.Contains(n.ProjectId!.Value))
+                    result = false;
+                else
+                {
+                    var own = viewer.IsAdmin || PassesOwnRestriction(n, viewer, rootId);
+                    var parentOk = n.ParentId == null || depth > 64
+                        || !byId.TryGetValue(n.ParentId.Value, out var parent) || Visible(parent, depth + 1);
+                    result = own && parentOk;
+                }
+
+                memo[n.Id] = result;
+                return result;
+            }
+
+            return all.Where(n => Visible(n, 0)).Select(n => n.Id).ToHashSet();
+        }
+
+        /// <summary>403, ha a felhasználó szerepköre nem fér hozzá az elemhez vagy valamelyik szülőmappájához.</summary>
+        public async Task EnsureNodeVisibleAsync(Guid nodeId, Guid viewerId, bool isSystemAdmin)
+        {
+            var node = await _context.StorageNodes.AsNoTracking().Include(n => n.Roles).FirstOrDefaultAsync(n => n.Id == nodeId);
+            if (node == null) return; // a hívó a megfelelő 404-et adja
+
+            var all = await _context.StorageNodes.AsNoTracking()
+                .Where(n => n.WorkspaceId == node.WorkspaceId && n.DeletedAt == null)
+                .Include(n => n.Roles)
+                .ToListAsync();
+            if (all.All(n => n.Id != node.Id)) all.Add(node);
+
+            var visible = await VisibleIdsAsync(node.WorkspaceId, all, viewerId, isSystemAdmin);
+            if (!visible.Contains(node.Id))
+            {
+                _logger.LogWarning("Hozzáférés megtagadva szerepkör-megszorítás miatt. NodeId: {NodeId}, UserId: {UserId}", nodeId, viewerId);
+                throw new UnauthorizedAccessException("A fájl vagy mappa a szerepköröd számára nem elérhető.");
+            }
+        }
+
+        private async Task<StorageNode?> EnsureParentAccessibleAsync(Guid workspaceId, Guid? parentId, Guid userId, bool isSystemAdmin)
+        {
+            if (parentId == null) return null;
+            await EnsureNodeVisibleAsync(parentId.Value, userId, isSystemAdmin);
+
+            var parent = await _context.StorageNodes.AsNoTracking()
+                .FirstOrDefaultAsync(n => n.Id == parentId && n.WorkspaceId == workspaceId && n.DeletedAt == null);
+            if (parent == null || parent.Type != 1)
+                throw new ArgumentException("A megadott szülőmappa nem található.");
+            return parent;
+        }
+
+        private async Task<List<AppRole>> LoadRolesAsync(IEnumerable<Guid>? roleIds)
+        {
+            var ids = (roleIds ?? Array.Empty<Guid>()).Distinct().ToList();
+            if (ids.Count == 0) return new List<AppRole>();
+
+            var roles = await _context.AppRoles.Where(r => ids.Contains(r.Id)).ToListAsync();
+            if (roles.Count != ids.Count)
+                throw new ArgumentException("A megadott szerepkörök egyike nem létezik.");
+            return roles;
+        }
+
+        public async Task<IReadOnlyList<StorageRoleDto>> GetVisibilityRolesAsync()
+        {
+            return await _context.AppRoles.AsNoTracking()
+                .OrderBy(r => r.Name)
+                .Select(r => new StorageRoleDto(r.Id, r.Name))
+                .ToListAsync();
+        }
+
+        public async Task<IReadOnlyList<Guid>> SetNodeRolesAsync(Guid nodeId, IReadOnlyCollection<Guid> roleIds, Guid actorId, bool isSystemAdmin)
+        {
+            var node = await _context.StorageNodes.Include(n => n.Roles)
+                .FirstOrDefaultAsync(n => n.Id == nodeId && n.DeletedAt == null)
+                ?? throw new KeyNotFoundException("A fájl vagy mappa nem található.");
+
+            if (ProjectFolders.IsRoot(node))
+                throw new InvalidOperationException("A Projektek mappa láthatósága nem módosítható.");
+
+            await EnsureNodeVisibleAsync(nodeId, actorId, isSystemAdmin);
+
+            var roles = await LoadRolesAsync(roleIds);
+            node.Roles.Clear();
+            foreach (var role in roles) node.Roles.Add(role);
+            node.UpdatedBy = actorId;
+            node.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Storage node láthatósága módosítva. NodeId: {NodeId}, Szerepkörök: {Count}", nodeId, roles.Count);
+            return roles.Select(r => r.Id).ToList();
+        }
+
+        /// <summary>A projekt mappája (szükség esetén létrehozza); csak a láthatósági szabályoknak megfelelő felhasználónak.</summary>
+        public async Task<StorageNodeResponseDto> GetProjectFolderAsync(Guid projectId, Guid viewerId, bool isSystemAdmin)
+        {
+            var project = await _context.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projectId && p.DeletedAt == null)
+                ?? throw new KeyNotFoundException("A projekt nem található.");
+
+            var folder = await ProjectFolders.EnsureFolderAsync(_context, project, viewerId);
+            await EnsureNodeVisibleAsync(folder.Id, viewerId, isSystemAdmin);
+
+            var loaded = await _context.StorageNodes.AsNoTracking()
+                .Include(n => n.StorageNodeLabels).Include(n => n.Roles)
+                .FirstAsync(n => n.Id == folder.Id);
+            return ToDto(loaded, folder.ParentId);
         }
 
         public async Task<bool> ShareNodeWithRoleAsync(Guid nodeId, Guid roleId)
@@ -303,6 +510,8 @@ namespace PROTOTYPE_backend.Services.Storage
                 return false;
             }
 
+            await ProjectFolders.EnsureNotProtectedAsync(_context, node);
+
             node.DeletedAt = DateTime.UtcNow;
             node.UpdatedBy = userId;
 
@@ -334,6 +543,8 @@ namespace PROTOTYPE_backend.Services.Storage
                 _logger.LogWarning("Node adatmódosítás sikertelen: nem található vagy törölt. NodeId: {NodeId}", dto.NodeId);
                 throw new KeyNotFoundException("A megadott csomópont nem található vagy törölt.");
             }
+
+            await ProjectFolders.EnsureNotProtectedAsync(_context, node);
 
             if (!string.IsNullOrWhiteSpace(dto.Name))
             {

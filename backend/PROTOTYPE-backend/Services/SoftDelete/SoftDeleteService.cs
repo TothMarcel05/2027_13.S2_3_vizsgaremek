@@ -39,6 +39,8 @@ namespace PROTOTYPE_backend.Services.SoftDelete
                     return false;
                 }
 
+                await PROTOTYPE_backend.Services.Storage.ProjectFolders.EnsureNotProtectedAsync(_context, node);
+
                 node.DeletedAt = DateTime.UtcNow;
                 node.UpdatedBy = dto.UserId;
             }
