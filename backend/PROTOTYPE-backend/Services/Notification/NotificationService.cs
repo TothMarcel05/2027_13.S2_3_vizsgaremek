@@ -41,7 +41,7 @@ namespace PROTOTYPE_backend.Services.Notification
                 .OrderByDescending(n => n.CreatedAt)
                 .Skip((page - 1) * limit)
                 .Take(limit)
-                .Select(n => new NotificationResultDto(n.Content, n.IsRead, n.CreatedAt))
+                .Select(n => new NotificationResultDto(n.Id, n.Content, n.IsRead, n.CreatedAt))
                 .ToListAsync();
 
             return new PagedResultDto<NotificationResultDto>
@@ -105,6 +105,26 @@ namespace PROTOTYPE_backend.Services.Notification
             _logger.LogDebug(
                 "Összes olvasatlan értesítés olvasottnak jelölve. UserId: {UserId}, FrissítettDarabszám: {UpdatedCount}",
                 userId, updatedCount);
+
+            return true;
+        }
+
+        // 5. DELETE /notifications/{id}
+        public async Task<bool> DeleteNotificationAsync(Guid userId, Guid notificationId)
+        {
+            var rowsAffected = await _context.UserNotifications
+                .Where(n => n.Id == notificationId && n.UserId == userId)
+                .ExecuteDeleteAsync();
+
+            if (rowsAffected == 0)
+            {
+                _logger.LogWarning(
+                    "Értesítés törlése sikertelen: nem található vagy idegen felhasználóhoz tartozik. UserId: {UserId}, NotificationId: {NotificationId}",
+                    userId, notificationId);
+                throw new KeyNotFoundException("Az értesítés nem található vagy nem ehhez a felhasználóhoz tartozik!");
+            }
+
+            _logger.LogDebug("Értesítés törölve. UserId: {UserId}, NotificationId: {NotificationId}", userId, notificationId);
 
             return true;
         }

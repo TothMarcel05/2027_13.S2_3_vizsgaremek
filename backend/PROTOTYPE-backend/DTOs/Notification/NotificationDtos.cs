@@ -8,6 +8,7 @@
     #region Response DTOs
     public record NotificationResultDto
     (
+        Guid id,
         string content,
         bool isRead,
         DateTime? createdAt
