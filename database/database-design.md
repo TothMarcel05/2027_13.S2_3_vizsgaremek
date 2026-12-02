@@ -264,6 +264,7 @@ erDiagram
         string room_id PK, FK "Szoba"
         string user_id PK, FK "Tag"
         datetime joined_at "Csatlakozás ideje"
+        datetime last_read_at "Az utolsó elolvasott üzenet ideje az olvasatlan üzenetek számításához (TIMESTAMP, NULL, DEFAULT NULL)"
     }
 
     chat_room ||--o{ chat_room_member : "room"
