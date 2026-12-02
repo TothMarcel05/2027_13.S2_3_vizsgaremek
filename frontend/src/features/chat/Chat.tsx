@@ -80,7 +80,8 @@ function ChatWorkspace() {
       if (open?.roomId === roomId) open.history.remove(messageId)
       reloadRooms()
     },
-    onRoom: ({ workspaceId }) => { if (workspaceId === workspace.id) reloadRooms() },
+    // Not filtered by workspace: a conversation with a system admin is listed in every workspace.
+    onRoom: () => reloadRooms(),
     onResync: () => {
       reloadRooms()
       void historyRef.current?.history.refresh()

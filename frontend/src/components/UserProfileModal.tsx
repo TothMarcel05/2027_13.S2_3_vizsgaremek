@@ -36,8 +36,8 @@ export function UserProfileModal({ target, onClose }: { target: ProfileTarget | 
   const roleName = userId === workspace.ownerId ? 'Owner' : member ? roles.data?.find((r) => r.id === member.roleId)?.name : undefined
   const joined = member?.joinedAt ?? null
   const bio = isMe ? me?.bio : profile.data ? profile.data.bio : member?.bio ?? target?.hint?.bio
-  // The admin table lists people from every workspace; a direct message only works inside this one.
-  const canMessage = !!member || !target?.hint?.fromAdmin
+  // The admin table lists people from every workspace. Only a system admin can message across workspaces.
+  const canMessage = me?.systemRole === 'super_admin' || !!member || !target?.hint?.fromAdmin
 
   // The client has no project member list, so a shared project is one where the person holds tasks.
   const shared = (projects.data ?? []).filter((p) => !!userId && (tasks.byProject.get(p.id) ?? []).some((t) => t.assigneeId === userId))

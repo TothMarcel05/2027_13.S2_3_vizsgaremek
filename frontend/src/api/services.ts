@@ -193,7 +193,7 @@ export const CHAT_AVAILABLE = !USE_MOCK
 
 export const toChatMessage = (dto: T.ChatMessageDto): T.ChatMessage => ({
   id: dto.id, roomId: dto.roomId, senderId: dto.senderId, senderName: dto.senderName, senderAvatarUrl: dto.senderAvatarUrl, text: dto.messageText,
-  parentId: dto.parentId, attachments: dto.attachments,
+  parentId: dto.parentId, attachments: dto.attachments, isSystemAdmin: dto.isSystemAdmin,
   // History arrives without a zone, sends and live events with one.
   createdAt: dto.createdAt ? utc(dto.createdAt) : new Date().toISOString(),
 })
@@ -207,7 +207,7 @@ const toChatRoom = (dto: T.ChatRoomDto): T.ChatRoom => ({
 })
 
 export const chatApi = {
-  /** Only the rooms the signed-in user is a member of. */
+  /** The user's rooms; a system admin also gets every non-direct room of the workspace. */
   async rooms(workspaceId: T.ID): Promise<T.ChatRoom[]> {
     const rows = await request<T.ChatRoomDto[]>({ method: 'GET', path: '/chat/rooms', query: { workspaceId } })
     return rows.map(toChatRoom)

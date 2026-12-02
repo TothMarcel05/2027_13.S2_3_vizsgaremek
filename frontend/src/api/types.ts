@@ -273,6 +273,8 @@ export interface ChatMessage {
   parentId: ID | null
   createdAt: string
   attachments: ChatAttachment[]
+  /** The sender is a system administrator. */
+  isSystemAdmin: boolean
 }
 
 export interface ChatRoom {
@@ -325,6 +327,7 @@ export interface ChatMessageDto {
   parentId: string | null
   createdAt: string | null
   attachments: ChatMessageAttachmentDto[]
+  isSystemAdmin: boolean
 }
 
 export interface ChatRoomMemberDto {

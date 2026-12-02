@@ -72,6 +72,8 @@ namespace PROTOTYPE_backend.DTOs.Chat
         string MessageText,
         Guid? ParentId,
         DateTime? CreatedAt,
-        List<ChatMessageAttachmentDto> Attachments
+        List<ChatMessageAttachmentDto> Attachments,
+        // A küldő rendszeradminisztrátor (GlobalRole = 2)
+        bool IsSystemAdmin
     );
 }
