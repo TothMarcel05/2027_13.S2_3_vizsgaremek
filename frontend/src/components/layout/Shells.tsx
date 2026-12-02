@@ -7,6 +7,7 @@ import { MOTION } from '../../lib/motion'
 import { cn, useMediaQuery } from '../../lib/utils'
 import { Button } from '../ui/core'
 import { Drawer } from '../ui/overlay'
+import { ThemeToggle } from '../../lib/theme'
 import { Brand, isActive, NotificationBell, useNavItems, UserMenu, WorkspaceSwitcher } from './shared'
 
 interface ShellProps { children: ReactNode; signOut: () => void }
@@ -56,8 +57,11 @@ export function Shell({ children, signOut }: ShellProps) {
         {collapsed && !small && <Button variant="ghost" size="sm" className="mx-auto mb-2" icon={<PanelLeftOpen size={16} />} aria-label="Expand sidebar" onClick={toggle} />}
         <div className="mb-4"><WorkspaceSwitcher compact={collapsed} placement={collapsed ? 'side-start' : 'bottom'} /></div>
         <SideLinks collapsed={collapsed} group="desktop" />
-        <div className={cn('mt-auto flex border-t border-line pt-3', collapsed && 'justify-center')}>
+        <div className="mt-auto border-t border-line pt-3">
+          <ThemeToggle compact={collapsed} className="mb-2" />
+        <div className={cn('flex', collapsed && 'justify-center')}>
           <UserMenu signOut={signOut} placement={collapsed ? 'side' : 'top'} align="left" detailed={!collapsed} />
+        </div>
         </div>
       </motion.aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -71,6 +75,7 @@ export function Shell({ children, signOut }: ShellProps) {
       </div>
       <Drawer side="left" open={nav.open} onClose={() => nav.setOpen(false)} title={<Brand />}>
         <div className="mb-4"><WorkspaceSwitcher /></div><SideLinks group="mobile" />
+        <div className="menu-sep" /><ThemeToggle />
       </Drawer>
     </div>
   )

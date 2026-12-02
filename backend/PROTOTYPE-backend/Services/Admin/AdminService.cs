@@ -23,19 +23,19 @@ public class AdminService : IAdminService
 
     public async Task<List<UserRoleResponseDto>> GetRolesAndPermissionsAsync()
     {
-        return await _context.AppRoles
+        // A globális admin végpontok kizárólag a globális alapértelmezett szerepköröket kezelik.
+        var roles = await _context.AppRoles
             .AsNoTracking()
-            .Select(r => new UserRoleResponseDto(
-                r.Id,
-                r.Name,
-                r.Permissions.Select(p => p.Code).ToList()
-            ))
+            .Where(r => r.WorkspaceId == null)
+            .Select(r => new { r.Id, r.Name, Permissions = r.Permissions.Select(p => p.Code).ToList() })
             .ToListAsync();
+
+        return roles.Select(r => new UserRoleResponseDto(r.Id, r.Name, r.Permissions)).ToList();
     }
 
     public async Task<UserRoleResponseDto> CreateRoleAsync(AdminCreateRoleDto dto)
     {
-        if (await _context.AppRoles.AnyAsync(r => r.Name == dto.Name))
+        if (await _context.AppRoles.AnyAsync(r => r.Name == dto.Name && r.WorkspaceId == null))
         {
             _logger.LogWarning("Szerepkör létrehozása sikertelen: a név már foglalt. RoleName: {RoleName}", dto.Name);
             throw new InvalidOperationException("Ez a szerepkör név már foglalt.");
@@ -86,7 +86,7 @@ public class AdminService : IAdminService
     {
         var role = await _context.AppRoles
             .Include(r => r.Permissions)
-            .FirstOrDefaultAsync(r => r.Id == roleId);
+            .FirstOrDefaultAsync(r => r.Id == roleId && r.WorkspaceId == null);
 
         if (role == null)
         {
@@ -145,7 +145,11 @@ public class AdminService : IAdminService
             u.GlobalRole,
             u.Is2faEnabled,
             u.CreatedAt,
-            u.DeletedAt
+            u.DeletedAt,
+            u.AvatarUrl,
+            u.IsActive == true,
+            u.TwoFactorType,
+            u.UpdatedAt
         ));
     }
 

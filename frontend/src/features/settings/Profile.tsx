@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ShieldCheck, UserRound } from 'lucide-react'
+import { Moon, ShieldCheck, Sun, UserRound } from 'lucide-react'
 import { GLOBAL_ROLE, type UserResponseDto } from '../../api/authTypes'
 import { profileQueryKey, userApi } from '../../api/users'
 import { useMe, useProfile } from '../../lib/data'
@@ -11,6 +11,7 @@ import { Avatar, Badge, Button, ErrorState, FormError, Input, PageHeader, Sectio
 import { useToast } from '../../components/ui/overlay'
 import { PasswordMeter } from '../auth/components'
 import * as check from '../auth/validation'
+import { useTheme } from '../../lib/theme'
 import { TwoFactorSettings } from './TwoFactorSettings'
 
 /** Shows the profile picture, falling back to initials when there is none or it fails to load. */
@@ -59,6 +60,19 @@ function Details({ profile }: { profile: UserResponseDto }) {
   )
 }
 
+function Appearance() {
+  const { theme, setTheme } = useTheme()
+  return (
+    <section className="card p-5">
+      <SectionTitle title="Appearance" />
+      <p className="mb-3 text-sm text-muted">Choose a light or a warm dark theme. Your choice is remembered on this device.</p>
+      <Segmented label="Theme" value={theme} onChange={setTheme} options={[
+        { value: 'light', label: <><Sun size={14} /> Light</> }, { value: 'dark', label: <><Moon size={14} /> Dark</> },
+      ]} />
+    </section>
+  )
+}
+
 function Password() {
   const toast = useToast()
   const empty = { current: '', next: '', confirm: '' }
@@ -103,7 +117,7 @@ export function Profile() {
       {query.data ? (
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial="hidden" animate="show" exit="exit" variants={MOTION.page} className="space-y-4">
-            {tab === 'profile' && <Details profile={query.data} />}
+            {tab === 'profile' && <><Details profile={query.data} /><Appearance /></>}
             {tab === 'security' && <><TwoFactorSettings profile={query.data} /><Password /></>}
           </motion.div>
         </AnimatePresence>

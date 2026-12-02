@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, FileText, Folder, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react'
+import { ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, Eye, FileText, Folder, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react'
 import { MAX_NAME_LENGTH, storageFeatures, storageKeys, storageService, type StorageAccess, type StorageRole } from '../../api/storage'
 import type { FileNode } from '../../api/types'
 import { useAction, usePeople, useWorkspace } from '../../lib/data'
@@ -9,6 +9,7 @@ import { cn, fmtBytes, fmtDate, saveBlob } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, Segmented, Skeleton, SkeletonGrid } from '../../components/ui/core'
 import { Modal, Popover, useConfirm, useToast } from '../../components/ui/overlay'
+import { FilePreviewModal, previewItemOf } from '../../components/FilePreviewModal'
 
 function kindOf(f: FileNode) {
   if (f.kind === 'folder') return { Icon: Folder, tone: 'amber' }
@@ -111,6 +112,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   const [renaming, setRenaming] = useState<{ id: string; value: string; kind: FileNode['kind'] } | null>(null)
   const [pending, setPending] = useState<{ files: File[]; roleIds: string[] } | null>(null)
   const [managing, setManaging] = useState<{ id: string; roleIds: string[] } | null>(null)
+  const [previewId, setPreviewId] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const accessQuery = useQuery({ queryKey: storageKeys.access(workspace.id), queryFn: () => storageService.access(workspace.id) })
   const access = accessQuery.data ?? NO_ACCESS
@@ -149,6 +151,9 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   const shown = all
     .filter((f) => (filtering ? inScope(f) && f.name.toLowerCase().includes(search.toLowerCase()) : f.parentId === current))
     .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1))
+  // Previous and Next move through the files being listed.
+  const previewItems = shown.filter((f) => f.kind === 'file').map((f) => previewItemOf(f, f.ownerId ? people.get(f.ownerId)?.name : undefined))
+  const previewIndex = previewItems.findIndex((f) => f.id === previewId)
   const managed = all.find((f) => f.id === managing?.id)
 
   const createFolder = useAction(
@@ -181,7 +186,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
     try { saveBlob(await storageService.download(workspace.id, f.id), f.name) } catch (e) { toast((e as Error).message, 'error') }
   }
   const openNode = (f: FileNode) => {
-    if (f.kind === 'folder') { setFolderId(f.id); setSearch('') } else void download(f)
+    if (f.kind === 'folder') { setFolderId(f.id); setSearch('') } else setPreviewId(f.id)
   }
   const trash = async (f: FileNode) => {
     if (await confirm({ title: `Move ${f.kind} to trash?`, message: `“${f.name}”${f.kind === 'folder' ? ' and everything inside it' : ''} can be restored for 30 days.${f.kind === 'folder' && !storageFeatures.purge ? ' Files inside it still count towards storage.' : ''}`, confirmLabel: 'Move to trash', danger: true })) remove.mutate(f.id)
@@ -197,6 +202,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
       <Popover align="right" className="w-52 p-1.5"
         trigger={({ open, toggle }) => <button type="button" className="icon-btn !size-7" aria-expanded={open} aria-label={`Actions for ${f.name}`} onClick={toggle}><MoreHorizontal size={16} /></button>}>
         {(close) => (<>
+          {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); setPreviewId(f.id) }}><Eye size={15} /> Preview</button>}
           {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); void download(f) }}><Download size={15} /> Download</button>}
           {canRename && <button type="button" className="menu-item" onClick={() => { close(); rename.reset(); setRenaming({ id: f.id, value: f.name, kind: f.kind }) }}><Pencil size={15} /> Rename</button>}
           {canManage && <button type="button" className="menu-item" onClick={() => { close(); saveRoles.reset(); setManaging({ id: f.id, roleIds: f.roleIds }) }}><ShieldCheck size={15} /> Manage access / roles</button>}
@@ -287,13 +293,13 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
                   {shown.map((f, i) => {
                     const { Icon, tone } = kindOf(f)
                     return (
-                      <motion.div key={f.id} className="card card-hover relative flex flex-col" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}>
-                        <button type="button" className="flex-1 p-3 text-left" onClick={() => openNode(f)} title={f.kind === 'folder' ? `Open ${f.name}` : `Download ${f.name}`}>
-                          <span className={`file-art tone-${tone}`}><Icon size={30} strokeWidth={1.5} /></span>
+                      <motion.div key={f.id} className="card card-hover relative flex flex-col items-stretch" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}>
+                        <button type="button" className="flex min-w-0 flex-1 flex-col items-stretch justify-start p-3 text-left" onClick={() => openNode(f)} title={f.kind === 'folder' ? `Open ${f.name}` : `Preview ${f.name}`}>
+                          <span className={`file-art w-full shrink-0 tone-${tone}`}><Icon size={30} strokeWidth={1.5} /></span>
                           <span className="mt-2.5 block truncate text-sm font-medium">{f.name}</span>
                           <span className="block truncate text-xs text-muted">{meta(f)} · {fmtDate(f.updatedAt)}</span>
                         </button>
-                        <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
+                        <div className="mt-auto flex min-h-[2.375rem] items-center justify-between gap-2 px-3 pb-2.5">
                           <span className="flex min-w-0 flex-1 overflow-hidden"><AccessBadges node={f} roleName={roleName} /></span>
                           {menu(f)}
                         </div>
@@ -323,6 +329,10 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
           </AnimatePresence>
         )}
 
+      {previewId && previewIndex >= 0 && (
+        <FilePreviewModal workspaceId={workspace.id} items={previewItems} index={previewIndex}
+          onIndexChange={(i) => setPreviewId(previewItems[i]?.id ?? null)} onClose={() => setPreviewId(null)} />
+      )}
       <Modal open={folderDraft !== null} onClose={() => setFolderDraft(null)} onSubmit={() => createFolder.mutate()} title="New folder"
         footer={<><Button variant="ghost" onClick={() => setFolderDraft(null)}>Cancel</Button><Button type="submit" variant="primary" loading={createFolder.isPending}>Create folder</Button></>}>
         <Input label="Folder name" value={folderDraft?.name ?? ''} onChange={(e) => setFolderDraft({ name: e.target.value, roleIds: folderDraft?.roleIds ?? [] })} data-autofocus />

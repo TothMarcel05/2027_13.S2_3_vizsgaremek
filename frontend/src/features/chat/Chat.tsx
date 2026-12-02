@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageSquarePlus, MessagesSquare, Plus, Search, WifiOff } from 'lucide-react'
 import { CHAT_AVAILABLE, chatApi } from '../../api/services'
@@ -6,6 +7,7 @@ import type { ChatMessage, ChatRoom, ID } from '../../api/types'
 import { useMe, useWorkspace } from '../../lib/data'
 import { cn, timeAgo } from '../../lib/utils'
 import { Button, EmptyState, ErrorState, Skeleton } from '../../components/ui/core'
+import { useToast } from '../../components/ui/overlay'
 import { NewDirectModal, NewRoomModal } from './ChatModals'
 import { RoomIcon, roomName, RoomProjectBadge } from './room'
 import { Thread } from './Thread'
@@ -52,6 +54,8 @@ function ChatWorkspace() {
   const { workspace } = useWorkspace()
   const me = useMe()
   const client = useQueryClient()
+  const toast = useToast()
+  const [params, setParams] = useSearchParams()
   const [selected, setSelected] = useState<ID | null>(null)
   const [search, setSearch] = useState('')
   const [mobileThread, setMobileThread] = useState(false)
@@ -110,6 +114,18 @@ function ChatWorkspace() {
     setMobileThread(true)
     setDialog(null)
   }
+
+  // `/chat?dm=<userId>`: open (or create) the one-to-one room with that person and focus it.
+  const dmTarget = params.get('dm')
+  const handledDm = useRef<string | null>(null)
+  useEffect(() => {
+    if (!dmTarget || handledDm.current === dmTarget) return
+    handledDm.current = dmTarget
+    setParams({}, { replace: true })
+    chatApi.directRoom(workspace.id, dmTarget).then(opened).catch((e: Error) => toast(e.message, 'error'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dmTarget])
+  useEffect(() => { if (!dmTarget) handledDm.current = null }, [dmTarget])
 
   const term = search.trim().toLowerCase()
   const matching = rooms.filter((r) => roomName(r, me?.id).toLowerCase().includes(term))

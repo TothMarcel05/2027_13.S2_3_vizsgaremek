@@ -1,15 +1,24 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react'
 import { calendarService, EVENT_DELETE_NOTE, EVENT_DELETE_TOAST } from '../../api/planner'
 import { projectApi } from '../../api/services'
-import type { CalendarEvent, Project } from '../../api/types'
+import type { CalendarEvent, Project, Task } from '../../api/types'
 import { useAction, useWorkspace } from '../../lib/data'
 import { addDays, cn, fmtDate, fmtTime, sameDay, startOfDay, toDateTimeInput, useMediaQuery } from '../../lib/utils'
 import { Button, ErrorState, FormError, Input, PageHeader, Segmented, Select, Textarea, hueStyle } from '../../components/ui/core'
 import { Modal, useConfirm } from '../../components/ui/overlay'
+import { useTasksByProject, useWorkspacePeople } from '../projects/hooks'
+import { TaskDrawer } from '../projects/TaskDrawer'
+import { DayView } from './DayView'
+import { GanttView, type GanttFilter } from './GanttView'
+import { AgendaView } from './AgendaView'
 
+type Mode = 'day' | 'week' | 'month' | 'custom'
+type Kind = 'calendar' | 'gantt'
+const ymd = (d: Date) => toDateTimeInput(d).slice(0, 10)
+const parseYmd = (v: string) => (v ? new Date(`${v}T00:00`) : null)
 const HOUR_PX = 52
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const monday = (d: Date) => addDays(startOfDay(d), -((d.getDay() + 6) % 7))
@@ -37,7 +46,13 @@ export function CalendarView() {
   const { workspace } = useWorkspace()
   const narrow = useMediaQuery('(max-width: 640px)')
   const confirm = useConfirm()
-  const [mode, setMode] = useState<'month' | 'week'>('month')
+  const [mode, setMode] = useState<Mode>('month')
+  const [kind, setKind] = useState<Kind>('calendar')
+  const [rangeFrom, setRangeFrom] = useState('')
+  const [rangeTo, setRangeTo] = useState('')
+  const [ganttFilter, setGanttFilter] = useState<GanttFilter>('all')
+  const [taskOpen, setTaskOpen] = useState<Task | null>(null)
+  const people = useWorkspacePeople()
   const [cursor, setCursor] = useState(() => startOfDay(new Date()))
   const [direction, setDirection] = useState(1)
   const [projectId, setProjectId] = useState('')
@@ -47,14 +62,31 @@ export function CalendarView() {
   const form = draft ?? last
   const patch = (p: Partial<Draft>) => { setDraft({ ...form, ...p }); setLast({ ...form, ...p }) }
 
-  const first = mode === 'month' ? monday(new Date(cursor.getFullYear(), cursor.getMonth(), 1)) : monday(cursor)
+  // The From–To range drives the Custom period and Gantt; without a valid one Gantt shows the month, Custom a week.
+  const rf = parseYmd(rangeFrom), rt = parseYmd(rangeTo)
+  const validRange = rf && rt && rt >= rf ? { from: rf, count: Math.round((rt.getTime() - rf.getTime()) / 86_400_000) + 1 } : null
+  const rangeUsed = kind === 'gantt' || mode === 'custom'
+  const range = rangeUsed ? validRange : null
+  const view: 'gantt' | Mode = kind === 'gantt' ? 'gantt' : mode
+
   const monthDays = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate()
   const offset = (new Date(cursor.getFullYear(), cursor.getMonth(), 1).getDay() + 6) % 7
-  const count = mode === 'month' ? Math.ceil((offset + monthDays) / 7) * 7 : 7
+  let first: Date, count: number
+  if (range) { first = range.from; count = range.count }
+  else if (kind === 'gantt') { first = new Date(cursor.getFullYear(), cursor.getMonth(), 1); count = monthDays }
+  else if (mode === 'day') { first = cursor; count = 1 }
+  else if (mode === 'week' || mode === 'custom') { first = monday(cursor); count = 7 }
+  else { first = monday(new Date(cursor.getFullYear(), cursor.getMonth(), 1)); count = Math.ceil((offset + monthDays) / 7) * 7 }
   const days = Array.from({ length: count }, (_, i) => addDays(first, i))
   const from = first.toISOString(), to = addDays(first, count).toISOString()
 
   const projects = useQuery({ queryKey: ['projects', workspace.id], queryFn: () => projectApi.list(workspace.id) }).data ?? []
+  const taskData = useTasksByProject(projects.map((p) => p.id))
+  const allTasks = [...taskData.byProject.entries()].flatMap(([pid, list]) => (projectId && pid !== projectId ? [] : list))
+  const deadlinesOn = (day: Date) => allTasks.filter((t) => t.dueDate && sameDay(new Date(`${t.dueDate}T00:00`), day)).map((task) => {
+    const p = projects.find((x) => x.id === task.projectId)
+    return { task, hue: p?.hue ?? 38, project: p?.name ?? '' }
+  })
   const query = useQuery({
     queryKey: ['events', workspace.id, from, to, projectId],
     queryFn: () => calendarService.list(workspace.id, from, to, projectId || undefined),
@@ -78,11 +110,30 @@ export function CalendarView() {
 
   const step = (n: number) => {
     setDirection(n)
-    setCursor(mode === 'month' ? new Date(cursor.getFullYear(), cursor.getMonth() + n, 1) : addDays(cursor, n * 7))
+    if (range) {
+      setRangeFrom(ymd(addDays(first, n * count)))
+      setRangeTo(ymd(addDays(first, n * count + count - 1)))
+    } else if (kind === 'calendar' && mode === 'day') setCursor(addDays(cursor, n))
+    else if (kind === 'gantt' || mode === 'month') setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + n, 1))
+    else setCursor(addDays(cursor, n * 7))
   }
-  const heading = mode === 'month'
-    ? cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
-    : `${fmtDate(days[0].toISOString())} – ${fmtDate(days[6].toISOString(), { day: 'numeric', month: 'short', year: 'numeric' })}`
+  const goToday = () => {
+    const t = startOfDay(new Date())
+    setCursor(t)
+    if (range) { setRangeFrom(ymd(t)); setRangeTo(ymd(addDays(t, count - 1))) }
+  }
+  const applyPreset = (n: number) => { const t = startOfDay(new Date()); setRangeFrom(ymd(t)); setRangeTo(ymd(addDays(t, n - 1))) }
+  const clearRange = () => { setRangeFrom(''); setRangeTo('') }
+  const pickPeriod = (m: Mode) => {
+    if (m === 'custom' && !validRange) applyPreset(14)
+    setMode(m)
+  }
+  const lastDay = days[days.length - 1]
+  const heading = range
+    ? `${fmtDate(first.toISOString(), { day: 'numeric', month: 'short' })} – ${fmtDate(lastDay.toISOString(), { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : kind === 'calendar' && mode === 'day' ? fmtDate(cursor.toISOString(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+      : kind === 'gantt' || mode === 'month' ? cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+        : `${fmtDate(days[0].toISOString())} – ${fmtDate(days[6].toISOString(), { day: 'numeric', month: 'short', year: 'numeric' })}`
 
   // The week grid stretches to fit anything outside office hours.
   const startHour = Math.min(8, ...events.map((e) => new Date(e.start).getHours()))
@@ -101,26 +152,53 @@ export function CalendarView() {
         actions={<Button variant="primary" icon={<Plus size={15} />} onClick={() => open(draftFor(new Date()))}>New event</Button>} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" icon={<ChevronLeft size={17} />} aria-label={`Previous ${mode}`} onClick={() => step(-1)} />
-          <Button variant="outline" size="sm" onClick={() => setCursor(startOfDay(new Date()))}>Today</Button>
-          <Button variant="ghost" size="sm" icon={<ChevronRight size={17} />} aria-label={`Next ${mode}`} onClick={() => step(1)} />
+          <Button variant="ghost" size="sm" icon={<ChevronLeft size={17} />} aria-label={`Previous ${range ? 'range' : mode}`} onClick={() => step(-1)} />
+          <Button variant="outline" size="sm" onClick={goToday}>Today</Button>
+          <Button variant="ghost" size="sm" icon={<ChevronRight size={17} />} aria-label={`Next ${range ? 'range' : mode}`} onClick={() => step(1)} />
         </div>
-        <h2 className="display text-2xl" aria-live="polite">{heading}</h2>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <h2 className="display min-w-0 break-words text-2xl" aria-live="polite">{heading}</h2>
+        <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
           <Select aria-label="Filter by project" className="!w-auto max-w-48" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
             <option value="">All projects</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
-          <Segmented label="Calendar view" value={mode} onChange={setMode} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }]} />
+          {kind === 'gantt' && <Segmented<GanttFilter> label="Gantt items" value={ganttFilter} onChange={setGanttFilter}
+            options={[{ value: 'all', label: 'All items' }, { value: 'tasks', label: 'Tasks' }, { value: 'events', label: 'Events' }]} />}
+          {kind === 'calendar' && <Segmented<Mode> label="Period" value={mode} onChange={pickPeriod}
+            options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'custom', label: 'Custom' }]} />}
+          <Segmented<Kind> label="Calendar or Gantt" value={kind} onChange={setKind}
+            options={[{ value: 'calendar', label: 'Calendar' }, { value: 'gantt', label: 'Gantt' }]} />
         </div>
       </div>
+      {rangeUsed && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
+          <span className="eyebrow !mb-0">{kind === 'gantt' ? 'Range (optional)' : 'Range'}</span>
+          <Input aria-label="From date" type="date" className="!w-40 !min-h-9" value={rangeFrom} max={rangeTo || undefined} onChange={(e) => setRangeFrom(e.target.value)} />
+          <span className="text-muted">–</span>
+          <Input aria-label="To date" type="date" className="!w-40 !min-h-9" value={rangeTo} min={rangeFrom || undefined} onChange={(e) => setRangeTo(e.target.value)} />
+          <div className="flex items-center gap-1">
+            {[7, 14, 30].map((n) => <Button key={n} variant="outline" size="sm" onClick={() => applyPreset(n)}>{n}d</Button>)}
+            {(rangeFrom || rangeTo) && <Button variant="ghost" size="sm" icon={<X size={14} />} onClick={clearRange}>{kind === 'gantt' ? 'Reset' : 'Clear'}</Button>}
+          </div>
+          {(rangeFrom || rangeTo) && !validRange && <p className="text-xs text-muted">Pick a start date and an end date on or after it.</p>}
+        </div>
+      )}
 
       {query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} /> : (
         <div className="card relative overflow-hidden">
           {query.isFetching && <div className="loading-line" />}
           <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={`${mode}-${from}`} initial={{ opacity: 0, x: direction * 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: direction * -24 }} transition={{ duration: 0.2 }}>
-              {mode === 'month' ? (
+            <motion.div key={`${view}-${from}`} className="min-w-0" initial={{ opacity: 0, x: direction * 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: direction * -24 }} transition={{ duration: 0.2 }}>
+              {view === 'gantt' ? (
+                <GanttView days={days} projects={projects} tasksByProject={taskData.byProject} events={events} filter={ganttFilter} projectId={projectId}
+                  avatarOf={people.avatarOf} onEvent={(e) => open(draftOf(e))} onTask={setTaskOpen} />
+              ) : view === 'day' ? (
+                <DayView day={days[0]} events={events} deadlines={deadlinesOn(days[0])} hue={hue}
+                  onSlot={(d, h) => open(draftFor(d, h))} onEvent={(e) => open(draftOf(e))} onTask={setTaskOpen} />
+              ) : view === 'custom' ? (
+                <AgendaView days={days} resetKey={`${from}|${count}|${projectId}`} events={events} tasks={allTasks} projects={projects} avatarOf={people.avatarOf}
+                  onEvent={(e) => open(draftOf(e))} onTask={setTaskOpen} onAdd={(d) => open(draftFor(d))} />
+              ) : view === 'month' ? (
                 <div className="grid grid-cols-7">
                   {WEEKDAYS.map((d) => <div key={d} className="eyebrow border-b border-line px-2 py-2 text-center">{d}</div>)}
                   {days.map((day) => {
@@ -149,7 +227,7 @@ export function CalendarView() {
                   <div className="min-w-[44rem]">
                     <div className="grid grid-cols-[3.5rem_repeat(7,1fr)] border-b border-line">
                       <span />
-                      {days.map((d, i) => <div key={i} className="border-l border-line py-2 text-center"><span className="eyebrow">{WEEKDAYS[i]}</span><span className={cn('day-num mx-auto mt-1 !flex', sameDay(d, new Date()) && 'day-today')}>{d.getDate()}</span></div>)}
+                      {days.map((d, i) => <div key={i} className="border-l border-line py-2 text-center"><span className="eyebrow">{WEEKDAYS[i]}</span><span className={cn('day-num mx-auto mt-1', sameDay(d, new Date()) && 'day-today')}>{d.getDate()}</span></div>)}
                     </div>
                     <div className="grid grid-cols-[3.5rem_repeat(7,1fr)]">
                       <div>{hours.map((h) => <div key={h} style={{ height: HOUR_PX }} className="pr-2 pt-1 text-right text-[0.68rem] text-muted">{String(h).padStart(2, '0')}:00</div>)}</div>
@@ -176,6 +254,8 @@ export function CalendarView() {
           </AnimatePresence>
         </div>
       )}
+
+      <TaskDrawer taskId={taskOpen?.id ?? null} projectId={taskOpen?.projectId ?? null} onClose={() => setTaskOpen(null)} />
 
       <Modal open={!!draft} onClose={() => setDraft(null)} onSubmit={() => { if (!locked) save.mutate() }} title={form.id ? 'Edit event' : 'New event'}
         footer={<>

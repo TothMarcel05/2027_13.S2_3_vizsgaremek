@@ -14,7 +14,14 @@ public partial class AppRole
     public Guid Id { get; set; }
 
     /// <summary>
-    /// Szerepkör neve (globálisan egyedi)
+    /// NULL = globális alapértelmezett szerepkör; egyébként a munkaterület egyedi szerepköre
+    /// </summary>
+    public Guid? WorkspaceId { get; set; }
+
+    public virtual Workspace? Workspace { get; set; }
+
+    /// <summary>
+    /// Szerepkör neve (munkaterületen belül egyedi)
     /// </summary>
     public string Name { get; set; } = null!;
 

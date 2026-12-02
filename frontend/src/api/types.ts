@@ -1,6 +1,7 @@
 export type ID = string
 
-export type WorkspaceRole = 'owner' | 'admin' | 'member' | 'viewer'
+/** The four default roles, or the id of a custom role created in the workspace (mock mode). */
+export type WorkspaceRole = 'owner' | 'admin' | 'member' | 'viewer' | (string & {})
 export type SystemRole = 'super_admin' | 'support' | 'user'
 export type TwoFactorMethod = 'totp' | 'email' | null
 
@@ -11,6 +12,8 @@ export interface User {
   title: string
   bio: string
   hue: number
+  /** Profile picture address; initials are shown when it is empty or fails to load. */
+  avatarUrl?: string | null
   systemRole: SystemRole
   active: boolean
   twoFactor: TwoFactorMethod
@@ -263,6 +266,7 @@ export interface ChatMessage {
   /** Null once the sender's account is removed. */
   senderId: ID | null
   senderName: string | null
+  senderAvatarUrl?: string | null
   text: string
   /** The message this one replies to. It may have been deleted since. */
   parentId: ID | null
