@@ -5,13 +5,14 @@ import { MessageSquarePlus, MessagesSquare, Plus, Search, WifiOff } from 'lucide
 import { CHAT_AVAILABLE, chatApi } from '../../api/services'
 import type { ChatMessage, ChatRoom, ID } from '../../api/types'
 import { useMe, useWorkspace } from '../../lib/data'
-import { cn, timeAgo } from '../../lib/utils'
+import { cn, timeAgo, useMediaQuery } from '../../lib/utils'
 import { Button, EmptyState, ErrorState, Skeleton } from '../../components/ui/core'
 import { useToast } from '../../components/ui/overlay'
 import { NewDirectModal, NewRoomModal } from './ChatModals'
 import { RoomIcon, roomName, RoomProjectBadge } from './room'
 import { Thread } from './Thread'
 import { useChatHub } from './useChatHub'
+import { useChatUnread, useMarkRoomRead } from './useChatUnread'
 import { useRoomMessages, type RoomMessages } from './useRoomMessages'
 
 /** How often the room list is reloaded while the hub is unreachable. */
@@ -39,10 +40,11 @@ function preview(r: ChatRoom) {
 type HistoryRef = { current: { roomId: ID; history: RoomMessages } | null }
 
 /** Holds the open room's history, and lends it to the hub handlers above. */
-function Conversation({ room, live, historyRef, onBack, onChanged }: {
-  room: ChatRoom; live: boolean; historyRef: HistoryRef; onBack: () => void; onChanged: () => void
+function Conversation({ room, live, visible, historyRef, onBack, onChanged }: {
+  room: ChatRoom; live: boolean; visible: boolean; historyRef: HistoryRef; onBack: () => void; onChanged: () => void
 }) {
   const history = useRoomMessages(room.id, live)
+  useMarkRoomRead(room.id, history.messages.at(-1)?.id, visible)
   useEffect(() => {
     historyRef.current = { roomId: room.id, history }
     return () => { historyRef.current = null }
@@ -56,12 +58,14 @@ function ChatWorkspace() {
   const client = useQueryClient()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
-  const [selected, setSelected] = useState<ID | null>(null)
+  // `/chat?room=<id>`: a link to one conversation, such as an unread message in the notification bell.
+  const linked = params.get('room')
+  const [selected, setSelected] = useState<ID | null>(linked)
   const [search, setSearch] = useState('')
-  const [mobileThread, setMobileThread] = useState(false)
+  const [mobileThread, setMobileThread] = useState(!!linked)
+  const wide = useMediaQuery('(min-width: 768px)')
   const [dialog, setDialog] = useState<'direct' | 'room' | null>(null)
-  /** Counted from live events while this screen is open: the backend keeps no read state. */
-  const [unread, setUnread] = useState<ReadonlyMap<ID, number>>(new Map())
+  const unread = new Map(useChatUnread().data?.rooms.map((r) => [r.roomId, r.unreadCount]))
   const historyRef: HistoryRef = useRef(null)
   const listKey = roomKeys.list(workspace.id)
   const reloadRooms = () => void client.invalidateQueries({ queryKey: listKey })
@@ -70,7 +74,6 @@ function ChatWorkspace() {
     onMessage: (message: ChatMessage) => {
       const open = historyRef.current
       if (open?.roomId === message.roomId) open.history.add(message)
-      else if (message.senderId !== me?.id) setUnread((map) => new Map(map).set(message.roomId, (map.get(message.roomId) ?? 0) + 1))
       const known = client.getQueryData<ChatRoom[]>(listKey)
       if (!known?.some((r) => r.id === message.roomId)) reloadRooms()
       else client.setQueryData<ChatRoom[]>(listKey, known.map((r) => (r.id === message.roomId ? { ...r, lastMessage: message } : r)))
@@ -93,13 +96,29 @@ function ChatWorkspace() {
   const rooms = [...(query.data ?? [])].sort((a, b) => lastActivity(b) - lastActivity(a))
   const active = rooms.find((r) => r.id === selected)
 
+  // The link stays in the address until another room is chosen, so a remount still lands on it.
   const select = (id: ID) => {
     setSelected(id)
-    setUnread((map) => {
-      const next = new Map(map)
-      next.delete(id)
-      return next
-    })
+    if (linked && linked !== id) setParams({}, { replace: true })
+  }
+
+  const [followed, setFollowed] = useState(linked)
+  if (linked !== followed) {
+    setFollowed(linked)
+    if (linked) {
+      setSelected(linked)
+      setMobileThread(true)
+    }
+  }
+  // The linked room may be newer than the cached list.
+  useEffect(() => {
+    if (linked) void client.invalidateQueries({ queryKey: roomKeys.list(workspace.id) })
+  }, [linked, client, workspace.id])
+
+  // Leaving the thread drops the link, so following the same one again reopens it.
+  const back = () => {
+    setMobileThread(false)
+    if (linked) setParams({}, { replace: true })
   }
 
   // Chosen once, so the open conversation doesn't change when another room gets a message. Only while
@@ -175,7 +194,7 @@ function ChatWorkspace() {
       </aside>
       <div className={cn('flex min-w-0 flex-1', !mobileThread && 'max-md:hidden')}>
         {query.isError && !query.data ? <div className="m-auto"><ErrorState error={query.error} retry={() => void query.refetch()} /></div>
-          : active ? <Conversation key={active.id} room={active} live={live} historyRef={historyRef} onBack={() => setMobileThread(false)} onChanged={reloadRooms} />
+          : active ? <Conversation key={active.id} room={active} live={live} visible={wide || mobileThread} historyRef={historyRef} onBack={back} onChanged={reloadRooms} />
           : !query.isPending && (
             <div className="m-auto">
               {rooms.length

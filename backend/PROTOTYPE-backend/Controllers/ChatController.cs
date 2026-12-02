@@ -146,6 +146,30 @@ namespace PROTOTYPE_backend.Controllers
             
         }
 
+        // 7. GET /api/chat/unread -> Olvasatlan üzenetek száma és előnézete ([Authorize])
+        [HttpGet("unread")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> GetUnread()
+        {
+            var userId = User.GetUserId();
+            return Ok(await _chatService.GetUnreadSummaryAsync(userId));
+        }
+
+        // 8. POST /api/chat/rooms/{roomId:guid}/read -> Szoba olvasottnak jelölése ([Authorize])
+        [HttpPost("rooms/{roomId:guid}/read")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> MarkRoomAsRead(Guid roomId)
+        {
+            var userId = User.GetUserId();
+            await _chatService.MarkRoomAsReadAsync(userId, roomId);
+            return NoContent();
+        }
+
         // 6. DELETE /api/chat/messages/{messageId:guid} -> Saját üzenet törlése ([Authorize])
         [HttpDelete("messages/{messageId:guid}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -16,6 +16,8 @@ namespace PROTOTYPE_backend.Services.Chat
 
         Task<bool> IsUserMemberOfRoomAsync(Guid userId, Guid roomId);
         Task DeleteMessageAsync(Guid userId, Guid messageId);
+        Task<ChatUnreadSummaryDto> GetUnreadSummaryAsync(Guid userId);
+        Task MarkRoomAsReadAsync(Guid userId, Guid roomId);
         Task<ChatMessageDto> SendMessageAsync(Guid userId, Guid roomId, SendMessageDto dto);
     }
 }

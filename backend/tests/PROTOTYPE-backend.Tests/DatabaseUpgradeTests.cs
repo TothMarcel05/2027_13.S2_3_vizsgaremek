@@ -107,6 +107,19 @@ public class DatabaseUpgradeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MissingChatReadColumn_IsAdded_AndExistingHistoryCountsAsRead()
+    {
+        await ExecuteAsync("ALTER TABLE chat_room_member DROP COLUMN last_read_at;");
+
+        await RunInitializerAsync();
+
+        using var scope = _services.CreateScope();
+        var members = await scope.ServiceProvider.GetRequiredService<AppDbContext>().ChatRoomMembers.AsNoTracking().ToListAsync();
+        Assert.NotEmpty(members);
+        Assert.All(members, m => Assert.NotNull(m.LastReadAt));
+    }
+
+    [Fact]
     public async Task HalfFinishedUpgrade_IsCompleted_WithoutOverwritingValidValues()
     {
         await ExecuteAsync(DropVisual);

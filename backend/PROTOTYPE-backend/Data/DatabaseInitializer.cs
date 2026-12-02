@@ -17,6 +17,7 @@ public static class DatabaseInitializer
     private const string ProjectVisualMigrationFile = "migration_project_code_color.sql";
     private const string RoleWorkspaceMigrationFile = "migration_role_workspace.sql";
     private const string UserBioMigrationFile = "migration_user_bio.sql";
+    private const string ChatReadMigrationFile = "migration_chat_last_read.sql";
 
     public static async Task InitializeAsync(IServiceProvider services, IHostEnvironment env)
     {
@@ -100,6 +101,17 @@ public static class DatabaseInitializer
             await RunScriptAsync(conn, Path.Combine(databaseDir, UserBioMigrationFile));
         }
 
+        // 3/d. Chat olvasottság: chat_room_member.last_read_at oszlop pótlása.
+        //      A seed után nem futhatna: ott a NULL érték jelenti az olvasatlan állapotot.
+        if (await ChatReadStateIsOutdatedAsync(conn))
+        {
+            if (databaseDir == null)
+                throw new InvalidOperationException($"A chat_room_member tábla elavult, és a '{ChatReadMigrationFile}' fájlt tartalmazó 'database' mappa nem található.");
+
+            logger.LogWarning("Elavult chat_room_member tábla (last_read_at): frissítés ({File}).", ChatReadMigrationFile);
+            await RunScriptAsync(conn, Path.Combine(databaseDir, ChatReadMigrationFile));
+        }
+
         // 4. Tesztadatok csak akkor, ha az app_user tábla létezik és üres
         var hasUserTable = await ScalarAsync(conn,
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'app_user';") > 0;
@@ -157,6 +169,16 @@ public static class DatabaseInitializer
 
         return await ScalarAsync(conn,
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'app_user' AND column_name = 'bio';") == 0;
+    }
+
+    private static async Task<bool> ChatReadStateIsOutdatedAsync(MySqlConnection conn)
+    {
+        if (await ScalarAsync(conn,
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'chat_room_member';") == 0)
+            return false;
+
+        return await ScalarAsync(conn,
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'chat_room_member' AND column_name = 'last_read_at';") == 0;
     }
 
     private static async Task<long> ScalarAsync(MySqlConnection conn, string sql)

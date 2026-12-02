@@ -8,7 +8,8 @@ import { cn, useMediaQuery } from '../../lib/utils'
 import { Button } from '../ui/core'
 import { Drawer } from '../ui/overlay'
 import { ThemeToggle } from '../../lib/theme'
-import { Brand, isActive, NotificationBell, useNavItems, UserMenu, WorkspaceSwitcher } from './shared'
+import { useChatUnreadSync } from '../../features/chat/useChatUnread'
+import { Brand, isActive, NavBadge, NotificationBell, useNavItems, UserMenu, WorkspaceSwitcher } from './shared'
 
 interface ShellProps { children: ReactNode; signOut: () => void }
 
@@ -29,6 +30,7 @@ function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string })
         {active && <motion.span layoutId={`side-${group}`} className="side-pill" transition={MOTION.spring} />}
         <Icon size={18} className="relative shrink-0" />
         {!collapsed && <span className="relative flex-1">{label}</span>}
+        <NavBadge to={to} className={collapsed ? 'absolute right-1 top-0.5' : 'relative'} />
       </NavLink>
     )
   }
@@ -46,6 +48,7 @@ export function Shell({ children, signOut }: ShellProps) {
   const small = useMediaQuery('(max-width: 1100px)')
   const collapsed = small || preference
   const nav = useNavDrawer()
+  useChatUnreadSync()
   const toggle = () => { localStorage.setItem('ws.sidebar', preference ? 'open' : 'collapsed'); setPreference(!preference) }
   return (
     <div className="flex min-h-dvh">
