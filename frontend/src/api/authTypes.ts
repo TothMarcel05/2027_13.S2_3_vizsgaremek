@@ -75,11 +75,14 @@ export interface UserResponseDto {
   globalRole: number
   is2faEnabled: boolean
   twoFactorType: number
+  bio: string | null
 }
 
 export interface UserModifyRequestDto {
   name: string
   avatarURL: string | null
+  /** Omitted or null leaves the stored bio as it is; an empty string clears it. */
+  bio?: string | null
 }
 
 export interface UserModifyResponseDto {
@@ -88,6 +91,16 @@ export interface UserModifyResponseDto {
   email: string
   avatarUrl: string | null
   updatedAt: string
+  bio: string | null
+}
+
+/** `GET /api/users/{id}` */
+export interface UserPublicDto {
+  userId: string
+  name: string
+  email: string
+  avatarUrl: string | null
+  bio: string | null
 }
 
 export interface ChangePasswordRequestDto {

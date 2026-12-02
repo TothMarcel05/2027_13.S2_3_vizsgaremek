@@ -38,7 +38,8 @@ namespace PROTOTYPE_backend.DTOs.Chat
     public record ChatRoomMemberDto(
         Guid UserId,
         string Name,
-        string? AvatarUrl
+        string? AvatarUrl,
+        string? Bio = null
     );
 
     // Melléklet DTO

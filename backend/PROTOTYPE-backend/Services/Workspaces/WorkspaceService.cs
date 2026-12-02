@@ -158,7 +158,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
             return await query
                 .Skip((page - 1) * limit)
                 .Take(limit)
-                .Select(p => new WorkspaceMemberResponseDto(p.WorkspaceId, p.UserId, p.User.Name, p.RoleId, p.JoinedAt, p.User.AvatarUrl))
+                .Select(p => new WorkspaceMemberResponseDto(p.WorkspaceId, p.UserId, p.User.Name, p.RoleId, p.JoinedAt, p.User.AvatarUrl, p.User.Bio))
                 .ToListAsync();
         }
 

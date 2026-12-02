@@ -31,10 +31,10 @@ export const useWorkspace = () => useContext(WorkspaceContext)!
 /** The signed-in user's profile, as the backend returns it. */
 export const useProfile = () => useQuery({ queryKey: profileQueryKey, queryFn: userApi.me })
 
-/** Adapts the profile to the shape the other modules still use. The backend has no title, bio or hue. */
+/** Adapts the profile to the shape the other modules still use. The backend has no title or hue. */
 function toUser(p: UserResponseDto): User {
   return {
-    id: p.userId, name: p.name, email: p.email, title: '', bio: '', hue: hueFrom(p.userId), avatarUrl: p.avatarUrl,
+    id: p.userId, name: p.name, email: p.email, title: '', bio: p.bio ?? '', hue: hueFrom(p.userId), avatarUrl: p.avatarUrl,
     systemRole: p.globalRole === GLOBAL_ROLE.systemAdmin ? 'super_admin' : 'user',
     active: true,
     twoFactor: p.twoFactorType === TWO_FACTOR.authenticator ? 'totp' : p.twoFactorType === TWO_FACTOR.email ? 'email' : null,

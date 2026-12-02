@@ -256,49 +256,51 @@
 <text x="410" y="1344" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">VARCHAR(255)</text>
 </g>
 <g id="tbl_app_user">
-<rect x="643" y="63" width="360" height="320" rx="7" fill="#000" opacity="0.10"/>
-<rect x="640" y="60" width="360" height="320" rx="7" fill="#FFFFFF" stroke="#1F4E8C" stroke-width="1.6"/>
+<rect x="643" y="63" width="360" height="340" rx="7" fill="#000" opacity="0.10"/>
+<rect x="640" y="60" width="360" height="340" rx="7" fill="#FFFFFF" stroke="#1F4E8C" stroke-width="1.6"/>
 <path d="M640,90 L640,67 Q640,60 647,60 L993,60 Q1000,60 1000,67 L1000,90 Z" fill="#1F4E8C"/>
 <text x="820.0" y="81.0" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="'DejaVu Sans','Segoe UI','Helvetica Neue',Arial,sans-serif">app_user</text>
+<rect x="641" y="110" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
+<rect x="641" y="150" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
+<rect x="641" y="190" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
+<rect x="641" y="230" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
+<rect x="641" y="270" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
+<rect x="641" y="310" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
+<rect x="641" y="350" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
 <rect x="648" y="94" width="22" height="12" rx="3" fill="#C77700"/>
 <text x="659" y="103.3" font-size="9" font-weight="700" fill="#fff" text-anchor="middle" font-family="'DejaVu Sans','Segoe UI','Helvetica Neue',Arial,sans-serif">PK</text>
 <text x="706" y="104" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-weight="700">id</text>
 <text x="990" y="104" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">CHAR(36)</text>
-<rect x="641" y="110" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
 <text x="706" y="124" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">name</text>
 <text x="990" y="124" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">VARCHAR(255)</text>
 <rect x="648" y="134" width="22" height="12" rx="3" fill="#6B3FA0"/>
 <text x="659" y="143.3" font-size="9" font-weight="700" fill="#fff" text-anchor="middle" font-family="'DejaVu Sans','Segoe UI','Helvetica Neue',Arial,sans-serif">UQ</text>
 <text x="706" y="144" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">email</text>
 <text x="990" y="144" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">VARCHAR(255)</text>
-<rect x="641" y="150" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
 <text x="706" y="164" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">password_hash</text>
 <text x="990" y="164" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">VARCHAR(255)</text>
 <text x="706" y="184" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">avatar_url</text>
 <text x="990" y="184" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">VARCHAR(500)</text>
-<rect x="641" y="190" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
-<text x="706" y="204" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">created_at</text>
-<text x="990" y="204" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TIMESTAMP</text>
-<text x="706" y="224" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">updated_at</text>
+<text x="706" y="204" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">bio</text>
+<text x="990" y="204" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">VARCHAR(500)</text>
+<text x="706" y="224" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">created_at</text>
 <text x="990" y="224" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TIMESTAMP</text>
-<rect x="641" y="230" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
-<text x="706" y="244" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">global_role</text>
-<text x="990" y="244" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TINYINT</text>
-<text x="706" y="264" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">is_active</text>
-<text x="990" y="264" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">BOOLEAN</text>
-<rect x="641" y="270" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
-<text x="706" y="284" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">deleted_at</text>
-<text x="990" y="284" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TIMESTAMP</text>
-<text x="706" y="304" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">is_2fa_enabled</text>
-<text x="990" y="304" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">BOOLEAN</text>
-<rect x="641" y="310" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
-<text x="706" y="324" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">two_factor_type</text>
-<text x="990" y="324" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TINYINT</text>
-<text x="706" y="344" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">two_factor_secret</text>
-<text x="990" y="344" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">VARCHAR(255)</text>
-<rect x="641" y="350" width="358" height="20" fill="#E8F0FA" opacity="0.55"/>
-<text x="706" y="364" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">two_factor_recovery_codes</text>
-<text x="990" y="364" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TEXT</text>
+<text x="706" y="244" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">updated_at</text>
+<text x="990" y="244" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TIMESTAMP</text>
+<text x="706" y="264" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">global_role</text>
+<text x="990" y="264" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TINYINT</text>
+<text x="706" y="284" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">is_active</text>
+<text x="990" y="284" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">BOOLEAN</text>
+<text x="706" y="304" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">deleted_at</text>
+<text x="990" y="304" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TIMESTAMP</text>
+<text x="706" y="324" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">is_2fa_enabled</text>
+<text x="990" y="324" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">BOOLEAN</text>
+<text x="706" y="344" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">two_factor_type</text>
+<text x="990" y="344" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TINYINT</text>
+<text x="706" y="364" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">two_factor_secret</text>
+<text x="990" y="364" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">VARCHAR(255)</text>
+<text x="706" y="384" font-size="13" fill="#1B2430" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace" font-style="italic">two_factor_recovery_codes</text>
+<text x="990" y="384" font-size="12" fill="#5F6B7A" text-anchor="end" font-family="'DejaVu Sans Mono','Consolas','Menlo','Courier New',monospace">TEXT</text>
 </g>
 <g id="tbl_password_reset_token">
 <rect x="63" y="843" width="360" height="160" rx="7" fill="#000" opacity="0.10"/>

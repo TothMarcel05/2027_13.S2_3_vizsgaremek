@@ -20,6 +20,7 @@ erDiagram
         string email UK "Bejelentkezési e-mail cím (egyedi)"
         string password_hash "Jelszó hash"
         string avatar_url "Profilkép URL"
+        string bio "Rövid bemutatkozás (VARCHAR(500), NULL)"
         datetime created_at "Létrehozás ideje"
         datetime updated_at "Utolsó módosítás ideje"
         int global_role "1 = User, 2 = SystemAdmin"

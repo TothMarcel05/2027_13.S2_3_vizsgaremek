@@ -108,6 +108,13 @@ export function Avatar({ user, size = 28, className }: { user?: Pick<User, 'name
   )
 }
 
+/** The "about me" block shown wherever a profile is viewed. Renders nothing for an empty bio. */
+export function ProfileBio({ bio, className }: { bio: string | null | undefined; className?: string }) {
+  const text = bio?.trim()
+  if (!text) return null
+  return <p aria-label="Bio" className={cn('whitespace-pre-wrap break-words rounded-[var(--r-ctl)] border border-line bg-sand px-3 py-2 text-left text-sm', className)}>{text}</p>
+}
+
 export function AvatarStack({ users, max = 4 }: { users: (User | undefined)[]; max?: number }) {
   const list = users.filter(Boolean) as User[]
   return (

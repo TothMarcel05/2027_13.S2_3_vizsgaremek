@@ -221,6 +221,10 @@ public partial class AppDbContext : DbContext
                 .HasMaxLength(500)
                 .HasComment("Profilkép URL")
                 .HasColumnName("avatar_url");
+            entity.Property(e => e.Bio)
+                .HasMaxLength(500)
+                .HasComment("Rövid bemutatkozás")
+                .HasColumnName("bio");
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasComment("Létrehozás ideje")

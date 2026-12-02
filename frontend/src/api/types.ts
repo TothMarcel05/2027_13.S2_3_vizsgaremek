@@ -249,6 +249,7 @@ export interface ChatRoomMember {
   userId: ID
   name: string
   avatarUrl: string | null
+  bio?: string | null
 }
 
 export interface ChatAttachment {
@@ -330,6 +331,7 @@ export interface ChatRoomMemberDto {
   userId: string
   name: string
   avatarUrl: string | null
+  bio?: string | null
 }
 
 export interface ChatRoomDto {
@@ -460,4 +462,72 @@ export interface Paged<T> {
 export interface DashboardData {
   events: CalendarEvent[]
   storage: { used: number; limit: number; breakdown: { label: string; bytes: number }[] }
+}
+
+/* ---------- Module 7: admin (AdminController) ---------- */
+
+export interface TaskStatusCountDto { status: number; count: number }
+export interface ProjectStatusCountDto { status: number; count: number }
+
+/** `GET /admin/stats` */
+export interface SystemOverviewStatsDto {
+  totalUsers: number
+  activeUsers: number
+  totalWorkspaces: number
+  totalProjects: number
+  totalTasks: number
+  suspendedUsers: number
+  systemAdmins: number
+  newUsersLast7Days: number
+  newUsersLast30Days: number
+  activeSessions: number
+  totalChatMessages: number
+  totalFiles: number
+  totalStorageBytes: number
+  tasksByStatus: TaskStatusCountDto[]
+  projectsByStatus: ProjectStatusCountDto[]
+}
+
+/** `GET /admin/sessions` item. */
+export interface AdminSession {
+  sessionId: ID
+  userId: ID
+  userName: string
+  userEmail: string
+  deviceInfo: string | null
+  ipAddress: string | null
+  isRevoked: boolean
+  isExpired: boolean
+  isCurrent: boolean
+  expiresAt: string
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface AdminSessionPage {
+  items: AdminSession[]
+  totalCount: number
+  page: number
+  pageSize: number
+}
+
+export type LogLevel = 'VRB' | 'DBG' | 'INF' | 'WRN' | 'ERR' | 'FTL'
+
+export interface LogEntry {
+  timestamp: string | null
+  level: LogLevel | (string & {})
+  category: string
+  message: string
+}
+
+export interface LogFile { name: string; sizeBytes: number; lastWriteUtc: string }
+
+/** `GET /admin/logs` */
+export interface LogView {
+  file: string
+  files: LogFile[]
+  totalEntries: number
+  matchedEntries: number
+  truncated: boolean
+  entries: LogEntry[]
 }

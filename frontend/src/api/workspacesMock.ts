@@ -25,7 +25,7 @@ export const mockWorkspaceService: WorkspaceService = {
   async members(id) {
     const rows = await workspaceApi.members(id)
     return rows.map((m) => ({
-      userId: m.userId, name: m.user.name, email: m.user.email, roleId: m.role, joinedAt: m.joinedAt, hue: m.user.hue, avatarUrl: m.user.avatarUrl ?? null,
+      userId: m.userId, name: m.user.name, email: m.user.email, roleId: m.role, joinedAt: m.joinedAt, hue: m.user.hue, avatarUrl: m.user.avatarUrl ?? null, bio: m.user.bio || null,
     }))
   },
 

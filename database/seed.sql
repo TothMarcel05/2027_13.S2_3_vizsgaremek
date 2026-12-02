@@ -73,6 +73,11 @@ INSERT INTO app_user (id, name, email, password_hash, avatar_url, created_at, up
     ('01000000-0000-4000-8000-000000000015', 'Kecskeméti Milán', 'milan.kecskemeti@example.com', '$2a$13$fY.pvchqWSDAMl.dgEpQEuGpOzONspow5AWR12OZHqud7TtdOYCjy', NULL, '2026-03-02 08:45:00', '2026-03-10 08:45:00', 2, TRUE, NULL, FALSE, 0, NULL, NULL),
     ('01000000-0000-4000-8000-000000000016', 'Felfüggesztett Teszt', 'felfuggesztett.teszt@example.com', '$2a$13$JrhVqcEYYRRdCBhDJZUnPuYC698mUNBPGgnKEoE5VZZW4TyOjvQxK', NULL, '2026-05-01 10:00:00', '2026-05-02 10:00:00', 1, FALSE, NULL, FALSE, 0, NULL, NULL);
 
+-- Minta bemutatkozások (updated_at változatlan marad)
+UPDATE app_user SET bio = 'Az Okligon rendszergazdája. A csendes, átlátható eszközöket szeretem.', updated_at = updated_at WHERE id = '01000000-0000-4000-8000-000000000001';
+UPDATE app_user SET bio = 'Frontend fejlesztő, a felhasználói élmény megszállottja.', updated_at = updated_at WHERE id = '01000000-0000-4000-8000-000000000002';
+UPDATE app_user SET bio = 'Backend fejlesztő: API-k, adatbázisok és sok kávé.', updated_at = updated_at WHERE id = '01000000-0000-4000-8000-000000000003';
+
 -- workspace (4 sor)
 INSERT INTO workspace (id, name, description, owner_id, created_at, deleted_at) VALUES
     ('02000000-0000-4000-8000-000000000001', 'Okligon Fejlesztő Csapat', 'Az Okligon termék fejlesztőcsapatának közös munkaterülete.', '01000000-0000-4000-8000-000000000002', '2026-03-03 10:00:00', NULL),
