@@ -74,7 +74,7 @@ function ShareModal({ node, onClose }: { node: FileNode | null; onClose: () => v
       <ul className="divide-y divide-line">
         <li className="flex items-center gap-3 py-2.5">
           <Avatar user={people.get(node?.ownerId ?? '')} size={32} />
-          <span className="flex-1 text-sm font-medium">{people.get(node?.ownerId ?? '')?.name}{node?.ownerId === me?.id && ' (you)'}</span><Badge>Owner</Badge>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{people.get(node?.ownerId ?? '')?.name}{node?.ownerId === me?.id && ' (you)'}</span><span className="shrink-0"><Badge>Owner</Badge></span>
         </li>
         <AnimatePresence initial={false}>
           {shares.map((s) => (
@@ -215,7 +215,7 @@ export function Files() {
       {access.write && (
         <motion.button type="button" onClick={() => input.current?.click()} className={cn('dropzone', over && 'dropzone-over')} animate={{ scale: over ? 1.012 : 1 }}>
           <motion.span animate={{ y: over ? -4 : 0 }}><UploadCloud size={22} /></motion.span>
-          <span><strong>{over ? 'Release to upload' : 'Drag files here'}</strong> <span className="text-muted">or click to browse · uploads go to {trail.at(-1)?.name ?? 'All files'}</span></span>
+          <span className="min-w-0 break-words"><strong>{over ? 'Release to upload' : 'Drag files here'}</strong> <span className="text-muted">or click to browse · uploads go to {trail.at(-1)?.name ?? 'All files'}</span></span>
         </motion.button>
       )}
       {access.write && storageFeatures.uploadTags && (
@@ -234,7 +234,7 @@ export function Files() {
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <nav aria-label="Folder path" className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
           <button type="button" className={cn('crumb', !current && 'crumb-on')} onClick={() => setFolderId(null)}>All files</button>
-          {trail.map((f) => <span key={f.id} className="flex items-center gap-1"><ChevronRight size={13} className="text-muted" /><button type="button" className={cn('crumb', f.id === current && 'crumb-on')} onClick={() => setFolderId(f.id)}>{f.name}</button></span>)}
+          {trail.map((f) => <span key={f.id} className="flex min-w-0 items-center gap-1"><ChevronRight size={13} className="shrink-0 text-muted" /><button type="button" className={cn('crumb', f.id === current && 'crumb-on')} title={f.name} onClick={() => setFolderId(f.id)}>{f.name}</button></span>)}
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <label className="search-box"><Search size={15} /><input aria-label="Search files" placeholder="Search files" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
@@ -261,10 +261,10 @@ export function Files() {
                         <button type="button" className="flex-1 p-3 text-left" onClick={() => openNode(f)} title={f.kind === 'folder' ? `Open ${f.name}` : `Download ${f.name}`}>
                           <span className={`file-art tone-${tone}`}><Icon size={30} strokeWidth={1.5} /></span>
                           <span className="mt-2.5 block truncate text-sm font-medium">{f.name}</span>
-                          <span className="text-xs text-muted">{meta(f)} · {fmtDate(f.updatedAt)}</span>
+                          <span className="block truncate text-xs text-muted">{meta(f)} · {fmtDate(f.updatedAt)}</span>
                         </button>
                         <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
-                          {f.shares.length ? <AvatarStack users={f.shares.map((s) => people.get(s.userId))} max={3} /> : <span className="truncate text-[0.7rem] text-muted">{f.tags.map((t) => `#${t}`).join(' ')}</span>}
+                          {f.shares.length ? <AvatarStack users={f.shares.map((s) => people.get(s.userId))} max={3} /> : <span className="min-w-0 truncate text-[0.7rem] text-muted" title={f.tags.map((t) => `#${t}`).join(' ')}>{f.tags.map((t) => `#${t}`).join(' ')}</span>}
                           {menu(f)}
                         </div>
                       </motion.div>
@@ -277,12 +277,12 @@ export function Files() {
                     const { Icon, tone } = kindOf(f)
                     return (
                       <div key={f.id} className="list-row px-3">
-                        <span className={`file-mini tone-${tone}`}><Icon size={16} /></span>
-                        <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium" onClick={() => openNode(f)}>{f.name}</button>
-                        <span className="hidden w-40 gap-1 overflow-hidden lg:flex">{f.tags.slice(0, 2).map((t) => <Badge key={t}>#{t}</Badge>)}</span>
-                        {f.ownerId && <span className="hidden w-32 truncate text-xs text-muted md:block">{people.get(f.ownerId)?.name}</span>}
-                        <span className="w-16 text-right text-xs text-muted">{meta(f)}</span>
-                        <span className="hidden w-16 text-right text-xs text-muted sm:block">{fmtDate(f.updatedAt)}</span>
+                        <span className={`file-mini shrink-0 tone-${tone}`}><Icon size={16} /></span>
+                        <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium" title={f.name} onClick={() => openNode(f)}>{f.name}</button>
+                        <span className="hidden w-40 shrink-0 gap-1 overflow-hidden lg:flex">{f.tags.slice(0, 2).map((t) => <Badge key={t}>#{t}</Badge>)}</span>
+                        {f.ownerId && <span className="hidden w-32 shrink-0 truncate text-xs text-muted md:block" title={people.get(f.ownerId)?.name}>{people.get(f.ownerId)?.name}</span>}
+                        <span className="w-16 shrink-0 text-right text-xs text-muted">{meta(f)}</span>
+                        <span className="hidden w-16 shrink-0 text-right text-xs text-muted sm:block">{fmtDate(f.updatedAt)}</span>
                         {menu(f)}
                       </div>
                     )

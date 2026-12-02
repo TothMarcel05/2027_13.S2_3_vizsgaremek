@@ -71,13 +71,13 @@ export function Modal({ open, onClose, title, description, children, footer, wid
             transition={MOTION.spring}
           >
             <div className="flex items-start justify-between gap-4 px-5 pt-5">
-              <div>
-                <h2 id={titleId} className="section-title text-lg">{title}</h2>
-                {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+              <div className="min-w-0">
+                <h2 id={titleId} className="section-title break-words text-lg">{title}</h2>
+                {description && <p className="mt-1 break-words text-sm text-muted">{description}</p>}
               </div>
-              <Button variant="ghost" size="sm" icon={<X size={16} />} aria-label="Close" onClick={onClose} />
+              <span className="shrink-0"><Button variant="ghost" size="sm" icon={<X size={16} />} aria-label="Close" onClick={onClose} /></span>
             </div>
-            <div className="flex flex-col gap-4 overflow-y-auto px-5 py-4">{children}</div>
+            <div className="flex min-w-0 flex-col gap-4 overflow-y-auto px-5 py-4">{children}</div>
             {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3.5">{footer}</div>}
           </motion.form>
         </div>
@@ -103,10 +103,10 @@ export function Drawer({ open, onClose, title, children, footer, side = 'right' 
             initial={{ x: off }} animate={{ x: 0 }} exit={{ x: off }} transition={MOTION.spring}
           >
             <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-              <div id={titleId} className="section-title min-w-0 truncate">{title}</div>
+              <div id={titleId} className="section-title min-w-0 flex-1 truncate">{title}</div>
               <Button variant="ghost" size="sm" icon={<X size={16} />} aria-label="Close panel" onClick={onClose} />
             </div>
-            <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
+            <div className="min-w-0 flex-1 overflow-y-auto px-5 py-5">{children}</div>
             {footer && <div className="flex items-center gap-2 border-t border-line px-5 py-3.5">{footer}</div>}
           </motion.div>
         </div>
@@ -187,15 +187,15 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
             <Button variant={shown?.danger ? 'danger' : 'primary'} data-autofocus onClick={() => answer(true)}>{shown?.confirmLabel}</Button>
           </>}
         >
-          <p className="text-sm text-muted">{shown?.message}</p>
+          <p className="break-words text-sm text-muted">{shown?.message}</p>
         </Modal>
         {createPortal(
           <div className="pointer-events-none fixed inset-x-4 bottom-20 z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-5 sm:items-end" aria-live="polite">
             <AnimatePresence>
               {toasts.map((t) => (
                 <motion.div key={t.id} layout className="toast" initial={{ opacity: 0, y: 16, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 30 }}>
-                  {t.kind === 'success' ? <CheckCircle2 size={16} className="text-[#a9c4a4]" /> : <AlertCircle size={16} className="text-[#f0a48c]" />}
-                  {t.message}
+                  {t.kind === 'success' ? <CheckCircle2 size={16} className="shrink-0 text-[#a9c4a4]" /> : <AlertCircle size={16} className="shrink-0 text-[#f0a48c]" />}
+                  <span className="min-w-0 break-words">{t.message}</span>
                 </motion.div>
               ))}
             </AnimatePresence>

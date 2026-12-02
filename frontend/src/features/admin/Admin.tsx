@@ -53,7 +53,7 @@ function UserTable({ roles }: { roles: Role[] }) {
             <tbody>
               {query.data?.items.map((u, i) => (
                 <motion.tr key={u.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.025 }}>
-                  <td><div className="flex items-center gap-2.5"><Avatar user={u} size={30} /><div><p className="font-medium">{u.name}{u.id === me?.id && <span className="text-muted"> (you)</span>}</p><p className="text-xs text-muted">{u.email}</p></div></div></td>
+                  <td><div className="flex items-center gap-2.5"><span className="shrink-0"><Avatar user={u} size={30} /></span><div className="min-w-0 max-w-64 sm:max-w-80"><p className="truncate font-medium" title={u.name}>{u.name}{u.id === me?.id && <span className="text-muted"> (you)</span>}</p><p className="truncate text-xs text-muted" title={u.email}>{u.email}</p></div></div></td>
                   <td>
                     <Select aria-label={`System role for ${u.name}`} className="!w-36" value={u.systemRole} disabled={u.id === me?.id} onChange={(e) => update.mutate({ id: u.id, patch: { systemRole: e.target.value as SystemRole } })}>
                       {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -69,9 +69,9 @@ function UserTable({ roles }: { roles: Role[] }) {
         </div>
       )}
       {!query.isPending && !total && <EmptyState icon={<Users size={18} />} title="No users match your search" />}
-      <div className="flex items-center justify-between gap-2 border-t border-line p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-3 text-sm">
         <span className="text-muted">{total ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} of ${total}` : '0 results'}</span>
-        <nav className="flex items-center gap-1" aria-label="Pagination">
+        <nav className="flex flex-wrap items-center gap-1" aria-label="Pagination">
           <Button size="sm" variant="ghost" icon={<ChevronLeft size={15} />} aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)} />
           {Array.from({ length: pages }, (_, i) => i + 1).map((n) => <Button key={n} size="sm" variant={n === page ? 'soft' : 'ghost'} aria-current={n === page ? 'page' : undefined} onClick={() => setPage(n)}>{n}</Button>)}
           <Button size="sm" variant="ghost" icon={<ChevronRight size={15} />} aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)} />

@@ -215,10 +215,10 @@ export function FormError({ error }: { error: Error | null }) {
 export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: ReactNode; title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="page-header">
-      <div className="min-w-0">
-        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1 className="page-title">{title}</h1>
-        {description && <p className="page-desc">{description}</p>}
+      <div className="min-w-0 max-w-full flex-1 basis-72">
+        {eyebrow && <div className={cn('eyebrow', typeof eyebrow === 'string' && 'truncate')} title={typeof eyebrow === 'string' ? eyebrow : undefined}>{eyebrow}</div>}
+        <h1 className="page-title line-clamp-3 break-words" title={typeof title === 'string' ? title : undefined}>{title}</h1>
+        {description && <p className="page-desc line-clamp-3 break-words" title={typeof description === 'string' ? description : undefined}>{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>

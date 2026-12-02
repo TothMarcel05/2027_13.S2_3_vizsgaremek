@@ -58,7 +58,7 @@ export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?:
   return (
     <>
       <Popover
-        placement={placement} className="max-h-[calc(100dvh-10rem)] w-72 overflow-y-auto p-1.5" wrapClass="min-w-0"
+        placement={placement} className="max-h-[calc(100dvh-10rem)] w-72 overflow-y-auto p-1.5 max-md:max-w-[calc(min(19rem,88vw)-2.5rem)]" wrapClass="min-w-0"
         trigger={({ open, toggle }) => (
           <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Workspace: ${workspace.name}. Switch workspace`} className={cn('ws-trigger', compact && 'ws-trigger-compact')}>
             <span className="relative">
@@ -67,7 +67,7 @@ export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?:
             </span>
             {!compact && (<>
               <span className="min-w-0 flex-1 text-left">
-                <span className="block truncate text-sm font-semibold">{workspace.name}</span>
+                <span className="block truncate text-sm font-semibold" title={workspace.name}>{workspace.name}</span>
                 <span className="block text-xs text-muted">{workspace.plan ? `${workspace.plan} plan` : workspace.ownerId === me?.id ? 'Owned by you' : 'Shared with you'}</span>
               </span>
               <ChevronsUpDown size={14} className="shrink-0 text-muted" />
@@ -79,8 +79,8 @@ export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?:
           <p className="menu-label">Workspaces</p>
           {workspaces.map((w) => (
             <button key={w.id} type="button" className="menu-item" onClick={() => { setWorkspace(w.id); close(); navigate('/') }}>
-              <WsTile name={w.name} hue={w.hue} /><span className="flex-1 truncate">{w.name}</span>
-              {w.id === workspace.id && <Check size={15} className="text-accent" />}
+              <WsTile name={w.name} hue={w.hue} /><span className="min-w-0 flex-1 truncate" title={w.name}>{w.name}</span>
+              {w.id === workspace.id && <Check size={15} className="shrink-0 text-accent" />}
             </button>
           ))}
           <div className="menu-sep" />
@@ -101,8 +101,8 @@ export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?:
           {invites.data?.map((i) => (
             <motion.div key={i.id} layout exit={{ opacity: 0, height: 0 }} className="row-card flex flex-wrap items-center gap-3 p-3">
               <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{i.targetName} <Badge>{i.kind}</Badge></p>
-                <p className="text-xs text-muted">{i.invitedBy} invited you{i.role ? ` as ${i.role}` : ''} · {timeAgo(i.sentAt)}</p>
+                <p className="flex flex-wrap items-center gap-2 break-words text-sm font-medium">{i.targetName} <Badge>{i.kind}</Badge></p>
+                <p className="break-words text-xs text-muted">{i.invitedBy} invited you{i.role ? ` as ${i.role}` : ''} · {timeAgo(i.sentAt)}</p>
               </div>
               <Button size="sm" variant="ghost" disabled={respond.isPending} onClick={() => respond.mutate({ invitation: i, accept: false })}>Decline</Button>
               <Button size="sm" variant="primary" disabled={respond.isPending} onClick={() => respond.mutate({ invitation: i, accept: true })}>Accept</Button>
@@ -121,15 +121,15 @@ function NotificationRow({ n, onOpen, onRead, onRemove }: { n: Notification; onO
   return (
     <motion.li layout className={cn('note-row', !n.read && 'note-unread')}>
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 gap-3 text-left">
-        <span className="note-icon"><Icon size={14} /></span>
+        <span className="note-icon shrink-0"><Icon size={14} /></span>
         <span className="min-w-0">
-          <span className="block text-sm font-medium">{n.title}</span>
-          {n.body && <span className="block text-xs text-muted">{n.body}</span>}
+          <span className="line-clamp-2 break-words text-sm font-medium" title={n.title}>{n.title}</span>
+          {n.body && <span className="line-clamp-3 break-words text-xs text-muted" title={n.body}>{n.body}</span>}
           <span className="mt-0.5 block text-[0.7rem] text-muted">{timeAgo(n.createdAt)}</span>
         </span>
       </button>
-      {!n.read && <Button size="sm" variant="ghost" icon={<Check size={14} />} aria-label={`Mark “${n.title}” as read`} title="Mark as read" onClick={onRead} />}
-      <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} aria-label={`Delete “${n.title}”`} title="Delete" onClick={onRemove} />
+      {!n.read && <Button size="sm" variant="ghost" className="shrink-0" icon={<Check size={14} />} aria-label={`Mark “${n.title}” as read`} title="Mark as read" onClick={onRead} />}
+      <Button size="sm" variant="ghost" className="shrink-0" icon={<Trash2 size={14} />} aria-label={`Delete “${n.title}”`} title="Delete" onClick={onRemove} />
     </motion.li>
   )
 }
@@ -161,7 +161,7 @@ export function NotificationBell({ placement = 'bottom', align = 'right' }: { pl
   return (
     <>
       <Popover
-        align={align} placement={placement} className="w-[min(23rem,calc(100vw-2rem))] p-1.5"
+        align={align} placement={placement} wrapClass="max-sm:static" className="w-[min(23rem,calc(100vw-2rem))] p-1.5 max-sm:!left-auto max-sm:!right-4"
         trigger={({ open, toggle }) => (
           <button type="button" className="icon-btn" onClick={toggle} aria-expanded={open} aria-label={`Notifications, ${unread} unread`}>
             <motion.span key={unread} animate={unread ? { rotate: [0, -14, 12, -7, 0] } : {}} transition={{ duration: 0.55 }}><Bell size={18} /></motion.span>
@@ -211,7 +211,7 @@ export function UserMenu({ signOut, placement = 'bottom', align = 'right', detai
       )}
     >
       {(close) => (<>
-        <div className="px-2.5 py-2"><p className="text-sm font-semibold">{me?.name}</p><p className="truncate text-xs text-muted">{me?.email}</p></div>
+        <div className="px-2.5 py-2"><p className="truncate text-sm font-semibold" title={me?.name}>{me?.name}</p><p className="truncate text-xs text-muted" title={me?.email}>{me?.email}</p></div>
         <div className="menu-sep" />
         <button type="button" className="menu-item" onClick={() => { close(); navigate('/profile') }}><UserRound size={16} /> Profile settings</button>
         <button type="button" className="menu-item" onClick={() => { close(); navigate('/workspace') }}><Settings2 size={16} /> Workspace settings</button>

@@ -34,8 +34,8 @@ function MemberPicker({ selected, onToggle, multiple }: { selected: ID[]; onTogg
           const on = selected.includes(m.userId)
           return (
             <button key={m.userId} type="button" role={multiple ? 'checkbox' : 'radio'} aria-checked={on} className={cn('pick-row', on && 'channel-on')} onClick={() => onToggle(m.userId)}>
-              <Avatar user={m} size={28} /><span className="min-w-0 flex-1 truncate">{m.name}</span>
-              {on && <Check size={15} className="text-accent" />}
+              <span className="shrink-0"><Avatar user={m} size={28} /></span><span className="min-w-0 flex-1 truncate">{m.name}</span>
+              {on && <Check size={15} className="shrink-0 text-accent" />}
             </button>
           )
         })}

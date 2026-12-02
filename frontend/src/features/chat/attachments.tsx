@@ -61,7 +61,7 @@ export function AttachmentCard({ workspaceId, attachment }: { workspaceId: ID; a
       {nodeId && canRead && IMAGE_NAME.test(fileName) && <ImagePreview workspaceId={workspaceId} nodeId={nodeId} name={fileName} />}
       <div className="flex items-center gap-2 px-2.5 py-2">
         <FileText size={16} className="shrink-0 text-accent" />
-        <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium" title={fileName}>{fileName}</span><span className="text-[0.7rem] text-muted">{note}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium" title={fileName}>{fileName}</span><span className="block truncate text-[0.7rem] text-muted">{note}</span></span>
         {nodeId && <button type="button" className="icon-btn !size-7" disabled={!canRead || busy} onClick={() => void download(nodeId)} aria-label={`Download ${fileName}`}><Download size={14} /></button>}
         {link && <a className="icon-btn !size-7" href={link} target="_blank" rel="noopener noreferrer" aria-label={`Open ${fileName}`}><ExternalLink size={14} /></a>}
       </div>
@@ -102,7 +102,7 @@ export function StoragePicker({ workspaceId, selected, onClose, onPick }: Picker
       <label className="search-box !w-full"><Search size={14} /><input aria-label="Search files" placeholder="Search files" value={search}
         onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} /></label>
       {folder && !term && (
-        <button type="button" className="pick-row font-medium" onClick={() => setFolderId(folder.parentId)}><ArrowLeft size={15} />{folder.name}</button>
+        <button type="button" className="pick-row font-medium" onClick={() => setFolderId(folder.parentId)}><ArrowLeft size={15} className="shrink-0" /><span className="min-w-0 truncate">{folder.name}</span></button>
       )}
       {chosen.length > MAX_ATTACHMENTS && <p className="text-sm text-danger" role="alert">Remove {chosen.length - MAX_ATTACHMENTS} to continue.</p>}
       <div className="min-h-40">
@@ -112,10 +112,10 @@ export function StoragePicker({ workspaceId, selected, onClose, onPick }: Picker
           : rows.map((n) => {
             const on = chosen.some((f) => f.id === n.id)
             return n.kind === 'folder'
-              ? <button key={n.id} type="button" className="pick-row" onClick={() => setFolderId(n.id)}><Folder size={15} className="text-accent" /><span className="truncate">{n.name}</span></button>
+              ? <button key={n.id} type="button" className="pick-row" onClick={() => setFolderId(n.id)}><Folder size={15} className="shrink-0 text-accent" /><span className="min-w-0 truncate">{n.name}</span></button>
               : (
                 <button key={n.id} type="button" role="checkbox" aria-checked={on} className={cn('pick-row', on && 'channel-on')} onClick={() => toggle(n)}>
-                  {on ? <Check size={15} className="text-accent" /> : <FileText size={15} className="text-muted" />}
+                  {on ? <Check size={15} className="shrink-0 text-accent" /> : <FileText size={15} className="shrink-0 text-muted" />}
                   <span className="min-w-0 flex-1 truncate">{n.name}</span>
                   <span className="shrink-0 text-xs text-muted">{fmtBytes(n.size)}</span>
                 </button>

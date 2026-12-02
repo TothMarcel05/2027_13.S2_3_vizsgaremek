@@ -69,8 +69,8 @@ export function Trash() {
                   <motion.li key={item.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.04 } }} exit={{ opacity: 0, x: 60 }} className="row-card flex flex-wrap items-center gap-3 p-3">
                     <span className="empty-icon !size-10"><Icon size={17} /></span>
                     <div className="min-w-0 flex-1 basis-40">
-                      <p className="truncate text-sm font-semibold">{item.name}</p>
-                      <p className="text-xs text-muted"><span className="capitalize">{item.type}</span> · deleted {timeAgo(item.deletedAt)}{item.deletedBy && <> by {people.get(item.deletedBy)?.name ?? 'a former member'}</>} · {storageFeatures.purge ? 'removed on' : 'restorable until'} {fmtDate(new Date(expiryOf(item)).toISOString())}</p>
+                      <p className="truncate text-sm font-semibold" title={item.name}>{item.name}</p>
+                      <p className="break-words text-xs text-muted"><span className="capitalize">{item.type}</span> · deleted {timeAgo(item.deletedAt)}{item.deletedBy && <> by {people.get(item.deletedBy)?.name ?? 'a former member'}</>} · {storageFeatures.purge ? 'removed on' : 'restorable until'} {fmtDate(new Date(expiryOf(item)).toISOString())}</p>
                     </div>
                     <Countdown days={daysLeft(item)} />
                     <Button variant="outline" size="sm" icon={<RotateCcw size={14} />} loading={restore.isPending && restore.variables?.id === item.id} disabled={item.canRestore === false} onClick={() => restore.mutate(item)}>Restore</Button>

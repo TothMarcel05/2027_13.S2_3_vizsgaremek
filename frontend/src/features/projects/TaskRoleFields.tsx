@@ -7,7 +7,7 @@ import { useTaskRoles } from './hooks'
 export function TaskRoleBadge({ task }: { task: Task }) {
   const roles = useTaskRoles(task.projectId)
   if (!task.assigneeRoleId) return null
-  return <Badge tone="blue"><Users size={10} aria-hidden /> {roles.nameOf(task.assigneeRoleId)}</Badge>
+  return <Badge tone="blue"><Users size={10} className="shrink-0" aria-hidden /> <span className="max-w-28 truncate">{roles.nameOf(task.assigneeRoleId)}</span></Badge>
 }
 
 export function TaskRoleSelect({ projectId, value, hasAssignee, disabled, onChange }: {
