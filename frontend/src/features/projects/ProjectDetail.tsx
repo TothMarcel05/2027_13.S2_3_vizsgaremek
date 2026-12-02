@@ -29,7 +29,7 @@ function CardFace({ task, onOpen, handle }: { task: Task; onOpen?: () => void; h
   return (
     <div className="kanban-card">
       <div className="flex items-start gap-1">
-        <button type="button" className="min-w-0 flex-1 text-left text-sm font-medium after:absolute after:inset-0" onClick={onOpen}>{task.title}</button>
+        <button type="button" className="min-w-0 flex-1 text-left text-sm font-medium after:absolute after:inset-0" onClick={onOpen} title={task.title}><span className="line-clamp-3 break-words">{task.title}</span></button>
         {handle}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -264,12 +264,12 @@ export function ProjectDetail() {
                       <motion.div key={t.id} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0, transition: { delay: Math.min(i, 10) * 0.03 } }} exit={{ opacity: 0 }} className="list-row px-4">
                         <input type="checkbox" className="check" checked={t.status === 'ready'} disabled={!canEditTask} aria-label={`Mark “${t.title}” ${t.status === 'ready' ? 'not ready' : 'ready'}`}
                           onChange={() => move.mutate({ id: t.id, status: t.status === 'ready' ? 'planning' : 'ready' })} />
-                        <button type="button" className={cn('min-w-0 flex-1 truncate text-left text-sm font-medium', t.status === 'ready' && 'text-muted line-through')} onClick={() => setOpenId(t.id)}>{t.title}</button>
-                        <span className="max-lg:hidden"><TaskRoleBadge task={t} /></span>
-                        <span className="hidden w-28 md:block"><Badge tone={TASK_STATUS[t.status].tone}>{TASK_STATUS[t.status].label}</Badge></span>
-                        <span className="w-20 max-sm:hidden"><PriorityBadge value={t.priority} /></span>
-                        <span className="w-24 text-right text-xs text-muted">{dueLabel(t.dueDate)}</span>
-                        <Avatar user={t.assigneeId ? { name: people.nameOf(t.assigneeId), hue: people.byId.get(t.assigneeId)?.hue ?? 30 } : undefined} size={24} />
+                        <button type="button" className={cn('min-w-0 flex-1 truncate text-left text-sm font-medium', t.status === 'ready' && 'text-muted line-through')} onClick={() => setOpenId(t.id)} title={t.title}>{t.title}</button>
+                        <span className="max-w-32 shrink-0 truncate max-lg:hidden"><TaskRoleBadge task={t} /></span>
+                        <span className="hidden w-28 shrink-0 md:block"><Badge tone={TASK_STATUS[t.status].tone}>{TASK_STATUS[t.status].label}</Badge></span>
+                        <span className="w-20 shrink-0 max-sm:hidden"><PriorityBadge value={t.priority} /></span>
+                        <span className="w-16 shrink-0 text-right text-xs text-muted sm:w-24">{dueLabel(t.dueDate)}</span>
+                        <span className="shrink-0"><Avatar user={t.assigneeId ? { name: people.nameOf(t.assigneeId), hue: people.byId.get(t.assigneeId)?.hue ?? 30 } : undefined} size={24} /></span>
                       </motion.div>
                     ))}
                   </AnimatePresence>

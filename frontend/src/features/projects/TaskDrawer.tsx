@@ -87,11 +87,11 @@ function Body({ task }: { task: Task }) {
     <div className="flex flex-col gap-5">
       <div>
         {project.data && !pathname.startsWith('/projects/') && (
-          <Link to={`/projects/${task.projectId}`} className="link mb-1 inline-flex items-center gap-1 text-xs">{project.data.name} <ArrowUpRight size={12} /></Link>
+          <Link to={`/projects/${task.projectId}`} className="link mb-1 flex max-w-full items-center gap-1 text-xs" title={project.data.name}><span className="min-w-0 truncate">{project.data.name}</span> <ArrowUpRight size={12} className="shrink-0" /></Link>
         )}
-        <input key={`${revision}-${task.title}`} aria-label="Task title" className="title-input" defaultValue={task.title} maxLength={255} readOnly={!canEdit}
+        <textarea rows={1} key={`${revision}-${task.title}`} aria-label="Task title" className="title-input" defaultValue={task.title} maxLength={255} readOnly={!canEdit}
           onBlur={(e) => { const v = e.target.value.trim(); if (!v) e.target.value = task.title; else if (canEdit && v !== task.title) update.mutate({ title: v }) }}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} />
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Badge tone={TASK_STATUS[task.status].tone}>{TASK_STATUS[task.status].label}</Badge>
           <PriorityBadge value={task.priority} />
@@ -104,8 +104,8 @@ function Body({ task }: { task: Task }) {
           <Avatar user={holder} size={36} />
           <AnimatePresence mode="wait" initial={false}>
             <motion.p key={task.assigneeId ?? 'open'} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="min-w-0 text-sm">
-              <span className="block font-semibold">{mine ? 'Reserved by you' : holder ? `Assigned to ${holder.name}` : 'Open task'}</span>
-              <span className="text-xs text-muted">{explanation}</span>
+              <span className="block break-words font-semibold">{mine ? 'Reserved by you' : holder ? `Assigned to ${holder.name}` : 'Open task'}</span>
+              <span className="break-words text-xs text-muted">{explanation}</span>
             </motion.p>
           </AnimatePresence>
         </div>
@@ -123,7 +123,7 @@ function Body({ task }: { task: Task }) {
       <Textarea key={`${revision}-${task.description}`} label="Description" rows={5} defaultValue={task.description} readOnly={!canEdit}
         onBlur={(e) => { if (canEdit && e.target.value !== task.description) update.mutate({ description: e.target.value }) }} />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 [&>*]:min-w-0">
         <Select label="Status" value={task.status} disabled={!canEdit} onChange={(e) => update.mutate({ status: e.target.value as TaskStatus })}>
           {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </Select>
