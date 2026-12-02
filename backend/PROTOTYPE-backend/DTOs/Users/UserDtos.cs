@@ -12,7 +12,8 @@ namespace PROTOTYPE_backend.DTOs.Users
         DateTime? UpdatedAt,
         sbyte GlobalRole,
         bool Is2faEnabled,
-        sbyte TwoFactorType
+        sbyte TwoFactorType,
+        string? Bio = null
     );
 
     // 2. Profil modositas kérelem
@@ -22,7 +23,11 @@ namespace PROTOTYPE_backend.DTOs.Users
         string Name,
 
         [Url]
-        string? AvatarURL
+        string? AvatarURL,
+
+        // null = változatlan, üres szöveg = törlés
+        [StringLength(500, ErrorMessage = "A bemutatkozás legfeljebb 500 karakter lehet.")]
+        string? Bio = null
     );
 
     // 3. Profil modositas valasz
@@ -31,7 +36,8 @@ namespace PROTOTYPE_backend.DTOs.Users
         string Name,
         string Email,
         string? AvatarUrl,
-        DateTime UpdatedAt
+        DateTime UpdatedAt,
+        string? Bio = null
     );
 
     // 4. Soft delete valasz
@@ -55,6 +61,7 @@ namespace PROTOTYPE_backend.DTOs.Users
         Guid UserId,
         string Name,
         string Email,
-        string? AvatarUrl
+        string? AvatarUrl,
+        string? Bio = null
     );
 }

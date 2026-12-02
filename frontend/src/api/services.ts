@@ -253,13 +253,17 @@ export const chatApi = {
   remove: (messageId: T.ID) => request<void>({ method: 'DELETE', path: `/chat/messages/${messageId}` }),
 }
 
-/** AdminController (`GET admin/users`, `PUT admin/users/{id}/role`, `PATCH admin/users/{id}/status`, `/roles`). */
+/**
+ * Module 7: AdminController (`admin/users`, `admin/users/{id}/role|status|sessions`, `admin/stats`,
+ * `admin/sessions`, `admin/logs`). It has no demo data: with VITE_USE_MOCK=true the page says so.
+ */
 interface UserAdminViewDto {
   id: string; name: string; email: string; globalRole: number; is2FaEnabled: boolean
   createdAt: string; deletedAt: string | null; avatarUrl: string | null
-  isActive: boolean; twoFactorType: number; updatedAt: string | null
+  isActive: boolean; twoFactorType: number; updatedAt: string | null; bio: string | null
 }
-interface AdminRoleDto { roleId: string; roleName: string; permissions: string[] }
+
+export const ADMIN_AVAILABLE = !USE_MOCK
 
 const SYSTEM_ROLES: T.Role[] = [
   { id: 'user', name: 'User', description: 'Regular account', locked: false, permissions: [] },
@@ -269,26 +273,15 @@ const GLOBAL_ROLE_CODE = { user: 1, super_admin: 2 } as const
 const ADMIN_PAGE_SIZE = 20 // fixed by the backend
 
 const toAdminUser = (d: UserAdminViewDto): T.User => ({
-  id: d.id, name: d.name, email: d.email, title: '', bio: '', hue: hueFrom(d.id), avatarUrl: d.avatarUrl,
+  id: d.id, name: d.name, email: d.email, title: '', bio: d.bio ?? '', hue: hueFrom(d.id), avatarUrl: d.avatarUrl,
   systemRole: d.globalRole === GLOBAL_ROLE_CODE.super_admin ? 'super_admin' : 'user',
   active: d.isActive && !d.deletedAt,
   twoFactor: !d.is2FaEnabled ? null : d.twoFactorType === 2 ? 'email' : 'totp',
   createdAt: utc(d.createdAt), lastSeen: utc(d.updatedAt ?? d.createdAt),
 })
-const toAdminRole = (d: AdminRoleDto): T.Role =>
-  ({ id: d.roleId, name: d.roleName, description: '', locked: d.roleName === 'Owner', permissions: d.permissions })
-const permissionsOf = (roles: T.Role[]): T.Permission[] =>
-  [...new Set(roles.flatMap((r) => r.permissions))].sort()
-    .map((key) => ({ key, label: key, group: key.split('.')[0] }))
-
-async function realRoles() {
-  const roles = (await request<AdminRoleDto[]>({ method: 'GET', path: '/roles' })).map(toAdminRole)
-  return { roles, permissions: permissionsOf(roles) }
-}
 
 export const adminApi = {
   users: async (q: { search?: string; page: number; pageSize: number; role?: string }): Promise<T.Paged<T.User>> => {
-    if (USE_MOCK) return http.get<T.Paged<T.User>>('/admin/users', q)
     // The backend pages by 20 and reports no total, so read every page and page locally.
     const all: T.User[] = []
     for (let page = 1; ; page++) {
@@ -300,7 +293,6 @@ export const adminApi = {
     return { items: rows.slice((q.page - 1) * q.pageSize, q.page * q.pageSize), total: rows.length, page: q.page, pageSize: q.pageSize }
   },
   updateUser: async (id: T.ID, data: Partial<T.User>): Promise<void> => {
-    if (USE_MOCK) { await http.patch<T.User>(`/admin/users/${id}`, data); return }
     if (data.systemRole) {
       const body = { newGlobalRole: data.systemRole === 'super_admin' ? GLOBAL_ROLE_CODE.super_admin : GLOBAL_ROLE_CODE.user }
       await request<void>({ method: 'PUT', path: `/admin/users/${id}/role`, body })
@@ -309,22 +301,19 @@ export const adminApi = {
     if (data.active !== undefined) await request<void>({ method: 'PATCH', path: `/admin/users/${id}/status` })
   },
   /** The roles a user's system role can be set to. */
-  systemRoles: async (): Promise<T.Role[]> =>
-    USE_MOCK ? (await http.get<{ roles: T.Role[] }>('/admin/roles')).roles : SYSTEM_ROLES,
-  roles: () => USE_MOCK
-    ? http.get<{ roles: T.Role[]; permissions: T.Permission[] }>('/admin/roles')
-    : realRoles(),
-  saveRoles: async (roles: T.Role[]): Promise<void> => {
-    if (USE_MOCK) { await http.put<void>('/admin/roles', { roles }); return }
-    const saved = (await realRoles()).roles
-    for (const r of roles) {
-      const before = saved.find((s) => s.id === r.id)
-      if (!before || r.locked || [...before.permissions].sort().join('|') === [...r.permissions].sort().join('|')) continue
-      await request<void>({ method: 'PUT', path: `/roles/${r.id}/permissions`, body: { permissions: r.permissions } })
-    }
+  systemRoles: (): T.Role[] => SYSTEM_ROLES,
+
+  stats: async (): Promise<T.SystemOverviewStatsDto> => {
+    const s = await request<T.SystemOverviewStatsDto>({ method: 'GET', path: '/admin/stats' })
+    return { ...s, tasksByStatus: s.tasksByStatus ?? [], projectsByStatus: s.projectsByStatus ?? [] }
   },
-  createRole: async (name: string, description: string): Promise<T.Role> => {
-    if (USE_MOCK) return http.post<T.Role>('/admin/roles', { name, description })
-    return toAdminRole(await request<AdminRoleDto>({ method: 'POST', path: '/roles', body: { name: name.trim(), permissions: [] } }))
-  },
+
+  sessions: (q: { page: number; limit: number; activeOnly: boolean }) =>
+    request<T.AdminSessionPage>({ method: 'GET', path: '/admin/sessions', query: { page: q.page, limit: q.limit, activeOnly: String(q.activeOnly) } }),
+  revokeSession: (id: T.ID) => request<void>({ method: 'DELETE', path: `/auth/sessions/${id}` }),
+  revokeUserSessions: (userId: T.ID) =>
+    request<{ revoked: number }>({ method: 'DELETE', path: `/admin/users/${userId}/sessions` }),
+
+  logs: (q: { file?: string; level?: string; search?: string; limit: number }) =>
+    request<T.LogView>({ method: 'GET', path: '/admin/logs', query: { file: q.file || undefined, level: q.level || undefined, search: q.search || undefined, limit: q.limit } }),
 }

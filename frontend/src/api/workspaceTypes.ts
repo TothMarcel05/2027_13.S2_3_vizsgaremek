@@ -55,6 +55,7 @@ export interface WorkspaceMemberResponseDto {
   role: string
   joinedAt: string | null
   avatarUrl?: string | null
+  bio?: string | null
 }
 
 export interface WorkspaceTokenDto {

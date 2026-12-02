@@ -57,6 +57,11 @@ registerAuthRoutes(
   (email) => db.users.some((u) => u.email === email && u.id !== ME),
 )
 
+on('GET', '/users/:id', ({ p }) => {
+  const u = find(db.users, p[0]!)
+  return { userId: u.id, name: u.name, email: u.email, avatarUrl: u.avatarUrl ?? null, bio: u.bio || null }
+})
+
 /* workspaces */
 on('GET', '/workspaces', () => db.workspaces.filter((w) => db.members.some((m) => m.workspaceId === w.id && m.userId === ME)))
 on('POST', '/workspaces', ({ body }) => {
@@ -352,26 +357,6 @@ on('POST', '/trash/:id/restore', ({ p }) => {
   db.trash = without(db.trash, p[0])
 })
 on('DELETE', '/trash/:id', ({ p }) => { db.trash = without(db.trash, p[0]) })
-
-/* admin */
-on('GET', '/admin/users', ({ q }) => {
-  const search = (q.get('search') ?? '').toLowerCase(), role = q.get('role')
-  const page = Number(q.get('page') ?? 1), pageSize = Number(q.get('pageSize') ?? 8)
-  const all = db.users.filter((u) => (!search || `${u.name} ${u.email}`.toLowerCase().includes(search)) && (!role || u.systemRole === role))
-  return { items: all.slice((page - 1) * pageSize, page * pageSize), total: all.length, page, pageSize }
-})
-on('PATCH', '/admin/users/:id', ({ p, body }) => {
-  if (p[0] === ME) fail('You can’t change your own role or status.')
-  return Object.assign(find(db.users, p[0]), body)
-})
-on('GET', '/admin/roles', () => ({ roles: db.roles, permissions: db.permissions }))
-on('PUT', '/admin/roles', ({ body }) => { db.roles = body.roles })
-on('POST', '/admin/roles', ({ body }) => {
-  if (!body.name?.trim()) fail('Name the role.')
-  const role: T.Role = { id: uid('r'), name: body.name.trim(), description: body.description ?? '', locked: false, permissions: [] }
-  db.roles.push(role)
-  return role
-})
 
 export async function handleMock(method: string, url: string, body?: unknown): Promise<unknown> {
   const [path, query] = url.split('?')

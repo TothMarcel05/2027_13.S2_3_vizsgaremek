@@ -38,7 +38,7 @@ export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: s
   const twoFactorType = () =>
     me().twoFactor === 'totp' ? TWO_FACTOR.authenticator : me().twoFactor === 'email' ? TWO_FACTOR.email : TWO_FACTOR.none
   const profile = (): D.UserResponseDto => ({
-    userId: me().id, name: me().name, email: me().email, avatarUrl, createdAt: me().createdAt, updatedAt: null,
+    userId: me().id, name: me().name, email: me().email, avatarUrl, bio: me().bio || null, createdAt: me().createdAt, updatedAt: null,
     globalRole: me().systemRole === 'super_admin' ? GLOBAL_ROLE.systemAdmin : GLOBAL_ROLE.user,
     is2faEnabled: me().twoFactor !== null, twoFactorType: twoFactorType(),
   })
@@ -93,8 +93,10 @@ export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: s
   on('PUT', '/users/me', ({ body }): D.UserModifyResponseDto => {
     me().name = field(body, 'name')
     avatarUrl = field(body, 'avatarURL') || null
+    const bio = (body as D.UserModifyRequestDto).bio
+    if (typeof bio === 'string') me().bio = bio.trim()
     const { userId, name, email } = profile()
-    return { userId, name, email, avatarUrl, updatedAt: new Date().toISOString() }
+    return { userId, name, email, avatarUrl, bio: me().bio || null, updatedAt: new Date().toISOString() }
   })
   on('POST', '/users/me/change-password', ({ body }) => {
     if (field(body, 'currentPassword').length < 5) fail('The current password is wrong.')

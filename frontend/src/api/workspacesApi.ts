@@ -71,6 +71,7 @@ export const apiWorkspaceService: WorkspaceService = {
         userId: m.memberId, name: m.memberName, email: null, roleId: m.role,
         joinedAt: m.joinedAt && utc(m.joinedAt), hue: hueFrom(m.memberId),
         avatarUrl: m.avatarUrl ?? null,
+        bio: m.bio ?? null,
       }))
       .sort(byName)
   },

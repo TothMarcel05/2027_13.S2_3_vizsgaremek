@@ -1,15 +1,18 @@
 import { useDeferredValue, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronLeft, ChevronRight, Search, ShieldCheck, Users } from 'lucide-react'
-import { adminApi } from '../../api/services'
+import { BarChart3, ChevronLeft, ChevronRight, MonitorSmartphone, ScrollText, Search, ShieldCheck, Users } from 'lucide-react'
+import { ADMIN_AVAILABLE, adminApi } from '../../api/services'
 import type { Role, SystemRole, User } from '../../api/types'
 import { useAction, useMe } from '../../lib/data'
 import { cn, timeAgo } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Avatar, Badge, Button, EmptyState, ErrorState, PageHeader, Segmented, Select, SkeletonGrid, Switch } from '../../components/ui/core'
 import { useConfirm } from '../../components/ui/overlay'
-import { RoleMatrix } from '../../components/RoleMatrix'
+import { UserLink } from '../../components/userProfileContext'
+import { AdminLogs } from './AdminLogs'
+import { AdminSessions } from './AdminSessions'
+import { AdminStats } from './AdminStats'
 
 const PAGE_SIZE = 8
 
@@ -54,7 +57,7 @@ function UserTable({ roles }: { roles: Role[] }) {
             <tbody>
               {query.data?.items.map((u, i) => (
                 <motion.tr key={u.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.025 }}>
-                  <td><div className="flex items-center gap-2.5"><span className="shrink-0"><Avatar user={u} size={30} /></span><div className="min-w-0 max-w-64 sm:max-w-80"><p className="truncate font-medium" title={u.name}>{u.name}{u.id === me?.id && <span className="text-muted"> (you)</span>}</p><p className="truncate text-xs text-muted" title={u.email}>{u.email}</p></div></div></td>
+                  <td><div className="flex items-center gap-2.5"><UserLink userId={u.id} hint={{ name: u.name, avatarUrl: u.avatarUrl, bio: u.bio, fromAdmin: true }} label={`Open profile of ${u.name}`} className="shrink-0 !rounded-full"><Avatar user={u} size={30} /></UserLink><div className="min-w-0 max-w-64 sm:max-w-80"><p className="truncate font-medium" title={u.name}><UserLink userId={u.id} hint={{ name: u.name, avatarUrl: u.avatarUrl, bio: u.bio, fromAdmin: true }} className="max-w-full truncate !rounded-sm">{u.name}</UserLink>{u.id === me?.id && <span className="text-muted"> (you)</span>}</p><p className="truncate text-xs text-muted" title={u.email}>{u.email}</p></div></div></td>
                   <td>
                     <Select aria-label={`System role for ${u.name}`} className="!w-36" value={u.systemRole} disabled={u.id === me?.id} onChange={(e) => update.mutate({ id: u.id, patch: { systemRole: e.target.value as SystemRole } })}>
                       {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -82,35 +85,40 @@ function UserTable({ roles }: { roles: Role[] }) {
   )
 }
 
-function Matrix({ roles, permissions }: { roles: Role[]; permissions: { key: string; label: string; group: string }[] }) {
-  // Global default roles only: workspace-specific custom roles are managed in each workspace's settings.
-  return (
-    <RoleMatrix roles={roles} permissions={permissions} withDescription
-      onSave={(draft) => adminApi.saveRoles(draft)}
-      onCreate={(name, description) => adminApi.createRole(name, description)} />
-  )
-}
+type Tab = 'users' | 'stats' | 'sessions' | 'logs'
 
 export function Admin() {
-  const [tab, setTab] = useState<'users' | 'roles'>('users')
-  const roles = useQuery({ queryKey: ['admin-roles'], queryFn: adminApi.roles })
-  const systemRoles = useQuery({ queryKey: ['admin-system-roles'], queryFn: adminApi.systemRoles })
+  const [tab, setTab] = useState<Tab>('users')
+  const systemRoles = adminApi.systemRoles()
   return (
     <>
-      <PageHeader eyebrow="System administration" title="Admin" description="Manage every account and the permissions of the global default roles." />
-      <div className="mb-4">
-        <Segmented label="Admin section" value={tab} onChange={setTab} options={[{ value: 'users', label: <><Users size={14} /> Users</> }, { value: 'roles', label: <><ShieldCheck size={14} /> Roles & permissions</> }]} />
-      </div>
-      {roles.isError ? <ErrorState error={roles.error} retry={() => roles.refetch()} />
-        : systemRoles.isError ? <ErrorState error={systemRoles.error} retry={() => systemRoles.refetch()} />
-        : !roles.data || !systemRoles.data ? <SkeletonGrid count={6} className="space-y-2" item="h-12" />
-        : (
+      <PageHeader eyebrow="System administration" title="Admin" description="Accounts, platform statistics, active sessions and the backend log." />
+      {!ADMIN_AVAILABLE ? (
+        <div className="card">
+          <EmptyState icon={<ShieldCheck size={20} />} title="Admin needs the live backend">
+            It has no demo data. Start the API and set VITE_USE_MOCK=false to use it.
+          </EmptyState>
+        </div>
+      ) : (
+        <>
+          <div className="mb-4">
+            <Segmented label="Admin section" value={tab} onChange={setTab} options={[
+              { value: 'users', label: <><Users size={14} /> Users</> },
+              { value: 'stats', label: <><BarChart3 size={14} /> Statistics</> },
+              { value: 'sessions', label: <><MonitorSmartphone size={14} /> Sessions</> },
+              { value: 'logs', label: <><ScrollText size={14} /> Backend logs</> },
+            ]} />
+          </div>
           <AnimatePresence mode="wait">
             <motion.div key={tab} initial="hidden" animate="show" exit="exit" variants={MOTION.page}>
-              {tab === 'users' ? <UserTable roles={systemRoles.data} /> : <Matrix roles={roles.data.roles} permissions={roles.data.permissions} />}
+              {tab === 'users' ? <UserTable roles={systemRoles} />
+                : tab === 'stats' ? <AdminStats />
+                : tab === 'sessions' ? <AdminSessions />
+                : <AdminLogs />}
             </motion.div>
           </AnimatePresence>
-        )}
+        </>
+      )}
     </>
   )
 }

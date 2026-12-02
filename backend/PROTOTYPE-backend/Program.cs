@@ -9,6 +9,7 @@ using Microsoft.OpenApi.Models;
 using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.Hubs;
+using PROTOTYPE_backend.Logging;
 using PROTOTYPE_backend.Middleware;
 using PROTOTYPE_backend.Services.Admin;
 using PROTOTYPE_backend.Services.Auth;
@@ -30,6 +31,13 @@ using System.Threading.RateLimiting;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.AddJsonFile("errorMessages.json", optional: false, reloadOnChange: true);
+
+// Fájlnaplózás (logs/log-yyyyMMdd.txt); az admin naplónézegető ugyanezt a könyvtárat olvassa.
+builder.Services.AddSingleton(new LogFileLocation(Path.Combine(builder.Environment.ContentRootPath, "logs")));
+builder.Logging.AddProvider(new FileLoggerProvider(
+    Path.Combine(builder.Environment.ContentRootPath, "logs"),
+    retainedFileCount: builder.Configuration.GetValue("FileLogging:RetainedFileCountLimit", 30),
+    fileSizeLimitBytes: builder.Configuration.GetValue("FileLogging:FileSizeLimitBytes", 104_857_600L)));
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();

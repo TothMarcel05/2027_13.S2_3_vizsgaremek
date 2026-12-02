@@ -16,6 +16,7 @@ public static class DatabaseInitializer
     private const string SeedFile = "seed.sql";
     private const string ProjectVisualMigrationFile = "migration_project_code_color.sql";
     private const string RoleWorkspaceMigrationFile = "migration_role_workspace.sql";
+    private const string UserBioMigrationFile = "migration_user_bio.sql";
 
     public static async Task InitializeAsync(IServiceProvider services, IHostEnvironment env)
     {
@@ -89,6 +90,16 @@ public static class DatabaseInitializer
             await RunScriptAsync(conn, Path.Combine(databaseDir, RoleWorkspaceMigrationFile));
         }
 
+        // 3/c. Felhasználói bemutatkozás: app_user.bio oszlop pótlása
+        if (await UserBioIsOutdatedAsync(conn))
+        {
+            if (databaseDir == null)
+                throw new InvalidOperationException($"Az app_user tábla elavult, és a '{UserBioMigrationFile}' fájlt tartalmazó 'database' mappa nem található.");
+
+            logger.LogWarning("Elavult app_user tábla (bio): frissítés ({File}).", UserBioMigrationFile);
+            await RunScriptAsync(conn, Path.Combine(databaseDir, UserBioMigrationFile));
+        }
+
         // 4. Tesztadatok csak akkor, ha az app_user tábla létezik és üres
         var hasUserTable = await ScalarAsync(conn,
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'app_user';") > 0;
@@ -136,6 +147,16 @@ public static class DatabaseInitializer
 
         return await ScalarAsync(conn,
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'app_role' AND column_name = 'workspace_id';") == 0;
+    }
+
+    private static async Task<bool> UserBioIsOutdatedAsync(MySqlConnection conn)
+    {
+        if (await ScalarAsync(conn,
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'app_user';") == 0)
+            return false;
+
+        return await ScalarAsync(conn,
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'app_user' AND column_name = 'bio';") == 0;
     }
 
     private static async Task<long> ScalarAsync(MySqlConnection conn, string sql)

@@ -90,7 +90,8 @@ public record WorkspaceMemberResponseDto(
     string memberName,
     Guid role,
     DateTime? joinedAt,
-    string? avatarUrl = null
+    string? avatarUrl = null,
+    string? bio = null
 );
 
 public record WorkspaceMemberRoleChangeResponseDto(

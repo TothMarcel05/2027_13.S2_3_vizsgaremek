@@ -1,13 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type DragEvent, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Moon, ShieldCheck, Sun, UserRound } from 'lucide-react'
+import { ImagePlus, Moon, ShieldCheck, Sun, UserRound } from 'lucide-react'
 import { GLOBAL_ROLE, type UserResponseDto } from '../../api/authTypes'
 import { profileQueryKey, userApi } from '../../api/users'
 import { useMe, useProfile } from '../../lib/data'
-import { fmtDate } from '../../lib/utils'
+import { cn, fmtDate } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
-import { Avatar, Badge, Button, ErrorState, FormError, Input, PageHeader, SectionTitle, Segmented, Skeleton } from '../../components/ui/core'
+import { Avatar, Badge, Button, ErrorState, FormError, Input, PageHeader, ProfileBio, SectionTitle, Segmented, Skeleton, Textarea } from '../../components/ui/core'
 import { useToast } from '../../components/ui/overlay'
 import { PasswordMeter } from '../auth/components'
 import * as check from '../auth/validation'
@@ -21,23 +21,66 @@ function Picture({ url, name, hue }: { url: string | null; name: string; hue: nu
   return <img src={url} alt="" width={60} height={60} className="size-[60px] shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
 }
 
+const BIO_MAX = 500
+
+/** Picks an image and previews it in the browser. Nothing is uploaded: the backend has no avatar storage yet. */
+function AvatarPreview() {
+  const [preview, setPreview] = useState<{ name: string; url: string } | null>(null)
+  const [error, setError] = useState('')
+  const [over, setOver] = useState(false)
+  // Releases the previous object URL when the picture changes and when the form goes away.
+  useEffect(() => {
+    if (!preview) return
+    return () => URL.revokeObjectURL(preview.url)
+  }, [preview])
+
+  const pick = (picked: File | undefined) => {
+    if (!picked) return
+    if (!picked.type.startsWith('image/')) { setError('Choose an image file.'); return }
+    setError('')
+    setPreview({ name: picked.name, url: URL.createObjectURL(picked) })
+  }
+  const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files[0]) }
+
+  return (
+    <div>
+      <p className="label mb-1.5">Avatar image</p>
+      <label
+        className={cn('flex cursor-pointer items-center gap-4 rounded-[var(--r-ctl)] border border-dashed border-line bg-bg p-4 transition focus-within:ring-2 focus-within:ring-accent hover:bg-sand', over && 'bg-sand')}
+        onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}
+      >
+        {preview
+          ? <img src={preview.url} alt="Avatar preview" className="size-16 shrink-0 rounded-full border border-line object-cover" onError={() => { setPreview(null); setError('That image couldn’t be read.') }} />
+          : <span className="flex size-16 shrink-0 items-center justify-center rounded-full border border-line bg-sand text-muted"><ImagePlus size={20} /></span>}
+        <span className="min-w-0 text-sm">
+          <span className="block truncate font-medium">{preview?.name ?? 'Drop an image here or click to choose'}</span>
+          <span className="block text-xs text-muted">Preview only: the image is not uploaded or saved yet.</span>
+        </span>
+        <input type="file" accept="image/*" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+      </label>
+      {preview && <button type="button" className="link mt-1.5 text-xs" onClick={() => setPreview(null)}>Remove preview</button>}
+      {error && <p className="mt-1.5 text-xs text-danger" role="alert">{error}</p>}
+    </div>
+  )
+}
+
 function Details({ profile }: { profile: UserResponseDto }) {
   const client = useQueryClient()
   const toast = useToast()
   const hue = useMe()?.hue ?? 30
-  const [form, setForm] = useState({ name: profile.name, avatarUrl: profile.avatarUrl ?? '' })
-  const dirty = form.name.trim() !== profile.name || form.avatarUrl.trim() !== (profile.avatarUrl ?? '')
+  const [form, setForm] = useState({ name: profile.name, avatarUrl: profile.avatarUrl ?? '', bio: profile.bio ?? '' })
+  const dirty = form.name.trim() !== profile.name || form.avatarUrl.trim() !== (profile.avatarUrl ?? '') || form.bio.trim() !== (profile.bio ?? '')
   const save = useMutation({
     mutationFn: async () => {
       const name = form.name.trim()
       const avatarUrl = form.avatarUrl.trim()
       check.assertValid(check.displayName(name), check.avatarUrl(avatarUrl))
       // The backend rejects an empty string as a URL; null removes the picture.
-      return userApi.updateMe({ name, avatarURL: avatarUrl || null })
+      return userApi.updateMe({ name, avatarURL: avatarUrl || null, bio: form.bio.trim() })
     },
-    onSuccess: ({ name, avatarUrl, updatedAt }) => {
-      client.setQueryData<UserResponseDto>(profileQueryKey, (old) => old && { ...old, name, avatarUrl, updatedAt })
-      setForm({ name, avatarUrl: avatarUrl ?? '' })
+    onSuccess: ({ name, avatarUrl, bio, updatedAt }) => {
+      client.setQueryData<UserResponseDto>(profileQueryKey, (old) => old && { ...old, name, avatarUrl, bio, updatedAt })
+      setForm({ name, avatarUrl: avatarUrl ?? '', bio: bio ?? '' })
       toast('Profile saved')
     },
   })
@@ -53,6 +96,11 @@ function Details({ profile }: { profile: UserResponseDto }) {
         <Input label="Name" autoComplete="name" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <Input label="Email" type="email" hint="Your sign-in email can’t be changed here." value={profile.email} readOnly />
       </div>
+      <div className="mt-4">
+        <Textarea label="Bio" rows={4} maxLength={BIO_MAX} placeholder="A few words about you" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
+        <p className="mt-1 text-right text-xs text-muted">{form.bio.length}/{BIO_MAX}</p>
+      </div>
+      <div className="mt-4"><AvatarPreview /></div>
       <div className="mt-4"><Input label="Picture address (optional)" type="url" placeholder="https://…" value={form.avatarUrl} onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })} /></div>
       <div className="mt-4"><FormError error={save.error} /></div>
       <div className="mt-4 flex justify-end"><Button type="submit" variant="primary" disabled={!dirty} loading={save.isPending}>Save changes</Button></div>

@@ -13,7 +13,7 @@ import type { Notification } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { cn, timeAgo } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
-import { Avatar, Badge, Button, EmptyState, Skeleton, hueStyle, initials } from '../ui/core'
+import { Avatar, Badge, Button, EmptyState, ProfileBio, Skeleton, hueStyle, initials } from '../ui/core'
 import { Drawer, Modal, Popover } from '../ui/overlay'
 
 export const NAV = [
@@ -212,6 +212,7 @@ export function UserMenu({ signOut, placement = 'bottom', align = 'right', detai
     >
       {(close) => (<>
         <div className="px-2.5 py-2"><p className="truncate text-sm font-semibold" title={me?.name}>{me?.name}</p><p className="truncate text-xs text-muted" title={me?.email}>{me?.email}</p></div>
+        <ProfileBio bio={me?.bio} className="mx-1 mb-1 max-h-28 overflow-y-auto !text-xs" />
         <div className="menu-sep" />
         <button type="button" className="menu-item" onClick={() => { close(); navigate('/profile') }}><UserRound size={16} /> Profile settings</button>
         <button type="button" className="menu-item" onClick={() => { close(); navigate('/workspace') }}><Settings2 size={16} /> Workspace settings</button>

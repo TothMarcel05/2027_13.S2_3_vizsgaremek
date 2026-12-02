@@ -37,7 +37,8 @@ namespace PROTOTYPE_backend.Services.Users
                 user.UpdatedAt,
                 user.GlobalRole,
                 user.Is2faEnabled,
-                user.TwoFactorType
+                user.TwoFactorType,
+                user.Bio
             );
         }
 
@@ -55,6 +56,8 @@ namespace PROTOTYPE_backend.Services.Users
 
             user.Name = dto.Name;
             user.AvatarUrl = dto.AvatarURL;
+            if (dto.Bio != null)
+                user.Bio = string.IsNullOrWhiteSpace(dto.Bio) ? null : dto.Bio.Trim();
             user.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
@@ -66,7 +69,8 @@ namespace PROTOTYPE_backend.Services.Users
                 user.Name,
                 user.Email,
                 user.AvatarUrl,
-                user.UpdatedAt.Value
+                user.UpdatedAt.Value,
+                user.Bio
             );
         }
 
@@ -134,7 +138,8 @@ namespace PROTOTYPE_backend.Services.Users
                     u.Id,
                     u.Name,
                     u.Email,
-                    u.AvatarUrl
+                    u.AvatarUrl,
+                    u.Bio
                 ))
                 .FirstOrDefaultAsync();
 
@@ -161,7 +166,8 @@ namespace PROTOTYPE_backend.Services.Users
                     u.Id,
                     u.Name,
                     u.Email,
-                    u.AvatarUrl
+                    u.AvatarUrl,
+                    u.Bio
                 ))
                 .ToListAsync();
         }

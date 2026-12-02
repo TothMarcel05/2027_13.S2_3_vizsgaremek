@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Threading.Tasks;
+using PROTOTYPE_backend.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -160,5 +161,52 @@ public class AdminController : ControllerBase
 
         return Ok(new { message = "A felhasználó sikeresen eltávolítva." });
         
+    }
+
+    [HttpGet("admin/sessions")]
+    [Authorize(Policy = "system.users.manage")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetSessions([FromQuery] int page = 1, [FromQuery] int limit = 20, [FromQuery] bool activeOnly = false)
+    {
+        if (page < 1 || limit < 1 || limit > 100)
+        {
+            return BadRequest(new { error = new { message = "Érvénytelen lapozási paraméterek (page >= 1, 1 <= limit <= 100).", code = "ERVENYTELEN_KERES" } });
+        }
+
+        var userAgent = Request.Headers.UserAgent.ToString();
+        var deviceInfo = string.IsNullOrEmpty(userAgent) ? "Unknown Device" : userAgent;
+        var result = await _adminService.GetSessionsAsync(page, limit, activeOnly, User.GetUserId(), deviceInfo);
+        return Ok(result);
+    }
+
+    [HttpDelete("admin/users/{id:guid}/sessions")]
+    [Authorize(Policy = "system.users.manage")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RevokeUserSessions(Guid id)
+    {
+        var revoked = await _adminService.RevokeUserSessionsAsync(id);
+        return Ok(new { revoked });
+    }
+
+    [HttpGet("admin/logs")]
+    [Authorize(Policy = "system.logs.read")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetLogs([FromQuery] string? file = null, [FromQuery] string? level = null,
+        [FromQuery] string? search = null, [FromQuery] int limit = 200)
+    {
+        if (limit < 1 || limit > 1000)
+        {
+            return BadRequest(new { error = new { message = "A limit értéke 1 és 1000 között lehet.", code = "ERVENYTELEN_KERES" } });
+        }
+
+        var result = await _adminService.GetLogsAsync(file, level, search, limit);
+        return Ok(result);
     }
 }

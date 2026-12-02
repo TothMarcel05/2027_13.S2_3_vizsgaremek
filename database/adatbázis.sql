@@ -80,6 +80,7 @@ CREATE TABLE app_user (
     email                       VARCHAR(255) NOT NULL UNIQUE COMMENT 'Bejelentkezési e-mail cím (egyedi)',
     password_hash               VARCHAR(255) NOT NULL COMMENT 'Jelszó hash',
     avatar_url                  VARCHAR(500) COMMENT 'Profilkép URL',
+    bio                         VARCHAR(500) NULL COMMENT 'Rövid bemutatkozás',
     created_at                  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Létrehozás ideje',
     updated_at                  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Utolsó módosítás ideje',
     global_role                 TINYINT      NOT NULL DEFAULT 1 COMMENT '1 = User, 2 = SystemAdmin',

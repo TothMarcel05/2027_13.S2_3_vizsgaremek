@@ -51,6 +51,7 @@ export interface MemberRow {
   joinedAt: string | null
   hue: number
   avatarUrl?: string | null
+  bio?: string | null
 }
 
 export interface SentInvitation {

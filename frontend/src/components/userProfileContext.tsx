@@ -8,7 +8,7 @@ import { cn } from '../lib/utils'
 import { UserProfileModal } from './UserProfileModal'
 
 /** What the caller already knows, for someone who is no longer in the member list. */
-export interface ProfileHint { name?: string | null; avatarUrl?: string | null }
+export interface ProfileHint { name?: string | null; avatarUrl?: string | null; bio?: string | null; fromAdmin?: boolean }
 export interface ProfileTarget { userId: ID; hint?: ProfileHint }
 
 interface Ctx {

@@ -4,6 +4,7 @@ import type * as D from './authTypes'
 
 export const userApi = {
   me: () => request<D.UserResponseDto>({ method: 'GET', path: '/users/me' }),
+  publicProfile: (id: string) => request<D.UserPublicDto>({ method: 'GET', path: `/users/${id}` }),
   updateMe: (dto: D.UserModifyRequestDto) =>
     request<D.UserModifyResponseDto>({ method: 'PUT', path: '/users/me', body: dto }),
   changePassword: (dto: D.ChangePasswordRequestDto) =>
@@ -11,3 +12,4 @@ export const userApi = {
 }
 
 export const profileQueryKey = ['me'] as const
+export const publicProfileKey = (id: string) => ['public-profile', id] as const

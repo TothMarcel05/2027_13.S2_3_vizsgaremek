@@ -29,11 +29,11 @@ export function RoomMembers({ room, open, onClose }: { room: ChatRoom; open: boo
           return (
             <li key={m.userId} className="flex min-w-0 items-center gap-3 px-1 py-2">
               <button type="button" className="shrink-0 !rounded-full" aria-label={`Open profile of ${mine ? 'yourself' : m.name}`}
-                onClick={() => openProfile(m.userId, { name: m.name, avatarUrl: m.avatarUrl })}>
+                onClick={() => openProfile(m.userId, { name: m.name, avatarUrl: m.avatarUrl, bio: m.bio })}>
                 <Avatar user={{ name: m.name, hue: hueFrom(m.userId), avatarUrl: mine ? me?.avatarUrl ?? m.avatarUrl : m.avatarUrl }} size={36} />
               </button>
               <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline" title={m.name}
-                onClick={() => openProfile(m.userId, { name: m.name, avatarUrl: m.avatarUrl })}>
+                onClick={() => openProfile(m.userId, { name: m.name, avatarUrl: m.avatarUrl, bio: m.bio })}>
                 {m.name}{mine && <span className="ml-1 font-normal text-muted">(you)</span>}
               </button>
               {role && <Badge>{role}</Badge>}
