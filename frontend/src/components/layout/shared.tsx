@@ -9,9 +9,10 @@ import {
 } from 'lucide-react'
 import { invitationInbox, notificationService, type IncomingInvitation } from '../../api/planner'
 import { CreateWorkspaceModal } from './CreateWorkspaceModal'
-import type { Notification } from '../../api/types'
+import type { ChatUnreadMessage, Notification } from '../../api/types'
+import { useChatUnread } from '../../features/chat/useChatUnread'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
-import { cn, timeAgo } from '../../lib/utils'
+import { cn, hueFrom, timeAgo } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Avatar, Badge, Button, EmptyState, ProfileBio, Skeleton, hueStyle, initials } from '../ui/core'
 import { Drawer, Modal, Popover } from '../ui/overlay'
@@ -114,6 +115,35 @@ export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?:
   )
 }
 
+const capped = (count: number) => (count > 99 ? '99+' : count)
+
+/** The unread-message count beside a navigation entry; nothing for other entries or when all is read. */
+export function NavBadge({ to, className }: { to: string; className?: string }) {
+  const count = useChatUnread().data?.totalCount ?? 0
+  if (to !== '/chat' || !count) return null
+  return <span className={cn('count-badge', className)} aria-label={`${count} unread messages`}>{capped(count)}</span>
+}
+
+function UnreadMessageRow({ m, onOpen }: { m: ChatUnreadMessage; onOpen: () => void }) {
+  const sender = m.senderName ?? 'Former member'
+  const room = m.roomName === null ? 'Direct message' : m.roomName
+  return (
+    <li className="note-row note-unread">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 gap-3 text-left">
+        <Avatar user={{ name: sender, hue: hueFrom(m.roomId), avatarUrl: m.senderAvatarUrl }} size={29} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{sender}</span>
+            <span className="shrink-0 text-[0.7rem] text-muted">{timeAgo(m.createdAt)}</span>
+          </span>
+          <span className="block truncate text-[0.7rem] text-muted">{room}</span>
+          <span className="line-clamp-2 break-words text-xs">{m.preview}</span>
+        </span>
+      </button>
+    </li>
+  )
+}
+
 const NOTE_ICON = { task: CheckSquare, mention: AtSign, invite: Mail, file: FileText, system: Info }
 
 function NotificationRow({ n, onOpen, onRead, onRemove }: { n: Notification; onOpen: () => void; onRead: () => void; onRemove: () => void }) {
@@ -141,6 +171,18 @@ export function NotificationBell({ placement = 'bottom', align = 'right' }: { pl
   const query = useQuery({ queryKey: ['notifications'], queryFn: notificationService.list })
   const list = query.data?.items ?? []
   const unread = query.data?.unread ?? 0
+  const chat = useChatUnread()
+  const messages = chat.data?.messages ?? []
+  const unreadMessages = chat.data?.totalCount ?? 0
+  const total = unread + unreadMessages
+  const { workspace, workspaces, setWorkspace } = useWorkspace()
+  const openRoom = (m: ChatUnreadMessage, close: () => void) => {
+    close()
+    // A room is listed in its own workspace. A system admin's direct room may belong to one
+    // the user isn't in; it is listed in every workspace, so there is nothing to switch to.
+    if (m.workspaceId !== workspace.id && workspaces.some((w) => w.id === m.workspaceId)) setWorkspace(m.workspaceId)
+    navigate(`/chat?room=${m.roomId}`)
+  }
   const markRead = useAction(notificationService.markRead)
   const remove = useAction(notificationService.remove)
   const markAll = useAction(notificationService.markAllRead, { success: 'All caught up' })
@@ -163,20 +205,34 @@ export function NotificationBell({ placement = 'bottom', align = 'right' }: { pl
       <Popover
         align={align} placement={placement} wrapClass="max-sm:static" className="w-[min(23rem,calc(100vw-2rem))] p-1.5 max-sm:!left-auto max-sm:!right-4"
         trigger={({ open, toggle }) => (
-          <button type="button" className="icon-btn" onClick={toggle} aria-expanded={open} aria-label={`Notifications, ${unread} unread`}>
-            <motion.span key={unread} animate={unread ? { rotate: [0, -14, 12, -7, 0] } : {}} transition={{ duration: 0.55 }}><Bell size={18} /></motion.span>
+          <button type="button" className="icon-btn" onClick={toggle} aria-expanded={open} aria-label={`Notifications, ${total} unread`}>
+            <motion.span key={total} animate={total ? { rotate: [0, -14, 12, -7, 0] } : {}} transition={{ duration: 0.55 }}><Bell size={18} /></motion.span>
             <AnimatePresence>
-              {unread > 0 && <motion.span className="bell-count" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={MOTION.spring}>{unread}</motion.span>}
+              {total > 0 && <motion.span className="bell-count" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={MOTION.spring}>{capped(total)}</motion.span>}
             </AnimatePresence>
           </button>
         )}
       >
         {(close) => (<>
           {header}
-          <div className="max-h-80 overflow-y-auto">
+          <div className="max-h-[min(26rem,60dvh)] overflow-y-auto">
+            {chat.isError && !chat.data && <p className="p-3 text-sm text-danger" role="alert">{chat.error.message}</p>}
+            {unreadMessages > 0 && (
+              <section aria-label="Unread messages" className="mb-1 border-b border-line pb-1">
+                <p className="menu-label">Unread messages ({capped(unreadMessages)})</p>
+                <ul className="flex flex-col">
+                  {messages.slice(0, 5).map((m) => <UnreadMessageRow key={m.messageId} m={m} onOpen={() => openRoom(m, close)} />)}
+                </ul>
+                {unreadMessages > Math.min(messages.length, 5) && (
+                  <Button size="sm" variant="ghost" className="w-full" onClick={() => { close(); navigate('/chat') }}>
+                    {unreadMessages - Math.min(messages.length, 5)} more in Chat
+                  </Button>
+                )}
+              </section>
+            )}
             {query.isPending ? <div className="space-y-2 p-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
               : query.isError ? <p className="p-3 text-sm text-danger" role="alert">{query.error.message}</p>
-              : list.length ? rows(list.slice(0, 4), close) : <EmptyState icon={<Bell size={18} />} title="Nothing yet" />}
+              : list.length ? rows(list.slice(0, 4), close) : !unreadMessages && <EmptyState icon={<Bell size={18} />} title="Nothing yet" />}
           </div>
           <Button variant="soft" className="mt-1 w-full" onClick={() => { close(); setDrawer(true) }}>View all notifications</Button>
         </>)}

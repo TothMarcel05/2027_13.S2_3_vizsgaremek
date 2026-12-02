@@ -23,6 +23,11 @@ public partial class ChatRoomMember
     /// </summary>
     public DateTime? JoinedAt { get; set; }
 
+    /// <summary>
+    /// Az utolsó elolvasott üzenet ideje; NULL = még nem nyitotta meg
+    /// </summary>
+    public DateTime? LastReadAt { get; set; }
+
     public virtual ChatRoom Room { get; set; } = null!;
 
     public virtual AppUser User { get; set; } = null!;

@@ -249,6 +249,13 @@ export const chatApi = {
       { method: 'POST', path: `/chat/rooms/${roomId}/messages`, body }))
   },
 
+  async unread(): Promise<T.ChatUnreadSummary> {
+    const summary = await request<T.ChatUnreadSummary>({ method: 'GET', path: '/chat/unread' })
+    return { ...summary, messages: summary.messages.map((m) => ({ ...m, createdAt: utc(m.createdAt) })) }
+  },
+
+  markRead: (roomId: T.ID) => request<void>({ method: 'POST', path: `/chat/rooms/${roomId}/read` }),
+
   /** Only the sender may delete a message. */
   remove: (messageId: T.ID) => request<void>({ method: 'DELETE', path: `/chat/messages/${messageId}` }),
 }

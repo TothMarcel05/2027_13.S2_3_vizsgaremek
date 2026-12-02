@@ -423,6 +423,7 @@ CREATE TABLE chat_room_member (
     room_id              CHAR(36)  NOT NULL COMMENT 'Szoba',
     user_id              CHAR(36)  NOT NULL COMMENT 'Tag',
     joined_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Csatlakozás ideje',
+    last_read_at         TIMESTAMP NULL DEFAULT NULL COMMENT 'Az utolsó elolvasott üzenet ideje',
 
     PRIMARY KEY (room_id, user_id),
 

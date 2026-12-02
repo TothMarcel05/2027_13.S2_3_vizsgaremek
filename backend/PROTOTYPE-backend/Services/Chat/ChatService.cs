@@ -12,6 +12,8 @@ namespace PROTOTYPE_backend.Services.Chat
     {
         private const sbyte SystemAdminRole = 2; // app_user.global_role
         private const sbyte DirectRoomType = 1;
+        private const int UnreadPreviewLimit = 20;
+        private const int PreviewLength = 140;
 
         private readonly AppDbContext _context;
         private readonly ILogger<ChatService> _logger;
@@ -374,6 +376,118 @@ namespace PROTOTYPE_backend.Services.Chat
             await NotifyRoomAsync(roomId, "MessageDeleted", new { roomId, messageId });
 
             _logger.LogInformation("Chat üzenet törölve. MessageId: {MessageId}, RoomId: {RoomId}, UserId: {UserId}", messageId, roomId, userId);
+        }
+
+        // 9. OLVASATLAN ÜZENETEK (GET /chat/unread)
+        // Csak a saját tagságú szobák számítanak; a nem tagként betekintő rendszeradminnak nincs olvasottsági állapota.
+        public async Task<ChatUnreadSummaryDto> GetUnreadSummaryAsync(Guid userId)
+        {
+            var isAdmin = await IsSystemAdminAsync(userId);
+
+            var memberships = _context.ChatRoomMembers
+                .AsNoTracking()
+                .Where(m => m.UserId == userId
+                    && m.Room.Workspace.DeletedAt == null
+                    && (isAdmin
+                        || m.Room.Workspace.OwnerId == userId
+                        || m.Room.Workspace.WorkspaceMembers.Any(w => w.UserId == userId)
+                        || (m.Room.Type == DirectRoomType && m.Room.ChatRoomMembers.Any(x => x.User.GlobalRole == SystemAdminRole))));
+
+            // A saját üzenet sosem olvasatlan. Megnyitás előtt a csatlakozás óta érkezett üzenetek számítanak.
+            var unread =
+                from m in memberships
+                join msg in _context.ChatMessages.AsNoTracking() on m.RoomId equals msg.RoomId
+                where msg.DeletedAt == null && msg.SenderId != userId
+                    && (m.LastReadAt == null ? msg.CreatedAt >= m.JoinedAt : msg.CreatedAt > m.LastReadAt)
+                select msg;
+
+            var rooms = await unread
+                .GroupBy(msg => msg.RoomId)
+                .Select(g => new { RoomId = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            var latest = await unread
+                .OrderByDescending(msg => msg.CreatedAt)
+                .ThenByDescending(msg => msg.Id)
+                .Take(UnreadPreviewLimit)
+                .Select(msg => new
+                {
+                    msg.Id,
+                    msg.RoomId,
+                    msg.Room.WorkspaceId,
+                    RoomType = msg.Room.Type,
+                    RoomName = msg.Room.Name,
+                    SenderName = msg.Sender != null ? msg.Sender.Name : null,
+                    SenderAvatarUrl = msg.Sender != null ? msg.Sender.AvatarUrl : null,
+                    msg.MessageText,
+                    AttachmentName = msg.ChatMessageAttachments.Select(a => a.FileName).FirstOrDefault(),
+                    msg.CreatedAt
+                })
+                .ToListAsync();
+
+            var messages = latest
+                .Select(x => new ChatUnreadMessageDto(
+                    x.Id,
+                    x.RoomId,
+                    x.WorkspaceId,
+                    x.RoomType,
+                    x.RoomType == DirectRoomType ? null : x.RoomName,
+                    x.SenderName,
+                    x.SenderAvatarUrl,
+                    ToPreview(x.MessageText, x.AttachmentName),
+                    x.CreatedAt))
+                .ToList();
+
+            return new ChatUnreadSummaryDto(
+                rooms.Sum(r => r.Count),
+                rooms.Select(r => new ChatRoomUnreadDto(r.RoomId, r.Count)).ToList(),
+                messages);
+        }
+
+        // 10. SZOBA OLVASOTTNAK JELÖLÉSE (POST /chat/rooms/{roomId}/read)
+        public async Task MarkRoomAsReadAsync(Guid userId, Guid roomId)
+        {
+            if (!await IsUserMemberOfRoomAsync(userId, roomId))
+                throw new UnauthorizedAccessException("Nem vagy tagja ennek a csevegőszobának!");
+
+            var membership = await _context.ChatRoomMembers
+                .FirstOrDefaultAsync(m => m.RoomId == roomId && m.UserId == userId);
+
+            // Nem tag rendszeradmin: nincs mit jelölni.
+            if (membership == null)
+                return;
+
+            // A tárolt üzenetidőt vesszük át, így az összehasonlítást nem torzítja az óra vagy a kerekítés.
+            var newest = await _context.ChatMessages
+                .Where(m => m.RoomId == roomId && m.DeletedAt == null)
+                .MaxAsync(m => m.CreatedAt);
+
+            if (newest == null || membership.LastReadAt >= newest)
+                return;
+
+            membership.LastReadAt = newest;
+            await _context.SaveChangesAsync();
+
+            try
+            {
+                // A felhasználó többi lapja / eszköze is frissíti a számlálóit.
+                await _hub.Clients.User(userId.ToString()).SendAsync("RoomRead", new { roomId });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "SignalR értesítés sikertelen. RoomId: {RoomId}, Esemény: {EventName}", roomId, "RoomRead");
+            }
+        }
+
+        private static string ToPreview(string text, string? attachmentName)
+        {
+            var value = string.IsNullOrWhiteSpace(text) ? attachmentName ?? string.Empty : text;
+            if (value.Length <= PreviewLength)
+                return value;
+
+            // Emoji (surrogate pár) közepén nem vágunk.
+            var cut = char.IsHighSurrogate(value[PreviewLength - 1]) ? PreviewLength - 1 : PreviewLength;
+            return value[..cut] + "…";
         }
 
         // 8. HOZZÁFÉRÉS ELLENŐRZÉSE: tag, vagy rendszeradmin egy nem privát (nem direct) szobánál.

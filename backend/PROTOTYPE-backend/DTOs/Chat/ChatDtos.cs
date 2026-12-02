@@ -76,4 +76,30 @@ namespace PROTOTYPE_backend.DTOs.Chat
         // A küldő rendszeradminisztrátor (GlobalRole = 2)
         bool IsSystemAdmin
     );
+
+    // Olvasatlan üzenetek összesítése (GET /api/chat/unread)
+    public record ChatUnreadSummaryDto(
+        int TotalCount,
+        List<ChatRoomUnreadDto> Rooms,
+        // A legújabb olvasatlan üzenetek, a legfrissebbel kezdve
+        List<ChatUnreadMessageDto> Messages
+    );
+
+    public record ChatRoomUnreadDto(
+        Guid RoomId,
+        int UnreadCount
+    );
+
+    public record ChatUnreadMessageDto(
+        Guid MessageId,
+        Guid RoomId,
+        Guid WorkspaceId,
+        sbyte RoomType,
+        // Direct szobánál null: ott a feladó neve azonosítja a beszélgetést
+        string? RoomName,
+        string? SenderName,
+        string? SenderAvatarUrl,
+        string Preview,
+        DateTime? CreatedAt
+    );
 }
