@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using PROTOTYPE_backend.DTOs.Admin;
 using PROTOTYPE_backend.DTOs.Workspace;
 
 namespace PROTOTYPE_backend.Services.Workspaces
@@ -21,6 +22,10 @@ namespace PROTOTYPE_backend.Services.Workspaces
         Task<WorkspaceDataChangeResponseDto?> UpdateWorkspaceAsync(Guid workspaceId, WorkspaceDataChangeDto dto);
         Task<WorkspaceOwnerChangeResponseDto?> ChangeWorkspaceOwnerAsync(Guid workspaceId, WorkspaceOwnerChangeDto dto);
         Task<WorkspaceMemberRoleChangeResponseDto?> UpdateMemberRoleAsync(Guid workspaceId, Guid userId, WorkspaceMemberRoleChangeDto dto);
+        Task<List<UserRoleResponseDto>> GetWorkspaceRolesAsync(Guid workspaceId, bool isSystemAdmin);
+        Task<UserRoleResponseDto> CreateWorkspaceRoleAsync(Guid callerId, bool isSystemAdmin, Guid workspaceId, AdminCreateRoleDto dto);
+        Task UpdateWorkspaceRolePermissionsAsync(Guid callerId, bool isSystemAdmin, Guid workspaceId, Guid roleId, UpdateRolePermissionsDto dto);
+        Task DeleteWorkspaceRoleAsync(Guid workspaceId, Guid roleId);
         Task<bool> RemoveMemberAsync(Guid workspaceId, Guid userId);
         Task<ReserveTaskResultDto> ReserveTaskAsync(ReserveTaskDto dto);
         Task<bool> UnReserveTaskAsync(ReserveTaskDto dto);

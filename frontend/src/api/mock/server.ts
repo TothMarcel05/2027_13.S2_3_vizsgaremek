@@ -1,7 +1,7 @@
 /** In-browser stand-in for the REST API. The route table doubles as the backend contract. */
 import { ApiError } from '../client'
 import type * as T from '../types'
-import { ME, PROJECT_ROOT, TASK_ROLES, projectFolder, seed, type Db, type MockProject, type MockTask } from './db'
+import { ME, PROJECT_ROOT, TASK_ROLES, WORKSPACE_PERMISSIONS, projectFolder, seed, type Db, type MockProject, type MockTask } from './db'
 import { registerAuthRoutes } from './auth'
 
 // Persisted per tab so edits survive reloads.
@@ -10,7 +10,12 @@ let db: Db = load()
 function load(): Db {
   try {
     const raw = sessionStorage.getItem(KEY)
-    if (raw) return JSON.parse(raw)
+    if (raw) {
+      const saved: Db = JSON.parse(raw)
+      // Absent in data saved before workspace roles existed.
+      saved.workspaceRoles ??= seed().workspaceRoles
+      return saved
+    }
   } catch { /* storage unavailable: fall back to a fresh seed */ }
   return seed()
 }
@@ -82,7 +87,45 @@ on('PATCH', '/workspaces/:ws/members/:user', ({ p, body }) => {
   const m = db.members.find((x) => x.workspaceId === p[0] && x.userId === p[1])
   if (!m) fail('Member not found', 404)
   else if (m.role === 'owner') fail('Transfer ownership to change the owner’s role.')
+  else if (!usableRole(p[0], body.role)) fail('That role doesn’t exist.')
   else m.role = body.role
+})
+
+/* workspace roles: global defaults (workspaceId null, read-only here) + custom roles of one workspace */
+const usableRole = (workspaceId: string, roleId: string) =>
+  db.workspaceRoles.some((r) => r.id === roleId && (r.workspaceId === null || r.workspaceId === workspaceId))
+const toWorkspaceRole = (r: Db['workspaceRoles'][number]) =>
+  ({ roleId: r.id, roleName: r.name, permissions: r.permissions, isDefault: r.workspaceId === null, isReadOnly: r.workspaceId === null, workspaceId: r.workspaceId })
+function customRole(workspaceId: string, roleId: string) {
+  const role = db.workspaceRoles.find((r) => r.id === roleId && (r.workspaceId === null || r.workspaceId === workspaceId))
+  if (!role) return fail('The role was not found.', 404)
+  if (role.workspaceId === null) return fail('Default roles can only be edited by global administrators.', 403)
+  return role
+}
+on('GET', '/workspaces/:ws/roles', ({ p }) =>
+  db.workspaceRoles.filter((r) => r.workspaceId === null || r.workspaceId === p[0]).map(toWorkspaceRole))
+on('POST', '/workspaces/:ws/roles', ({ p, body }) => {
+  const name = String(body.name ?? '').trim()
+  if (!name) fail('Name the role.')
+  if (db.workspaceRoles.some((r) => r.name.toLowerCase() === name.toLowerCase() && (r.workspaceId === null || r.workspaceId === p[0]))) fail('That role name is already taken.', 409)
+  const allowed = new Set(WORKSPACE_PERMISSIONS.map((x) => x.key))
+  const permissions = [...new Set<string>(body.permissions ?? [])]
+  if (permissions.some((k) => !allowed.has(k))) fail('Unknown permission.')
+  const role = { id: uid('wr'), workspaceId: p[0], name, permissions }
+  db.workspaceRoles.push(role)
+  return toWorkspaceRole(role)
+})
+on('PUT', '/workspaces/:ws/roles/:id/permissions', ({ p, body }) => {
+  const role = customRole(p[0], p[1])
+  const allowed = new Set(WORKSPACE_PERMISSIONS.map((x) => x.key))
+  const permissions = [...new Set<string>(body.permissions ?? [])]
+  if (permissions.some((k) => !allowed.has(k))) fail('Unknown permission.')
+  role.permissions = permissions
+})
+on('DELETE', '/workspaces/:ws/roles/:id', ({ p }) => {
+  const role = customRole(p[0], p[1])
+  if (db.members.some((m) => m.workspaceId === p[0] && m.role === role.id)) fail('The role can’t be deleted while someone still has it.', 409)
+  db.workspaceRoles = db.workspaceRoles.filter((r) => r.id !== role.id)
 })
 on('DELETE', '/workspaces/:ws/members/:user', ({ p }) => {
   db.members = db.members.filter((m) => !(m.workspaceId === p[0] && m.userId === p[1] && m.role !== 'owner'))
@@ -233,7 +276,10 @@ on('GET', '/workspaces/:ws/files', ({ p }) => {
   // A deleted project's folder stays out of the list.
   return db.files.filter((f) => f.workspaceId === p[0] && (!f.projectId || db.projects.some((x) => x.id === f.projectId)))
 })
-on('GET', '/workspaces/:ws/file-roles', () => db.fileRoles)
+on('GET', '/workspaces/:ws/file-roles', ({ p }) => [
+  ...db.fileRoles,
+  ...db.workspaceRoles.filter((r) => r.workspaceId === p[0]).map((r) => ({ id: r.id, name: r.name })),
+])
 const protectedFile = (f: T.FileNode) => { if (f.isProtected) fail('Project folders can’t be renamed or deleted.', 409) }
 const cleanRoles = (value: unknown) => (Array.isArray(value) ? [...new Set(value.filter((x): x is string => typeof x === 'string'))] : [])
 on('POST', '/workspaces/:ws/folders', ({ p, body }) => {

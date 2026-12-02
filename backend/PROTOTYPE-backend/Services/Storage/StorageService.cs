@@ -38,7 +38,7 @@ namespace PROTOTYPE_backend.Services.Storage
 
             await EnsureSameWorkspaceAsync(dto.WorkspaceId, dto.ProjectId, dto.ParentId);
             var parent = await EnsureParentAccessibleAsync(dto.WorkspaceId, dto.ParentId, dto.UserId, isSystemAdmin);
-            var roles = await LoadRolesAsync(dto.RoleIds);
+            var roles = await LoadRolesAsync(dto.RoleIds, dto.WorkspaceId);
 
             var fileName = GetSafeFileName(dto.File.FileName);
 
@@ -156,7 +156,7 @@ namespace PROTOTYPE_backend.Services.Storage
 
             await EnsureSameWorkspaceAsync(workspaceId, projectId, parentId);
             var parent = await EnsureParentAccessibleAsync(workspaceId, parentId, userId, isSystemAdmin);
-            var roles = await LoadRolesAsync(roleIds);
+            var roles = await LoadRolesAsync(roleIds, workspaceId);
 
             var folderNode = new StorageNode
             {
@@ -421,20 +421,24 @@ namespace PROTOTYPE_backend.Services.Storage
             return parent;
         }
 
-        private async Task<List<AppRole>> LoadRolesAsync(IEnumerable<Guid>? roleIds)
+        private async Task<List<AppRole>> LoadRolesAsync(IEnumerable<Guid>? roleIds, Guid workspaceId)
         {
             var ids = (roleIds ?? Array.Empty<Guid>()).Distinct().ToList();
             if (ids.Count == 0) return new List<AppRole>();
 
-            var roles = await _context.AppRoles.Where(r => ids.Contains(r.Id)).ToListAsync();
+            // Globális szerepkörök és a munkaterület saját egyedi szerepkörei választhatók
+            var roles = await _context.AppRoles
+                .Where(r => ids.Contains(r.Id) && (r.WorkspaceId == null || r.WorkspaceId == workspaceId))
+                .ToListAsync();
             if (roles.Count != ids.Count)
                 throw new ArgumentException("A megadott szerepkörök egyike nem létezik.");
             return roles;
         }
 
-        public async Task<IReadOnlyList<StorageRoleDto>> GetVisibilityRolesAsync()
+        public async Task<IReadOnlyList<StorageRoleDto>> GetVisibilityRolesAsync(Guid? workspaceId)
         {
             return await _context.AppRoles.AsNoTracking()
+                .Where(r => r.WorkspaceId == null || r.WorkspaceId == workspaceId)
                 .OrderBy(r => r.Name)
                 .Select(r => new StorageRoleDto(r.Id, r.Name))
                 .ToListAsync();
@@ -451,7 +455,7 @@ namespace PROTOTYPE_backend.Services.Storage
 
             await EnsureNodeVisibleAsync(nodeId, actorId, isSystemAdmin);
 
-            var roles = await LoadRolesAsync(roleIds);
+            var roles = await LoadRolesAsync(roleIds, node.WorkspaceId);
             node.Roles.Clear();
             foreach (var role in roles) node.Roles.Add(role);
             node.UpdatedBy = actorId;
@@ -483,7 +487,8 @@ namespace PROTOTYPE_backend.Services.Storage
                 .Include(n => n.Roles)
                 .FirstOrDefaultAsync(n => n.Id == nodeId && n.DeletedAt == null);
 
-            var role = await _context.AppRoles.FindAsync(roleId);
+            var role = node == null ? null : await _context.AppRoles
+                .FirstOrDefaultAsync(r => r.Id == roleId && (r.WorkspaceId == null || r.WorkspaceId == node.WorkspaceId));
 
             if (node == null || role == null)
             {

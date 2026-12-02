@@ -1,12 +1,13 @@
 /** Files in chat: the cards under a message and the picker over the workspace's Storage. */
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Check, Download, ExternalLink, FileText, Folder, Search } from 'lucide-react'
+import { ArrowLeft, Check, Download, ExternalLink, Eye, FileText, Folder, Search } from 'lucide-react'
 import { storageKeys, storageService } from '../../api/storage'
 import type { ChatAttachment, FileNode, ID } from '../../api/types'
 import { cn, fmtBytes, saveBlob } from '../../lib/utils'
 import { Button, EmptyState, ErrorState, Skeleton } from '../../components/ui/core'
 import { Modal, useToast } from '../../components/ui/overlay'
+import { FilePreviewModal } from '../../components/FilePreviewModal'
 
 const MAX_ATTACHMENTS = 10
 const IMAGE_NAME = /\.(png|jpe?g|gif|webp|avif|bmp)$/i
@@ -37,6 +38,7 @@ export function AttachmentCard({ workspaceId, attachment }: { workspaceId: ID; a
   const toast = useToast()
   const access = useStorageAccess(workspaceId)
   const [busy, setBusy] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const { storageNodeId: nodeId, fileName, fileUrl } = attachment
   // Only web links are followed: anything else in `fileUrl` could run script or point nowhere.
   const link = !nodeId && /^https?:\/\//i.test(fileUrl) ? fileUrl : null
@@ -58,13 +60,21 @@ export function AttachmentCard({ workspaceId, attachment }: { workspaceId: ID; a
     : link ? 'Link' : 'No longer available'
   return (
     <div className="attachment">
-      {nodeId && canRead && IMAGE_NAME.test(fileName) && <ImagePreview workspaceId={workspaceId} nodeId={nodeId} name={fileName} />}
+      {nodeId && canRead && IMAGE_NAME.test(fileName) && (
+        <button type="button" className="block w-full" onClick={() => setPreviewing(true)} aria-label={`Preview ${fileName}`}><ImagePreview workspaceId={workspaceId} nodeId={nodeId} name={fileName} /></button>
+      )}
       <div className="flex items-center gap-2 px-2.5 py-2">
         <FileText size={16} className="shrink-0 text-accent" />
-        <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium" title={fileName}>{fileName}</span><span className="block truncate text-[0.7rem] text-muted">{note}</span></span>
+        {nodeId && canRead
+          ? <button type="button" className="min-w-0 flex-1 text-left" title={`Preview ${fileName}`} onClick={() => setPreviewing(true)}><span className="block truncate text-xs font-medium">{fileName}</span><span className="block truncate text-[0.7rem] text-muted">{note}</span></button>
+          : <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium" title={fileName}>{fileName}</span><span className="block truncate text-[0.7rem] text-muted">{note}</span></span>}
+        {nodeId && canRead && <button type="button" className="icon-btn !size-7" onClick={() => setPreviewing(true)} aria-label={`Preview ${fileName}`}><Eye size={14} /></button>}
         {nodeId && <button type="button" className="icon-btn !size-7" disabled={!canRead || busy} onClick={() => void download(nodeId)} aria-label={`Download ${fileName}`}><Download size={14} /></button>}
         {link && <a className="icon-btn !size-7" href={link} target="_blank" rel="noopener noreferrer" aria-label={`Open ${fileName}`}><ExternalLink size={14} /></a>}
       </div>
+      {previewing && nodeId && (
+        <FilePreviewModal workspaceId={workspaceId} items={[{ id: nodeId, name: fileName, size: 0 }]} index={0} onIndexChange={() => {}} onClose={() => setPreviewing(false)} />
+      )}
     </div>
   )
 }

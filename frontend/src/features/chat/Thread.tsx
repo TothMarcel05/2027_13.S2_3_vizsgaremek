@@ -1,7 +1,7 @@
 /** One open conversation: its history and the composer. */
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'framer-motion'
-import { ArrowLeft, CornerUpLeft, FileText, MessagesSquare, Paperclip, SendHorizontal, Trash2, X } from 'lucide-react'
+import { ArrowLeft, CornerUpLeft, FileText, MessagesSquare, Paperclip, SendHorizontal, Trash2, Users, X } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import { chatApi } from '../../api/services'
 import type { ChatMessage, ChatRoom, FileNode, ID } from '../../api/types'
@@ -10,7 +10,9 @@ import { cn, fmtDate, fmtTime, hueFrom, sameDay } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Avatar, Button, EmptyState, ErrorState, Skeleton } from '../../components/ui/core'
 import { useConfirm, useToast } from '../../components/ui/overlay'
+import { UserLink } from '../../components/userProfileContext'
 import { AttachmentCard, StoragePicker, useStorageAccess } from './attachments'
+import { RoomMembers } from './RoomMembers'
 import { RoomIcon, roomTitle, RoomProjectBadge } from './room'
 import type { RoomMessages } from './useRoomMessages'
 
@@ -43,6 +45,7 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
   const [picking, setPicking] = useState(false)
   const [sending, setSending] = useState(false)
+  const [showMembers, setShowMembers] = useState(false)
   const [flash, setFlash] = useState<ID | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -54,6 +57,7 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
   // The message being answered may be deleted while the reply is still being written.
   const replying = replyTo && byId.has(replyTo.id) ? replyTo : null
   const title = roomTitle(room, me?.id)
+  const partnerId = room.members.find((m) => m.userId !== me?.id)?.userId
 
   const lastId = messages.at(-1)?.id
   const firstId = messages[0]?.id
@@ -135,14 +139,21 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
         <RoomIcon room={room} meId={me?.id} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h2 className="section-title min-w-0 truncate">{title}</h2>
+            {room.kind === 'direct' && partnerId
+              ? <h2 className="section-title min-w-0 truncate"><UserLink userId={partnerId} hint={{ name: title }} className="max-w-full truncate !rounded-sm">{title}</UserLink></h2>
+              : <h2 className="section-title min-w-0 truncate">{title}</h2>}
             <RoomProjectBadge room={room} />
           </div>
           <p className="truncate text-xs text-muted" title={room.members.map((m) => m.name).join(', ')}>
-            {room.members.length} {room.members.length === 1 ? 'member' : 'members'}{room.isPrivate && room.kind !== 'direct' && ' · Private'}
+            <button type="button" className="rounded-sm hover:text-ink hover:underline" onClick={() => setShowMembers(true)}>
+              {room.members.length} {room.members.length === 1 ? 'member' : 'members'}
+            </button>
+            {room.isPrivate && room.kind !== 'direct' && ' · Private'}
           </p>
         </div>
+        <button type="button" className="icon-btn" onClick={() => setShowMembers(true)} aria-label="Show members" title="Members"><Users size={18} /></button>
       </header>
+      <RoomMembers room={room} open={showMembers} onClose={() => setShowMembers(false)} />
 
       <div ref={scroller} className={cn('flex-1 overflow-y-auto px-4 pt-4', files.length ? 'pb-56' : replying ? 'pb-40' : 'pb-28')} role="log"
         onScroll={(e) => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM }}>
@@ -168,9 +179,9 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
                   <div key={m.id} data-message={m.id}>
                     {newDay && <div className="day-sep"><span>{sameDay(new Date(m.createdAt), new Date()) ? 'Today' : fmtDate(m.createdAt, { weekday: 'long', day: 'numeric', month: 'short' })}</span></div>}
                     <motion.div className={cn('msg', mine && 'msg-mine', flash === m.id && 'msg-flash', grouped ? 'mt-1' : 'mt-4')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={MOTION.spring}>
-                      <span className="msg-avatar">{!grouped && <Avatar user={{ name: senderOf(m), hue: hueFrom(m.senderId ?? '') }} size={32} />}</span>
+                      <span className="msg-avatar">{!grouped && <UserLink userId={m.senderId} hint={{ name: m.senderName, avatarUrl: m.senderAvatarUrl }} label={`Open profile of ${mine ? 'yourself' : senderOf(m)}`} className="!rounded-full"><Avatar user={{ name: senderOf(m), hue: hueFrom(m.senderId ?? ''), avatarUrl: mine ? me?.avatarUrl ?? m.senderAvatarUrl : m.senderAvatarUrl }} size={32} /></UserLink>}</span>
                       <div className="msg-body">
-                        {!grouped && <p className="msg-meta"><strong>{mine ? 'You' : senderOf(m)}</strong><span>{fmtTime(m.createdAt)}</span></p>}
+                        {!grouped && <p className="msg-meta"><UserLink userId={m.senderId} hint={{ name: m.senderName, avatarUrl: m.senderAvatarUrl }} className="!rounded-sm"><strong>{mine ? 'You' : senderOf(m)}</strong></UserLink><span>{fmtTime(m.createdAt)}</span></p>}
                         {m.parentId && (parent
                           ? <button type="button" className="reply-quote" onClick={() => jumpTo(parent.id)}><strong>{senderOf(parent)}:</strong> {snippet(parent)}</button>
                           : <span className="reply-quote">Reply to {history.hasOlder ? 'an earlier' : 'a deleted'} message</span>)}

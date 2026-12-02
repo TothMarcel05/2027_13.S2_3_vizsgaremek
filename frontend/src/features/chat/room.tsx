@@ -23,7 +23,7 @@ export function RoomProjectBadge({ room }: { room: ChatRoom }) {
 export function RoomIcon({ room, meId }: { room: ChatRoom; meId: ID | undefined }) {
   if (room.kind === 'direct') {
     const other = partner(room, meId)
-    return <Avatar user={other && { name: other.name, hue: hueFrom(other.userId) }} size={26} />
+    return <Avatar user={other && { name: other.name, hue: hueFrom(other.userId), avatarUrl: other.avatarUrl }} size={26} />
   }
   const Icon = room.kind === 'group' ? Users : room.isPrivate ? Lock : Hash
   return <span className="channel-icon"><Icon size={13} /></span>

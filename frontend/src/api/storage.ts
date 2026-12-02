@@ -66,6 +66,25 @@ export const storageService: StorageService = USE_MOCK ? mockStorageService : ap
 export const trashService: TrashService = USE_MOCK ? mockTrashService : apiTrashService
 export const storageFeatures: StorageFeatures = USE_MOCK ? mockStorageFeatures : apiStorageFeatures
 
+export interface FetchedFile {
+  blob: Blob
+  mimeType: string
+  size: number
+}
+
+/**
+ * A file's bytes for previewing. The real API call carries the workspace token, so the result goes
+ * into `URL.createObjectURL`, never a bare API URL. Callers revoke the object URL they make.
+ * In mock mode a file with no real content gets a sample made for its extension.
+ */
+export async function fetchFileBlob(workspaceId: ID, node: { id: ID; name: string; mime?: string }): Promise<FetchedFile> {
+  let blob = await storageService.download(workspaceId, node.id)
+  if (USE_MOCK && blob.type === 'text/plain' && blob.size < 300 && (await blob.text()).startsWith('Demo placeholder')) {
+    blob = await (await import('./sampleFiles')).makeSampleBlob(node.name)
+  }
+  return { blob, mimeType: blob.type || node.mime || 'application/octet-stream', size: blob.size }
+}
+
 /** The server's limit for uploaded file names; folders and renames keep to it too. */
 export const MAX_NAME_LENGTH = 200
 

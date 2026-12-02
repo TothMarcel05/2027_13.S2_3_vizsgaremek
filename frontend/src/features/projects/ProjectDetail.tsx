@@ -10,6 +10,7 @@ import type { Priority, ProjectStatus, Task, TaskStatus } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { cn, daysUntil, dueLabel, fmtDate } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
+import { DirectMessageButton, UserLink } from '../../components/userProfileContext'
 import { Avatar, Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, PRIORITY, PriorityBadge, PROJECT_STATUS, Progress, Segmented, Select, Skeleton, TASK_STATUS, Textarea } from '../../components/ui/core'
 import { Modal, useConfirm, useToast } from '../../components/ui/overlay'
 import { ProjectBadge } from '../../components/ui/ProjectBadge'
@@ -25,7 +26,7 @@ const COLUMN_GAP = 14
 function CardFace({ task, onOpen, handle }: { task: Task; onOpen?: () => void; handle?: ReactNode }) {
   const me = useMe()
   const people = useWorkspacePeople()
-  const owner = task.assigneeId ? { name: people.nameOf(task.assigneeId), hue: people.byId.get(task.assigneeId)?.hue ?? 30 } : undefined
+  const owner = people.avatarOf(task.assigneeId)
   const mine = !!task.assigneeId && task.assigneeId === me?.id
   return (
     <div className="kanban-card">
@@ -42,7 +43,7 @@ function CardFace({ task, onOpen, handle }: { task: Task; onOpen?: () => void; h
         <span className={cn('flex items-center gap-1 text-xs', task.dueDate && task.status !== 'ready' && daysUntil(task.dueDate) <= 0 ? 'text-danger' : 'text-muted')}>
           <CalendarDays size={12} />{task.status === 'ready' ? fmtDate(task.dueDate) : dueLabel(task.dueDate)}
         </span>
-        <Avatar user={owner} size={22} className={owner ? '' : 'avatar-empty'} />
+        <span className="relative z-10"><UserLink userId={task.assigneeId} label={owner ? `Open profile of ${owner.name}` : undefined} className="!rounded-full"><Avatar user={owner} size={22} className={owner ? '' : 'avatar-empty'} /></UserLink></span>
       </div>
     </div>
   )
@@ -271,7 +272,7 @@ export function ProjectDetail() {
                         <span className="hidden w-28 shrink-0 md:block"><Badge tone={TASK_STATUS[t.status].tone}>{TASK_STATUS[t.status].label}</Badge></span>
                         <span className="w-20 shrink-0 max-sm:hidden"><PriorityBadge value={t.priority} /></span>
                         <span className="w-16 shrink-0 text-right text-xs text-muted sm:w-24">{dueLabel(t.dueDate)}</span>
-                        <span className="shrink-0"><Avatar user={t.assigneeId ? { name: people.nameOf(t.assigneeId), hue: people.byId.get(t.assigneeId)?.hue ?? 30 } : undefined} size={24} /></span>
+                        <span className="flex shrink-0 items-center gap-1"><UserLink userId={t.assigneeId} label={`Open profile of ${people.nameOf(t.assigneeId ?? '')}`} className="!rounded-full"><Avatar user={people.avatarOf(t.assigneeId)} size={24} /></UserLink><DirectMessageButton userId={t.assigneeId} name={people.nameOf(t.assigneeId ?? '')} className="max-sm:hidden" /></span>
                       </motion.div>
                     ))}
                   </AnimatePresence>

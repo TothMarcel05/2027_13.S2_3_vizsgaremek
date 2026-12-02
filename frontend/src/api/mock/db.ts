@@ -246,6 +246,25 @@ const roles: T.Role[] = [
   { id: 'user', name: 'User', description: 'Standard account', locked: false, permissions: ['workspaces.read'] },
 ]
 
+/**
+ * Workspace roles. `workspaceId: null` marks the global default roles (read-only inside a workspace);
+ * anything else is a custom role that exists only in that workspace.
+ */
+export interface MockWorkspaceRole { id: string; workspaceId: string | null; name: string; permissions: string[] }
+export const WORKSPACE_PERMISSIONS: T.Permission[] = [
+  perm('workspace.manage', 'Manage workspace', 'Workspace'), perm('workspace.members.manage', 'Manage members', 'Workspace'),
+  perm('workspace.roles.manage', 'Manage roles', 'Workspace'), perm('invitation.manage', 'Manage invitations', 'Workspace'),
+  perm('project.create', 'Create projects', 'Projects'), perm('project.task.create', 'Create tasks', 'Projects'),
+  perm('storage.read', 'Read files', 'Storage'), perm('storage.write', 'Upload files', 'Storage'), perm('storage.share', 'Choose file visibility', 'Storage'),
+]
+const permKeys = (...keys: string[]) => WORKSPACE_PERMISSIONS.map((p) => p.key).filter((k) => keys.includes(k))
+const workspaceRoles: MockWorkspaceRole[] = [
+  { id: 'owner', workspaceId: null, name: 'Owner', permissions: WORKSPACE_PERMISSIONS.map((p) => p.key) },
+  { id: 'admin', workspaceId: null, name: 'Admin', permissions: permKeys('workspace.members.manage', 'workspace.roles.manage', 'invitation.manage', 'project.create', 'project.task.create', 'storage.read', 'storage.write', 'storage.share') },
+  { id: 'member', workspaceId: null, name: 'Member', permissions: permKeys('project.task.create', 'storage.read', 'storage.write') },
+  { id: 'viewer', workspaceId: null, name: 'Viewer', permissions: permKeys('storage.read') },
+]
+
 const sessions: T.Session[] = [
   { id: 's1', device: 'Chrome on Windows', location: 'Budapest, HU', lastActive: ago(0), current: true },
   { id: 's2', device: 'Safari on iPhone', location: 'Budapest, HU', lastActive: ago(0, 9), current: false },
@@ -254,7 +273,7 @@ const sessions: T.Session[] = [
 
 export function seed() {
   return structuredClone({
-    users, workspaces, members, projects, tasks, events, files, fileRoles, notifications, invitations, trash, permissions, roles, sessions,
+    users, workspaces, members, projects, tasks, events, files, fileRoles, notifications, invitations, trash, permissions, roles, workspaceRoles, sessions,
   })
 }
 export type Db = ReturnType<typeof seed>

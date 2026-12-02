@@ -56,7 +56,9 @@ export const apiWorkspaceService: WorkspaceService = {
       rename: can('workspace.manage'),
       remove: can('workspace.manage'),
       manageMembers: can('workspace.members.manage'),
-      viewRoles: can('workspace.roles.manage'),
+      // Any member may read the role list; only role managers may change it.
+      viewRoles: true,
+      manageRoles: can('workspace.roles.manage'),
       manageInvitations: can('invitation.manage'),
     }
   },
@@ -68,14 +70,43 @@ export const apiWorkspaceService: WorkspaceService = {
       .map((m) => ({
         userId: m.memberId, name: m.memberName, email: null, roleId: m.role,
         joinedAt: m.joinedAt && utc(m.joinedAt), hue: hueFrom(m.memberId),
+        avatarUrl: m.avatarUrl ?? null,
       }))
       .sort(byName)
   },
 
   async roles(id) {
-    const rows = await scoped<D.UserRoleResponseDto[]>(id, { method: 'GET', path: '/roles' })
-    return rows.map((r) => ({ id: r.roleId, name: r.roleName, assignable: r.roleName !== OWNER_ROLE })).sort(byName)
+    const rows = await scoped<D.UserRoleResponseDto[]>(id, { method: 'GET', path: `/workspaces/${id}/roles` })
+    return rows
+      .map((r) => ({ id: r.roleId, name: r.roleName, assignable: r.isDefault === false || r.roleName !== OWNER_ROLE, custom: r.isDefault === false }))
+      .sort(byName)
   },
+
+  async rolePermissions(id) {
+    const rows = await scoped<D.UserRoleResponseDto[]>(id, { method: 'GET', path: `/workspaces/${id}/roles` })
+    const roles = rows.map((r) => ({ id: r.roleId, name: r.roleName, permissions: r.permissions, isDefault: r.isDefault !== false }))
+    // Defaults first (Owner leading), then the workspace's own roles by name. System-level codes never apply here.
+    roles.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || Number(b.name === OWNER_ROLE) - Number(a.name === OWNER_ROLE) || a.name.localeCompare(b.name))
+    const keys = [...new Set(roles.flatMap((r) => r.permissions))].filter((k) => !k.startsWith('system.')).sort()
+    return { roles, permissions: keys.map((key) => ({ key, label: key, group: key.split('.')[0] })) }
+  },
+
+  async createRole(id, name) {
+    const body: D.CreateWorkspaceRoleDto = { name: name.trim(), permissions: [] }
+    await scoped(id, { method: 'POST', path: `/workspaces/${id}/roles`, body })
+  },
+
+  async saveRolePermissions(id, roles) {
+    const saved = (await apiWorkspaceService.rolePermissions(id)).roles
+    for (const r of roles) {
+      const before = saved.find((s) => s.id === r.id)
+      if (!before || r.isDefault || [...before.permissions].sort().join('|') === [...r.permissions].sort().join('|')) continue
+      const body: D.UpdateRolePermissionsDto = { permissions: r.permissions }
+      await scoped(id, { method: 'PUT', path: `/workspaces/${id}/roles/${r.id}/permissions`, body })
+    }
+  },
+
+  deleteRole: (id, roleId) => scoped<void>(id, { method: 'DELETE', path: `/workspaces/${id}/roles/${roleId}` }),
 
   async setRole(id, userId, roleId) {
     const body: D.WorkspaceMemberRoleChangeDto = { roleId }

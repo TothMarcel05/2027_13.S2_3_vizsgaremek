@@ -3,6 +3,7 @@ using PROTOTYPE_backend.Services.Storage;
 using Microsoft.Extensions.Logging;
 using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.Data;
+using PROTOTYPE_backend.DTOs.Admin;
 using PROTOTYPE_backend.DTOs.Workspace;
 using PROTOTYPE_backend.Models;
 using PROTOTYPE_backend.Services.Projects;
@@ -71,7 +72,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
             _context.Workspaces.Add(workspace);
 
             // Tulajdonos hozzáadása a WorkspaceMembers táblához Owner szerepkörrel
-            var ownerRole = await _context.AppRoles.AsNoTracking().FirstOrDefaultAsync(r => r.Name == "Owner");
+            var ownerRole = await _context.AppRoles.AsNoTracking().FirstOrDefaultAsync(r => r.Name == "Owner" && r.WorkspaceId == null);
             if (ownerRole != null)
             {
                 _context.WorkspaceMembers.Add(new WorkspaceMember
@@ -157,7 +158,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
             return await query
                 .Skip((page - 1) * limit)
                 .Take(limit)
-                .Select(p => new WorkspaceMemberResponseDto(p.WorkspaceId, p.UserId, p.User.Name, p.RoleId, p.JoinedAt))
+                .Select(p => new WorkspaceMemberResponseDto(p.WorkspaceId, p.UserId, p.User.Name, p.RoleId, p.JoinedAt, p.User.AvatarUrl))
                 .ToListAsync();
         }
 
@@ -352,7 +353,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
 
             // Az új tulajdonos "Owner", a korábbi tulajdonos "Admin" szerepkört kap.
             var roles = await _context.AppRoles.AsNoTracking()
-                .Where(r => r.Name == "Owner" || r.Name == "Admin")
+                .Where(r => r.WorkspaceId == null && (r.Name == "Owner" || r.Name == "Admin"))
                 .ToDictionaryAsync(r => r.Name, r => r.Id);
 
             membership.RoleId = roles["Owner"];
@@ -372,6 +373,136 @@ namespace PROTOTYPE_backend.Services.Workspaces
             return new WorkspaceOwnerChangeResponseDto(
                 workspace.Id, workspace.Name, newOwner.Id, newOwner.Name, membership.RoleId
             );
+        }
+
+        // ---- Munkaterület-specifikus szerepkörök ----
+
+        public async Task<List<UserRoleResponseDto>> GetWorkspaceRolesAsync(Guid workspaceId, bool isSystemAdmin)
+        {
+            if (!await _context.Workspaces.AnyAsync(w => w.Id == workspaceId && w.DeletedAt == null))
+                throw new KeyNotFoundException("A megadott munkaterület nem található.");
+
+            var roles = await _context.AppRoles.AsNoTracking()
+                .Where(r => r.WorkspaceId == null || r.WorkspaceId == workspaceId)
+                .OrderBy(r => r.WorkspaceId != null).ThenBy(r => r.Name)
+                .Select(r => new
+                {
+                    r.Id, r.Name, r.WorkspaceId,
+                    Permissions = r.Permissions.Select(p => p.Code).ToList()
+                })
+                .ToListAsync();
+
+            // Az alapértelmezett (globális) szerepkörök csak a globális adminnak szerkeszthetők
+            return roles.Select(r => new UserRoleResponseDto(
+                r.Id, r.Name, r.Permissions,
+                IsDefault: r.WorkspaceId == null,
+                IsReadOnly: r.WorkspaceId == null && !isSystemAdmin,
+                WorkspaceId: r.WorkspaceId)).ToList();
+        }
+
+        public async Task<UserRoleResponseDto> CreateWorkspaceRoleAsync(Guid callerId, bool isSystemAdmin, Guid workspaceId, AdminCreateRoleDto dto)
+        {
+            if (!await _context.Workspaces.AnyAsync(w => w.Id == workspaceId && w.DeletedAt == null))
+                throw new KeyNotFoundException("A megadott munkaterület nem található.");
+
+            var name = (dto.Name ?? string.Empty).Trim();
+            if (name.Length == 0 || name.Length > 100)
+                throw new ArgumentException("A szerepkör neve kötelező, legfeljebb 100 karakter lehet.");
+
+            // A név nem ütközhet sem a globális, sem a munkaterület többi szerepkörével
+            if (await _context.AppRoles.AnyAsync(r => r.Name == name && (r.WorkspaceId == null || r.WorkspaceId == workspaceId)))
+                throw new InvalidOperationException("Ez a szerepkör név már foglalt.");
+
+            var permissions = await ResolveCustomRolePermissionsAsync(callerId, isSystemAdmin, workspaceId, dto.Permissions);
+
+            var role = new AppRole
+            {
+                Id = Guid.NewGuid(),
+                WorkspaceId = workspaceId,
+                Name = name,
+                IsSystem = false,
+                CreatedAt = DateTime.UtcNow,
+                Permissions = permissions
+            };
+            _context.AppRoles.Add(role);
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Munkaterület-szerepkör létrehozva. WorkspaceId: {WorkspaceId}, RoleId: {RoleId}, RoleName: {RoleName}",
+                workspaceId, role.Id, role.Name);
+
+            return new UserRoleResponseDto(role.Id, role.Name, permissions.Select(p => p.Code).ToList(),
+                IsDefault: false, IsReadOnly: false, WorkspaceId: workspaceId);
+        }
+
+        public async Task UpdateWorkspaceRolePermissionsAsync(Guid callerId, bool isSystemAdmin, Guid workspaceId, Guid roleId, UpdateRolePermissionsDto dto)
+        {
+            var role = await LoadCustomRoleAsync(workspaceId, roleId, track: true);
+
+            // A szerkesztett szerepkör jelenlegi jogosultságait is le kell fednie a hívónak
+            if (!isSystemAdmin)
+                await _context.EnsureCallerCoversRolesAsync(callerId, workspaceId, null, roleId);
+
+            var permissions = await ResolveCustomRolePermissionsAsync(callerId, isSystemAdmin, workspaceId, dto.Permissions);
+
+            role.Permissions.Clear();
+            foreach (var permission in permissions) role.Permissions.Add(permission);
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Munkaterület-szerepkör jogosultságai frissítve. WorkspaceId: {WorkspaceId}, RoleId: {RoleId}, Jogosultságok: {@Permissions}",
+                workspaceId, roleId, permissions.Select(p => p.Code).ToList());
+        }
+
+        public async Task DeleteWorkspaceRoleAsync(Guid workspaceId, Guid roleId)
+        {
+            var role = await LoadCustomRoleAsync(workspaceId, roleId, track: true);
+
+            if (await _context.WorkspaceMembers.AnyAsync(m => m.RoleId == roleId)
+                || await _context.ProjectMembers.AnyAsync(m => m.RoleId == roleId))
+                throw new InvalidOperationException("A szerepkör nem törölhető, mert még van, akihez hozzá van rendelve.");
+
+            _context.AppRoles.Remove(role);
+            await _context.SaveChangesAsync();
+
+            _logger.LogWarning("Munkaterület-szerepkör törölve. WorkspaceId: {WorkspaceId}, RoleId: {RoleId}, RoleName: {RoleName}",
+                workspaceId, roleId, role.Name);
+        }
+
+        // Csak a munkaterület saját szerepköre szerkeszthető; a globális alapértelmezett szerepkör tiltott (403),
+        // másik munkaterület szerepköre pedig nem létezőnek számít (404).
+        private async Task<AppRole> LoadCustomRoleAsync(Guid workspaceId, Guid roleId, bool track)
+        {
+            var query = _context.AppRoles.Include(r => r.Permissions).AsQueryable();
+            var role = await query.FirstOrDefaultAsync(r => r.Id == roleId && (r.WorkspaceId == null || r.WorkspaceId == workspaceId))
+                ?? throw new KeyNotFoundException("A szerepkör nem található.");
+
+            if (role.WorkspaceId == null)
+                throw new UnauthorizedAccessException("Az alapértelmezett szerepkörök csak a globális adminisztrátorok számára szerkeszthetők.");
+
+            return role;
+        }
+
+        private async Task<List<Permission>> ResolveCustomRolePermissionsAsync(Guid callerId, bool isSystemAdmin, Guid workspaceId, List<string>? codes)
+        {
+            var requested = (codes ?? new List<string>()).Distinct().ToList();
+            if (requested.Any(c => c.StartsWith("system.", StringComparison.Ordinal)))
+                throw new ArgumentException("Munkaterületi szerepkörhöz rendszerszintű jogosultság nem adható.");
+
+            var permissions = await _context.Permissions.Where(p => requested.Contains(p.Code)).ToListAsync();
+            if (permissions.Count != requested.Count)
+                throw new ArgumentException("Ismeretlen jogosultságkód.");
+
+            if (!isSystemAdmin)
+            {
+                var callerPermissions = await _context.WorkspaceMembers
+                    .Where(m => m.WorkspaceId == workspaceId && m.UserId == callerId)
+                    .SelectMany(m => m.Role.Permissions.Select(p => p.Code))
+                    .ToListAsync();
+
+                if (requested.Except(callerPermissions).Any())
+                    throw new UnauthorizedAccessException("Nem adhatsz olyan jogosultságot, amellyel te magad nem rendelkezel.");
+            }
+
+            return permissions;
         }
 
         public async Task EnsureCanManageMemberAsync(Guid callerId, Guid workspaceId, Guid memberId, Guid? newRoleId = null)
@@ -401,10 +532,13 @@ namespace PROTOTYPE_backend.Services.Workspaces
                 return null;
             }
 
+            // Csak globális szerepkör vagy a munkaterület saját egyedi szerepköre osztható ki.
+            await _context.EnsureRoleAssignableInWorkspaceAsync(workspaceId, dto.roleId);
+
             // A tulajdonos szerepköre csak "Owner"-re állítható (pl. tulajdonosváltás után), egyébként nem módosítható.
             if (membership.Workspace.OwnerId == userId
                 && dto.roleId != membership.RoleId
-                && !await _context.AppRoles.AnyAsync(r => r.Id == dto.roleId && r.Name == "Owner"))
+                && !await _context.AppRoles.AnyAsync(r => r.Id == dto.roleId && r.Name == "Owner" && r.WorkspaceId == null))
             {
                 _logger.LogWarning("A tulajdonos szerepkörének módosítása elutasítva. WorkspaceId: {WorkspaceId}, UserId: {UserId}", workspaceId, userId);
                 throw new InvalidOperationException("A munkaterület tulajdonosának szerepköre nem módosítható. Előbb ruházd át a tulajdonjogot.");

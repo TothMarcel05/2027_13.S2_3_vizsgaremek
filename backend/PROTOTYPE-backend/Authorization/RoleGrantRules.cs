@@ -10,6 +10,16 @@ namespace PROTOTYPE_backend.Authorization
     /// </summary>
     public static class RoleGrantRules
     {
+        /// <summary>
+        /// Egy szerepkör csak akkor osztható ki a munkaterületen, ha globális alapértelmezett szerepkör,
+        /// vagy a munkaterület saját egyedi szerepköre. Más munkaterület szerepköre "nem létezőnek" számít.
+        /// </summary>
+        public static async Task EnsureRoleAssignableInWorkspaceAsync(this AppDbContext db, Guid workspaceId, Guid roleId)
+        {
+            if (!await db.AppRoles.AnyAsync(r => r.Id == roleId && (r.WorkspaceId == null || r.WorkspaceId == workspaceId)))
+                throw new ArgumentException("A megadott szerepkör nem létezik.");
+        }
+
         public static async Task EnsureCallerCoversRolesAsync(
             this AppDbContext db, Guid callerId, Guid workspaceId, Guid? projectId, params Guid[] roleIds)
         {
@@ -28,6 +38,8 @@ namespace PROTOTYPE_backend.Authorization
 
             foreach (var roleId in roleIds)
             {
+                await db.EnsureRoleAssignableInWorkspaceAsync(workspaceId, roleId);
+
                 var role = await db.AppRoles
                     .AsNoTracking()
                     .Where(r => r.Id == roleId)

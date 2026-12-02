@@ -576,6 +576,7 @@ namespace PROTOTYPE_backend.Services.Auth
 
             var roles = await _context.AppRoles
                 .AsNoTracking()
+                .Where(r => r.WorkspaceId == null)
                 .ToListAsync();
 
             return new RolesResultDto(roles.Select(r => r.Name).ToList());
@@ -606,7 +607,7 @@ namespace PROTOTYPE_backend.Services.Auth
 
             if (role != null) throw new InvalidOperationException("A megadott role már szerepel!");
 
-            var nameTaken = await _context.AppRoles.AnyAsync(r => r.Name == dto.Name);
+            var nameTaken = await _context.AppRoles.AnyAsync(r => r.Name == dto.Name && r.WorkspaceId == null);
             if (nameTaken) throw new InvalidOperationException("A megadott nevű role már szerepel!");
 
             var newRole = new AppRole
@@ -629,7 +630,7 @@ namespace PROTOTYPE_backend.Services.Auth
         public async Task<ModifyRoleResultDto> ModifyRoleAsync(Guid Id, ModifyRoleDto dto)
         {
             var role = await _context.AppRoles
-                .FirstOrDefaultAsync(r => r.Id == Id);
+                .FirstOrDefaultAsync(r => r.Id == Id && r.WorkspaceId == null);
 
             if (role == null) throw new KeyNotFoundException("A megadott role nem található!");
 
@@ -653,7 +654,7 @@ namespace PROTOTYPE_backend.Services.Auth
         public async Task<bool> RemoveRoleAsync(Guid roleId)
         {
             var role = await _context.AppRoles
-                .FirstOrDefaultAsync(r => r.Id == roleId);
+                .FirstOrDefaultAsync(r => r.Id == roleId && r.WorkspaceId == null);
 
             if (role == null) throw new KeyNotFoundException("A megadott role nem található!");
 
@@ -669,7 +670,7 @@ namespace PROTOTYPE_backend.Services.Auth
         {
             var role = await _context.AppRoles
                 .Include(p => p.Permissions)
-                .FirstOrDefaultAsync(r => r.Id == roleId);
+                .FirstOrDefaultAsync(r => r.Id == roleId && r.WorkspaceId == null);
 
             if (role == null) throw new KeyNotFoundException("Az adott role nem található!");
 

@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Crown, Lock, Mail, Send, UserMinus, Users } from 'lucide-react'
-import { workspaceService, type MemberRow, type RoleOption, type SentInvitation } from '../../api/workspaces'
+import { DirectMessageButton, UserLink } from '../../components/userProfileContext'
+import { RoleMatrix } from '../../components/RoleMatrix'
+import { workspaceKeys, workspaceService, type MemberRow, type RoleOption, type SentInvitation } from '../../api/workspaces'
 import type { ID } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { cn, fmtDate, timeAgo } from '../../lib/utils'
@@ -13,7 +16,7 @@ import { GeneralSettings } from './GeneralSettings'
 import { useWorkspaceAdmin } from './useWorkspaceAdmin'
 
 type Admin = ReturnType<typeof useWorkspaceAdmin>
-type Tab = 'members' | 'invitations' | 'general'
+type Tab = 'members' | 'invitations' | 'roles' | 'general'
 
 const roleName = (roles: RoleOption[] | undefined, id: ID | null) => roles?.find((r) => r.id === id)?.name
 
@@ -55,12 +58,13 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
         <AnimatePresence initial={false}>
           {members.data.map((m) => (
             <motion.li key={m.userId} layout exit={{ opacity: 0, x: 40 }} className="flex flex-wrap items-center gap-3 py-3">
-              <Avatar user={m} size={36} />
+              <UserLink userId={m.userId} label={`Open profile of ${m.name}`} className="!rounded-full"><Avatar user={m} size={36} /></UserLink>
               <div className="min-w-0 flex-1 basis-40">
-                <p className="truncate text-sm font-medium" title={m.name}>{m.name}{m.userId === myId && <span className="text-muted"> (you)</span>}</p>
+                <p className="truncate text-sm font-medium" title={m.name}><UserLink userId={m.userId} className="max-w-full truncate !rounded-sm">{m.name}</UserLink>{m.userId === myId && <span className="text-muted"> (you)</span>}</p>
                 <p className="truncate text-xs text-muted" title={m.email ?? undefined}>{m.email && `${m.email} · `}joined {fmtDate(m.joinedAt, { month: 'short', year: 'numeric' })}</p>
               </div>
               {roleControl(m)}
+              <DirectMessageButton userId={m.userId} name={m.name} />
               {/* Hidden rather than disabled; the invisible one keeps the role column aligned. */}
               {canManage && (
                 <Button size="sm" variant="ghost" icon={<UserMinus size={15} />} aria-label={`Remove ${m.name}`}
@@ -140,17 +144,46 @@ function Invitations({ admin, myId }: { admin: Admin; myId: ID | undefined }) {
   </>)
 }
 
+const DEFAULT_ROLE_HINT = 'Default roles can only be edited by global administrators'
+
+/** Default roles are locked; custom roles of this workspace are fully editable. */
+function Roles({ admin }: { admin: Admin }) {
+  const { workspace } = useWorkspace()
+  const canManage = admin.access.data?.manageRoles === true
+  const matrix = useQuery({
+    queryKey: workspaceKeys.rolePermissions(workspace.id), queryFn: () => workspaceService.rolePermissions(workspace.id),
+    enabled: canManage,
+  })
+  // A stable reference, so the matrix keeps unsaved toggles across unrelated re-renders.
+  const roles = useMemo(() => matrix.data?.roles.map((r) => ({ ...r, locked: r.isDefault, lockedHint: r.isDefault ? DEFAULT_ROLE_HINT : undefined, deletable: !r.isDefault })), [matrix.data])
+
+  if (admin.access.isPending) return <SkeletonGrid count={3} className="space-y-2" item="h-14" />
+  if (!canManage) return <section className="card p-5"><EmptyState icon={<Lock size={18} />} title="You can’t manage roles">Your role doesn’t allow editing roles and permissions.</EmptyState></section>
+  if (matrix.isError) return <ErrorState error={matrix.error} retry={() => matrix.refetch()} />
+  if (!matrix.data || !roles) return <SkeletonGrid count={6} className="space-y-2" item="h-12" />
+
+  return (
+    <RoleMatrix roles={roles} permissions={matrix.data.permissions}
+      onSave={(draft) => workspaceService.saveRolePermissions(workspace.id, draft)}
+      onCreate={(name) => workspaceService.createRole(workspace.id, name)}
+      onDelete={(role) => workspaceService.deleteRole(workspace.id, role.id)} />
+  )
+}
+
 export function WorkspaceSettings() {
   const { workspace } = useWorkspace()
   const myId = useMe()?.id
   const admin = useWorkspaceAdmin(workspace.id)
   const { access, members, invitations } = admin
   const [tab, setTab] = useState<Tab>('members')
-  const readOnly = access.data && !access.data.rename && !access.data.remove && !access.data.manageMembers && !access.data.manageInvitations
+  const readOnly = access.data && !access.data.rename && !access.data.remove && !access.data.manageMembers && !access.data.manageInvitations && !access.data.manageRoles
+  // The tab appears only for people who may manage roles; a stale selection falls back to Members.
+  const canManageRoles = access.data?.manageRoles === true
+  const active: Tab = tab === 'roles' && !canManageRoles ? 'members' : tab
 
   return (
     <div className="max-w-4xl">
-      <PageHeader eyebrow={workspace.name} title="Workspace settings" description="People, roles and invitations." />
+      <PageHeader eyebrow={workspace.name} title="Workspace settings" description="People, roles, permissions and invitations." />
       {readOnly && <p className="row-card mb-4 p-3 text-sm">You have view-only access to these settings.</p>}
       {access.isError && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -158,15 +191,18 @@ export function WorkspaceSettings() {
         </div>
       )}
       <div className="mb-5">
-        <Segmented label="Settings section" value={tab} onChange={setTab} options={[
-          { value: 'members', label: 'Members', count: members.data?.length }, { value: 'invitations', label: 'Invitations', count: invitations.data?.length }, { value: 'general', label: 'General' },
+        <Segmented label="Settings section" value={active} onChange={setTab} options={[
+          { value: 'members', label: 'Members', count: members.data?.length }, { value: 'invitations', label: 'Invitations', count: invitations.data?.length },
+          ...(canManageRoles ? [{ value: 'roles' as const, label: 'Roles & permissions' }] : []),
+          { value: 'general', label: 'General' },
         ]} />
       </div>
       <AnimatePresence mode="wait">
-        <motion.div key={tab} initial="hidden" animate="show" exit="exit" variants={MOTION.page} className="space-y-4">
-          {tab === 'members' && <Members admin={admin} myId={myId} onInvite={() => setTab('invitations')} />}
-          {tab === 'invitations' && <Invitations admin={admin} myId={myId} />}
-          {tab === 'general' && <GeneralSettings access={access.data} members={members.data ?? []} myId={myId} />}
+        <motion.div key={active} initial="hidden" animate="show" exit="exit" variants={MOTION.page} className="space-y-4">
+          {active === 'members' && <Members admin={admin} myId={myId} onInvite={() => setTab('invitations')} />}
+          {active === 'invitations' && <Invitations admin={admin} myId={myId} />}
+          {active === 'roles' && <Roles admin={admin} />}
+          {active === 'general' && <GeneralSettings access={access.data} members={members.data ?? []} myId={myId} />}
         </motion.div>
       </AnimatePresence>
     </div>

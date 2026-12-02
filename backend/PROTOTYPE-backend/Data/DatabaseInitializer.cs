@@ -15,6 +15,7 @@ public static class DatabaseInitializer
     private const string SchemaFile = "adatbázis.sql";
     private const string SeedFile = "seed.sql";
     private const string ProjectVisualMigrationFile = "migration_project_code_color.sql";
+    private const string RoleWorkspaceMigrationFile = "migration_role_workspace.sql";
 
     public static async Task InitializeAsync(IServiceProvider services, IHostEnvironment env)
     {
@@ -78,6 +79,16 @@ public static class DatabaseInitializer
             logger.LogInformation("A project tábla frissítése elkészült.");
         }
 
+        // 3/b. Munkaterület-specifikus szerepkörök: app_role.workspace_id oszlop pótlása
+        if (await RoleWorkspaceIsOutdatedAsync(conn))
+        {
+            if (databaseDir == null)
+                throw new InvalidOperationException($"Az app_role tábla elavult, és a '{RoleWorkspaceMigrationFile}' fájlt tartalmazó 'database' mappa nem található.");
+
+            logger.LogWarning("Elavult app_role tábla (workspace_id): frissítés ({File}).", RoleWorkspaceMigrationFile);
+            await RunScriptAsync(conn, Path.Combine(databaseDir, RoleWorkspaceMigrationFile));
+        }
+
         // 4. Tesztadatok csak akkor, ha az app_user tábla létezik és üres
         var hasUserTable = await ScalarAsync(conn,
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'app_user';") > 0;
@@ -115,6 +126,16 @@ public static class DatabaseInitializer
                  + (SELECT COUNT(*) FROM information_schema.table_constraints
                     WHERE table_schema = DATABASE() AND table_name = 'project'
                       AND constraint_name IN ('chk_project_code', 'chk_project_color'));") < 4;
+    }
+
+    private static async Task<bool> RoleWorkspaceIsOutdatedAsync(MySqlConnection conn)
+    {
+        if (await ScalarAsync(conn,
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'app_role';") == 0)
+            return false;
+
+        return await ScalarAsync(conn,
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'app_role' AND column_name = 'workspace_id';") == 0;
     }
 
     private static async Task<long> ScalarAsync(MySqlConnection conn, string sql)
