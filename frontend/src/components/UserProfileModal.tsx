@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
+import { publicProfileKey, userApi } from '../api/users'
 import { Copy, MessageSquare, Pencil } from 'lucide-react'
 import { workspaceKeys, workspaceService } from '../api/workspaces'
 import { useMe, useWorkspace } from '../lib/data'
 import { fmtDate, hueFrom } from '../lib/utils'
 import { useProjects, useTasksByProject, useWorkspacePeople } from '../features/projects/hooks'
-import { Avatar, Badge, Button } from './ui/core'
+import { Avatar, Badge, Button, ProfileBio } from './ui/core'
 import { Modal, useToast } from './ui/overlay'
 import { useOpenDirectMessage, type ProfileTarget } from './userProfileContext'
 
@@ -25,6 +26,8 @@ export function UserProfileModal({ target, onClose }: { target: ProfileTarget | 
   const roles = useQuery({ queryKey: workspaceKeys.roles(workspace.id), queryFn: () => workspaceService.roles(workspace.id), enabled: open, retry: false })
 
   const isMe = !!userId && userId === me?.id
+  // Fresh on every open. Suspended or deleted accounts answer 404, so the caller's copy is the fallback.
+  const profile = useQuery({ queryKey: publicProfileKey(userId ?? ''), queryFn: () => userApi.publicProfile(userId!), enabled: !!userId && !isMe, retry: false, staleTime: 0 })
   const member = userId ? people.byId.get(userId) : undefined
   const name = (isMe ? me?.name : member?.name) ?? target?.hint?.name ?? 'Former member'
   const email = (isMe ? me?.email : member?.email) ?? null
@@ -32,6 +35,9 @@ export function UserProfileModal({ target, onClose }: { target: ProfileTarget | 
   const hue = member?.hue ?? me?.hue ?? hueFrom(userId ?? '')
   const roleName = userId === workspace.ownerId ? 'Owner' : member ? roles.data?.find((r) => r.id === member.roleId)?.name : undefined
   const joined = member?.joinedAt ?? null
+  const bio = isMe ? me?.bio : profile.data ? profile.data.bio : member?.bio ?? target?.hint?.bio
+  // The admin table lists people from every workspace; a direct message only works inside this one.
+  const canMessage = !!member || !target?.hint?.fromAdmin
 
   // The client has no project member list, so a shared project is one where the person holds tasks.
   const shared = (projects.data ?? []).filter((p) => !!userId && (tasks.byProject.get(p.id) ?? []).some((t) => t.assigneeId === userId))
@@ -43,7 +49,7 @@ export function UserProfileModal({ target, onClose }: { target: ProfileTarget | 
 
   return (
     <Modal open={open} onClose={onClose} title="Profile"
-      footer={userId && (isMe
+      footer={userId && (isMe || canMessage) && (isMe
         ? <Button variant="primary" icon={<Pencil size={15} />} onClick={() => { onClose(); navigate('/profile') }}>Edit profile</Button>
         : <Button variant="primary" icon={<MessageSquare size={15} />} onClick={() => { onClose(); openDm(userId) }}>Send direct message</Button>)}>
       <div className="flex flex-col items-center gap-2 text-center">
@@ -60,6 +66,12 @@ export function UserProfileModal({ target, onClose }: { target: ProfileTarget | 
           {joined && <span className="text-xs text-muted">Joined {fmtDate(joined, { month: 'long', year: 'numeric' })}</span>}
         </div>
       </div>
+      {bio?.trim() && (
+      <div>
+        <p className="label mb-2.75">Bio</p>
+        <ProfileBio bio={bio} />
+      </div>
+      )}
       <div>
         <p className="label mb-1.5">Projects</p>
         {open && tasks.isPending && !!projects.data?.length ? <p className="text-sm text-muted">Loading…</p>

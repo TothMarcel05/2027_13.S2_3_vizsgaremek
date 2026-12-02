@@ -34,6 +34,11 @@ public partial class AppUser
     public string? AvatarUrl { get; set; }
 
     /// <summary>
+    /// Rövid bemutatkozás
+    /// </summary>
+    public string? Bio { get; set; }
+
+    /// <summary>
     /// Létrehozás ideje
     /// </summary>
     public DateTime CreatedAt { get; set; }

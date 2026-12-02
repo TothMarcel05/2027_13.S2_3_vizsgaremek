@@ -10473,4 +10473,15 @@
 </g>
 <path fill-rule="nonzero" fill="rgb(40%, 40%, 40%)" fill-opacity="1" d="M 1135.84375 420.378906 L 1140.378906 422.929688 L 1135.84375 425.480469 Z M 1135.84375 420.378906 "/>
 <path fill-rule="nonzero" fill="rgb(59.607843%, 74.901961%, 85.490196%)" fill-opacity="1" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" stroke="rgb(70%, 70%, 70%)" stroke-opacity="1" stroke-miterlimit="10" d="M 163.501194 297.500705 C 163.501194 301.917318 159.918294 305.500217 155.501682 305.500217 L 8.499457 305.500217 C 4.082845 305.500217 0.499946 301.917318 0.499946 297.500705 Z M 163.501194 297.500705 " transform="matrix(0.566929, 0, 0, 0.566929, 1052.220472, 260.787402)"/>
+<g id="app_user-bio-row">
+<path d="M37.7,229.2 H143.2 V243 H37.7 Z" fill="#ffffff"/>
+<path d="M42.9,234.5 L45.1,236.7 L42.9,238.9 L40.7,236.7 Z" fill="#ffffff" stroke="#80b6bd" stroke-width="0.7"/>
+<text x="47" y="239" font-family="Tahoma, 'DejaVu Sans', Verdana, sans-serif" font-size="6.2" fill="#000000">bio VARCHAR(500)</text>
+<path d="M37.7,243 H143.2 V255.5 H37.7 Z" fill="#c4c4c4"/>
+<text x="41" y="251.6" font-family="Tahoma, 'DejaVu Sans', Verdana, sans-serif" font-size="6.2" font-weight="bold" fill="#ffffff">Indexes</text>
+<path d="M135.2,246.9 L139.2,249.3 L135.2,251.7 Z" fill="#666666"/>
+<path d="M37.7,255.5 H143.2 V256.5 Q143.2,260 139.7,260 H41.2 Q37.7,260 37.7,256.5 Z" fill="#98bfda"/>
+<path d="M37.6,229.8 V256.5 Q37.6,260 41.2,260 H139.7 Q143.3,260 143.3,256.5 V229.8" fill="none" stroke="#b0b0b0" stroke-width="0.6"/>
+<path d="M64.2,260 V265 M90.4,260 V265 M117.2,260 V265 M61.9,262 H66.5 M61.9,264.5 H66.5 M88.1,262 H92.7 M88.1,264.5 H92.7 M114.9,262.6 H119.5 M114.9,265 H119.5" fill="none" stroke="#000000" stroke-width="0.6"/>
+</g>
 </svg>

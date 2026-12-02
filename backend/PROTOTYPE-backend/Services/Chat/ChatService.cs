@@ -185,7 +185,7 @@ namespace PROTOTYPE_backend.Services.Chat
                         ))
                         .FirstOrDefault(),
                     m.Room.ChatRoomMembers
-                        .Select(x => new ChatRoomMemberDto(x.UserId, x.User.Name, x.User.AvatarUrl))
+                        .Select(x => new ChatRoomMemberDto(x.UserId, x.User.Name, x.User.AvatarUrl, x.User.Bio))
                         .ToList(),
                     m.Room.Project != null ? m.Room.Project.Code : null,
                     m.Room.Project != null ? m.Room.Project.Color : null
@@ -366,7 +366,7 @@ namespace PROTOTYPE_backend.Services.Chat
             var members = await _context.ChatRoomMembers
                 .AsNoTracking()
                 .Where(m => m.RoomId == room.Id)
-                .Select(m => new ChatRoomMemberDto(m.UserId, m.User.Name, m.User.AvatarUrl))
+                .Select(m => new ChatRoomMemberDto(m.UserId, m.User.Name, m.User.AvatarUrl, m.User.Bio))
                 .ToListAsync();
 
             var project = room.ProjectId == null
