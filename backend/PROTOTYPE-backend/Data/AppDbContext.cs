@@ -510,6 +510,10 @@ public partial class AppDbContext : DbContext
                 .HasComment("Csatlakozás ideje")
                 .HasColumnType("timestamp")
                 .HasColumnName("joined_at");
+            entity.Property(e => e.LastReadAt)
+                .HasComment("Az utolsó elolvasott üzenet ideje")
+                .HasColumnType("timestamp")
+                .HasColumnName("last_read_at");
 
             entity.HasOne(d => d.Room).WithMany(p => p.ChatRoomMembers)
                 .HasForeignKey(d => d.RoomId)

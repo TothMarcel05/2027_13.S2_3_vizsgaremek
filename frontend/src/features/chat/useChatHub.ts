@@ -1,5 +1,5 @@
 /** The SignalR connection to `/hubs/chat`. The hub only pushes; sending and deleting go through REST. */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr'
 import { API_BASE, sessionStore } from '../../api/client'
 import { userApi } from '../../api/users'
@@ -10,11 +10,13 @@ const HUB_URL = `${API_BASE.replace(/\/api\/?$/, '')}/hubs/chat`
 const RETRY_MS = 15_000
 
 export interface ChatHubHandlers {
-  onMessage: (message: ChatMessage) => void
-  onDeleted: (event: MessageDeletedEvent) => void
-  onRoom: (event: RoomCreatedEvent) => void
+  onMessage?: (message: ChatMessage) => void
+  onDeleted?: (event: MessageDeletedEvent) => void
+  onRoom?: (event: RoomCreatedEvent) => void
+  /** The user read a room, here or in another tab. */
+  onRead?: () => void
   /** Events may have been missed: reload what is on screen. */
-  onResync: () => void
+  onResync?: () => void
 }
 
 function isExpired(token: string) {
@@ -34,53 +36,88 @@ async function accessToken(): Promise<string> {
   return sessionStore.get()?.accessToken ?? ''
 }
 
+type Subscriber = { handlers: () => ChatHubHandlers }
+
+const subscribers = new Set<Subscriber>()
+let isLive = false
+let disconnect: (() => void) | null = null
+const liveListeners = new Set<() => void>()
+
+function watchLive(listener: () => void) {
+  liveListeners.add(listener)
+  return () => void liveListeners.delete(listener)
+}
+
+const each = (run: (subscriber: Subscriber) => void) => subscribers.forEach(run)
+
+function setAllLive(live: boolean) {
+  isLive = live
+  liveListeners.forEach((listener) => listener())
+}
+
+/** Opens the one shared connection and returns how to close it. */
+function connect() {
+  const connection = new HubConnectionBuilder()
+    .withUrl(HUB_URL, { accessTokenFactory: accessToken })
+    .withAutomaticReconnect()
+    .configureLogging(LogLevel.None)
+    .build()
+  let stopped = false
+  let retry: number | undefined
+
+  connection.on('ReceiveMessage', (dto: ChatMessageDto) => each((s) => s.handlers().onMessage?.(toChatMessage(dto))))
+  connection.on('MessageDeleted', (event: MessageDeletedEvent) => each((s) => s.handlers().onDeleted?.(event)))
+  connection.on('RoomCreated', (event: RoomCreatedEvent) => each((s) => s.handlers().onRoom?.(event)))
+  connection.on('RoomRead', () => each((s) => s.handlers().onRead?.()))
+
+  const connected = () => {
+    setAllLive(true)
+    each((s) => s.handlers().onResync?.())
+  }
+  const start = async () => {
+    if (stopped || connection.state !== HubConnectionState.Disconnected) return
+    try {
+      await connection.start()
+      if (stopped) await connection.stop()
+      else connected()
+    } catch {
+      if (!stopped) retry = window.setTimeout(() => void start(), RETRY_MS)
+    }
+  }
+  connection.onreconnecting(() => { if (!stopped) setAllLive(false) })
+  connection.onreconnected(connected)
+  connection.onclose(() => {
+    if (stopped) return
+    setAllLive(false)
+    retry = window.setTimeout(() => void start(), RETRY_MS)
+  })
+  void start()
+
+  return () => {
+    stopped = true
+    setAllLive(false)
+    window.clearTimeout(retry)
+    void connection.stop()
+  }
+}
+
 /** Resolves to whether live updates are arriving. While they aren't, the caller polls. */
 export function useChatHub(handlers: ChatHubHandlers): boolean {
-  const [live, setLive] = useState(false)
+  const live = useSyncExternalStore(watchLive, () => isLive)
   const latest = useRef(handlers)
   useEffect(() => { latest.current = handlers })
 
   useEffect(() => {
     if (!CHAT_AVAILABLE) return
-    const connection = new HubConnectionBuilder()
-      .withUrl(HUB_URL, { accessTokenFactory: accessToken })
-      .withAutomaticReconnect()
-      .configureLogging(LogLevel.None)
-      .build()
-    let stopped = false
-    let retry: number | undefined
-
-    connection.on('ReceiveMessage', (dto: ChatMessageDto) => latest.current.onMessage(toChatMessage(dto)))
-    connection.on('MessageDeleted', (event: MessageDeletedEvent) => latest.current.onDeleted(event))
-    connection.on('RoomCreated', (event: RoomCreatedEvent) => latest.current.onRoom(event))
-
-    const connected = () => {
-      setLive(true)
-      latest.current.onResync()
-    }
-    const start = async () => {
-      if (stopped || connection.state !== HubConnectionState.Disconnected) return
-      try {
-        await connection.start()
-        if (stopped) await connection.stop()
-        else connected()
-      } catch {
-        if (!stopped) retry = window.setTimeout(() => void start(), RETRY_MS)
-      }
-    }
-    connection.onreconnecting(() => setLive(false))
-    connection.onreconnected(connected)
-    connection.onclose(() => {
-      if (stopped) return
-      setLive(false)
-      retry = window.setTimeout(() => void start(), RETRY_MS)
-    })
-    void start()
+    const subscriber: Subscriber = { handlers: () => latest.current }
+    subscribers.add(subscriber)
+    disconnect ??= connect()
 
     return () => {
-      stopped = true
-      window.clearTimeout(retry)
-      void connection.stop()
+      subscribers.delete(subscriber)
+      if (subscribers.size) return
+      disconnect?.()
+      disconnect = null
     }
   }, [])
 

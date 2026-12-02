@@ -294,6 +294,27 @@ export interface ChatRoom {
   members: ChatRoomMember[]
 }
 
+/** `GET /chat/unread`: everything unread in the rooms the user belongs to, across workspaces. */
+export interface ChatUnreadSummary {
+  totalCount: number
+  rooms: { roomId: ID; unreadCount: number }[]
+  /** The newest unread messages, latest first; the server caps the list. */
+  messages: ChatUnreadMessage[]
+}
+
+export interface ChatUnreadMessage {
+  messageId: ID
+  roomId: ID
+  workspaceId: ID
+  roomType: number
+  /** Null for a direct room, which the sender's name identifies. */
+  roomName: string | null
+  senderName: string | null
+  senderAvatarUrl: string | null
+  preview: string
+  createdAt: string
+}
+
 export interface NewChatRoom {
   name: string
   kind: Exclude<ChatRoomKind, 'direct'>
