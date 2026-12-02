@@ -239,6 +239,7 @@ on('GET', '/files/:id/download', ({ p }) => {
 /* notifications */
 on('GET', '/notifications', () => db.notifications)
 on('POST', '/notifications/read-all', () => { db.notifications.forEach((n) => { n.read = true }) })
+on('DELETE', '/notifications/:id', ({ p }) => { db.notifications = without(db.notifications, p[0]) })
 on('POST', '/notifications/:id/read', ({ p }) => { find(db.notifications, p[0]).read = true })
 
 /* trash */
