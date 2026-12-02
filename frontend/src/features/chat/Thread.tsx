@@ -5,7 +5,7 @@ import { ArrowLeft, CornerUpLeft, FileText, MessagesSquare, Paperclip, SendHoriz
 import { ApiError } from '../../api/client'
 import { chatApi } from '../../api/services'
 import type { ChatMessage, ChatRoom, FileNode, ID } from '../../api/types'
-import { useMe, useWorkspace } from '../../lib/data'
+import { useMe } from '../../lib/data'
 import { cn, fmtDate, fmtTime, hueFrom, sameDay } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Avatar, Button, EmptyState, ErrorState, Skeleton } from '../../components/ui/core'
@@ -34,11 +34,10 @@ interface Props {
 }
 
 export function Thread({ room, history, onBack, onChanged }: Props) {
-  const { workspace } = useWorkspace()
   const me = useMe()
   const toast = useToast()
   const confirm = useConfirm()
-  const access = useStorageAccess(workspace.id)
+  const access = useStorageAccess(room.workspaceId)
   const { messages } = history
   const [text, setText] = useState('')
   const [files, setFiles] = useState<FileNode[]>([])
@@ -181,12 +180,12 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
                     <motion.div className={cn('msg', mine && 'msg-mine', flash === m.id && 'msg-flash', grouped ? 'mt-1' : 'mt-4')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={MOTION.spring}>
                       <span className="msg-avatar">{!grouped && <UserLink userId={m.senderId} hint={{ name: m.senderName, avatarUrl: m.senderAvatarUrl }} label={`Open profile of ${mine ? 'yourself' : senderOf(m)}`} className="!rounded-full"><Avatar user={{ name: senderOf(m), hue: hueFrom(m.senderId ?? ''), avatarUrl: mine ? me?.avatarUrl ?? m.senderAvatarUrl : m.senderAvatarUrl }} size={32} /></UserLink>}</span>
                       <div className="msg-body">
-                        {!grouped && <p className="msg-meta"><UserLink userId={m.senderId} hint={{ name: m.senderName, avatarUrl: m.senderAvatarUrl }} className="!rounded-sm"><strong>{mine ? 'You' : senderOf(m)}</strong></UserLink><span>{fmtTime(m.createdAt)}</span></p>}
+                        {!grouped && <p className="msg-meta"><UserLink userId={m.senderId} hint={{ name: m.senderName, avatarUrl: m.senderAvatarUrl }} className="!rounded-sm"><strong>{mine ? 'You' : senderOf(m)}</strong></UserLink>{m.isSystemAdmin && <span className="rounded-full border border-line bg-sand px-2 text-[0.68rem] font-medium leading-4 text-muted">Rendszer adminisztrátor</span>}<span>{fmtTime(m.createdAt)}</span></p>}
                         {m.parentId && (parent
                           ? <button type="button" className="reply-quote" onClick={() => jumpTo(parent.id)}><strong>{senderOf(parent)}:</strong> {snippet(parent)}</button>
                           : <span className="reply-quote">Reply to {history.hasOlder ? 'an earlier' : 'a deleted'} message</span>)}
                         {m.text && <p className="bubble" title={fmtTime(m.createdAt)}>{m.text}</p>}
-                        {m.attachments.length > 0 && <div className="mt-1.5 flex flex-wrap items-start gap-2">{m.attachments.map((a) => <AttachmentCard key={a.id} workspaceId={workspace.id} attachment={a} />)}</div>}
+                        {m.attachments.length > 0 && <div className="mt-1.5 flex flex-wrap items-start gap-2">{m.attachments.map((a) => <AttachmentCard key={a.id} workspaceId={room.workspaceId} attachment={a} />)}</div>}
                       </div>
                       <div className="msg-actions">
                         <button type="button" className="icon-btn !size-7" onClick={() => reply(m)} aria-label={`Reply to ${senderOf(m)}`} title="Reply"><CornerUpLeft size={14} /></button>
@@ -219,7 +218,7 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
         )}
         <div className="flex items-end gap-1.5 p-1.5">
           <Button variant="ghost" icon={<Paperclip size={17} />} aria-label="Attach files from Files" disabled={!access.data?.read || sending}
-            title={access.data && !access.data.read ? 'You don’t have access to this workspace’s files' : 'Attach from Files'} onClick={() => setPicking(true)} />
+            title={access.isError || (access.data && !access.data.read) ? 'You don’t have access to this workspace’s files' : 'Attach from Files'} onClick={() => setPicking(true)} />
           <textarea ref={input} rows={1} aria-label={`Message ${title}`} placeholder={`Message ${title}`} className="composer-input" maxLength={MAX_LENGTH}
             value={text} readOnly={sending} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -229,7 +228,7 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
           <Button type="submit" variant="primary" icon={<SendHorizontal size={16} />} aria-label="Send message" loading={sending} disabled={!canSend} />
         </div>
       </motion.form>
-      {picking && <StoragePicker workspaceId={workspace.id} selected={files} onClose={() => setPicking(false)} onPick={(next) => { setFiles(next); setPicking(false) }} />}
+      {picking && <StoragePicker workspaceId={room.workspaceId} selected={files} onClose={() => setPicking(false)} onPick={(next) => { setFiles(next); setPicking(false) }} />}
     </section>
   )
 }

@@ -299,4 +299,71 @@ public class ChatTests : ApiTestBase
 
         await AssertError(res, HttpStatusCode.NotFound, "NEM_TALALHATO");
     }
+
+    // ---------- Rendszeradminisztrátor ----------
+
+    [Fact]
+    public async Task SystemAdmin_DirectMessage_AcrossWorkspaces_IsVisibleAndAnswerable()
+    {
+        var ws = await CreateOwnerWithWorkspaceAsync();
+        var other = await CreateOwnerWithWorkspaceAsync();
+        var admin = await AdminAsync();
+
+        // Az admin olyan munkaterületről ír, amelynek a címzett nem tagja.
+        var open = await admin.PostAsync($"/api/chat/rooms/direct?workspaceId={other.WorkspaceId}&targetUserId={ws.Owner.Id}", null);
+        Assert.Equal(HttpStatusCode.OK, open.StatusCode);
+        var roomId = (await ReadJson(open)).GetProperty("id").GetGuid();
+        var url = $"/api/chat/rooms/{roomId}/messages";
+
+        var sent = await admin.PostAsJsonAsync(url, new { roomId, messageText = "Üdv" });
+        Assert.Equal(HttpStatusCode.Created, sent.StatusCode);
+        Assert.True((await ReadJson(sent)).GetProperty("isSystemAdmin").GetBoolean());
+
+        // A címzett a saját munkaterületén látja a szobát, és válaszolhat.
+        var user = WithToken(ws.Token);
+        var rooms = await ReadJson(await user.GetAsync($"/api/chat/rooms?workspaceId={ws.WorkspaceId}"));
+        var room = rooms.EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == roomId);
+        Assert.True(room.GetProperty("lastMessage").GetProperty("isSystemAdmin").GetBoolean());
+
+        var reply = await user.PostAsJsonAsync(url, new { roomId, messageText = "Szia" });
+        Assert.Equal(HttpStatusCode.Created, reply.StatusCode);
+        Assert.False((await ReadJson(reply)).GetProperty("isSystemAdmin").GetBoolean());
+
+        var history = await ReadJson(await user.GetAsync(url));
+        Assert.Equal(new[] { true, false }.OrderBy(x => x), history.EnumerateArray().Select(m => m.GetProperty("isSystemAdmin").GetBoolean()).OrderBy(x => x));
+
+        // A címzett is ugyanazt a szobát kapja vissza.
+        var again = await user.PostAsync($"/api/chat/rooms/direct?workspaceId={ws.WorkspaceId}&targetUserId={TestData.AdminId}", null);
+        Assert.Equal(roomId, (await ReadJson(again)).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task SystemAdmin_NonMember_CanListReadAndSend_InGroupRoom()
+    {
+        var (ws, roomId) = await CreateGroupRoomAsync();
+        var admin = await AdminAsync();
+        var url = $"/api/chat/rooms/{roomId}/messages";
+
+        var rooms = await ReadJson(await admin.GetAsync($"/api/chat/rooms?workspaceId={ws.WorkspaceId}"));
+        Assert.Contains(rooms.EnumerateArray(), r => r.GetProperty("id").GetGuid() == roomId);
+
+        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync(url, new { roomId, messageText = "Admin" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
+    public async Task SystemAdmin_CannotReadOrSend_InOthersDirectRoom()
+    {
+        var ws = await CreateOwnerWithWorkspaceAsync();
+        var other = await RegisterUserAsync("dm");
+        await AddMemberAsync(ws, other, TestData.RoleMember);
+        var open = await WithToken(ws.Owner.Token).PostAsync(
+            $"/api/chat/rooms/direct?workspaceId={ws.WorkspaceId}&targetUserId={other.Id}", null);
+        var roomId = (await ReadJson(open)).GetProperty("id").GetGuid();
+        var admin = await AdminAsync();
+        var url = $"/api/chat/rooms/{roomId}/messages";
+
+        await AssertError(await admin.GetAsync(url), HttpStatusCode.Forbidden, "NINCS_JOGOSULTSAG");
+        await AssertError(await admin.PostAsJsonAsync(url, new { roomId, messageText = "x" }), HttpStatusCode.Forbidden, "NINCS_JOGOSULTSAG");
+    }
 }
