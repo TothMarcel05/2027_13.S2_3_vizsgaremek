@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Search, Users } from 'lucide-react'
-import { chatApi } from '../../api/services'
+import { adminApi, chatApi } from '../../api/services'
 import { workspaceKeys, workspaceService, type MemberRow } from '../../api/workspaces'
 import type { ChatRoom, ChatRoomKind, ID, NewChatRoom } from '../../api/types'
 import { useMe, useWorkspace } from '../../lib/data'
@@ -14,15 +14,26 @@ import { ProjectPicker } from './ProjectPicker'
 
 const MAX_ROOM_NAME = 255
 
-/** The other people in the workspace: only they can be added to a room. */
-function MemberPicker({ selected, onToggle, multiple }: { selected: ID[]; onToggle: (id: ID) => void; multiple: boolean }) {
+type Person = Pick<MemberRow, 'userId' | 'name' | 'avatarUrl' | 'hue'>
+
+/** A system admin may message any active account, not only people in this workspace. */
+async function everyone(): Promise<Person[]> {
+  const { items } = await adminApi.users({ page: 1, pageSize: Number.MAX_SAFE_INTEGER })
+  return items.filter((u) => u.active).map((u) => ({ userId: u.id, name: u.name, avatarUrl: u.avatarUrl, hue: u.hue }))
+}
+
+/** The other people who can be picked: workspace members, or with `anyone` every account (direct messages by a system admin). */
+function MemberPicker({ selected, onToggle, multiple, anyone = false }: { selected: ID[]; onToggle: (id: ID) => void; multiple: boolean; anyone?: boolean }) {
   const { workspace } = useWorkspace()
   const me = useMe()
   const [search, setSearch] = useState('')
-  const query = useQuery({ queryKey: workspaceKeys.members(workspace.id), queryFn: () => workspaceService.members(workspace.id) })
+  const query = useQuery<Person[]>({
+    queryKey: anyone ? ['chat', 'everyone'] : workspaceKeys.members(workspace.id),
+    queryFn: anyone ? everyone : () => workspaceService.members(workspace.id),
+  })
   if (query.isPending) return <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />
-  const others: MemberRow[] = query.data.filter((m) => m.userId !== me?.id)
+  const others = query.data.filter((m) => m.userId !== me?.id)
   if (!others.length) return <EmptyState icon={<Users size={18} />} title="No one else is here yet">Invite people from the Workspace screen first.</EmptyState>
   const rows = others.filter((m) => m.name.toLowerCase().includes(search.trim().toLowerCase()))
   return (
@@ -52,6 +63,7 @@ interface ModalProps {
 
 export function NewDirectModal({ onClose, onOpened }: ModalProps) {
   const { workspace } = useWorkspace()
+  const me = useMe()
   const [target, setTarget] = useState<ID | null>(null)
   const open = useMutation({ mutationFn: (userId: ID) => chatApi.directRoom(workspace.id, userId), onSuccess: onOpened })
   const submit = () => { if (target && !open.isPending) open.mutate(target) }
@@ -61,7 +73,7 @@ export function NewDirectModal({ onClose, onOpened }: ModalProps) {
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" disabled={!target} loading={open.isPending}>Open chat</Button>
       </>}>
-      <MemberPicker selected={target ? [target] : []} onToggle={setTarget} multiple={false} />
+      <MemberPicker selected={target ? [target] : []} onToggle={setTarget} multiple={false} anyone={me?.systemRole === 'super_admin'} />
       <FormError error={open.error} />
     </Modal>
   )

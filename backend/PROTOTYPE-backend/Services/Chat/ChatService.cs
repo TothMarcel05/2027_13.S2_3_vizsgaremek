@@ -10,6 +10,9 @@ namespace PROTOTYPE_backend.Services.Chat
 {
     public class ChatService : IChatService
     {
+        private const sbyte SystemAdminRole = 2; // app_user.global_role
+        private const sbyte DirectRoomType = 1;
+
         private readonly AppDbContext _context;
         private readonly ILogger<ChatService> _logger;
 
@@ -104,8 +107,13 @@ namespace PROTOTYPE_backend.Services.Chat
         // 2. DIRECT (1:1) SZOBA KERESÉSE VAGY LÉTREHOZÁSA
         public async Task<ChatRoomDto> GetOrCreateDirectRoomAsync(Guid userId, Guid workspaceId, Guid targetUserId)
         {
+            // Rendszeradminnal folytatott privát beszélgetés nem kötődik munkaterülethez.
+            var initiatorIsAdmin = await IsSystemAdminAsync(userId);
+            var isGlobal = initiatorIsAdmin || await IsSystemAdminAsync(targetUserId);
+
             var existingRoomId = await _context.ChatRoomMembers
-                .Where(m => m.Room.WorkspaceId == workspaceId && m.Room.Type == 1 && (m.UserId == userId || m.UserId == targetUserId))
+                .Where(m => (isGlobal || m.Room.WorkspaceId == workspaceId) && m.Room.Type == DirectRoomType
+                    && (m.UserId == userId || m.UserId == targetUserId))
                 .GroupBy(m => m.RoomId)
                 .Where(g => g.Count() == 2)
                 .Select(g => g.Key)
@@ -120,7 +128,10 @@ namespace PROTOTYPE_backend.Services.Chat
             if (!await _context.Workspaces.AnyAsync(w => w.Id == workspaceId))
                 throw new KeyNotFoundException("A megadott munkaterület nem található.");
 
-            await EnsureUsersBelongToWorkspaceAsync(workspaceId, new List<Guid> { targetUserId });
+            if (!initiatorIsAdmin)
+                await EnsureUsersBelongToWorkspaceAsync(workspaceId, new List<Guid> { targetUserId });
+            else if (!await _context.AppUsers.AnyAsync(u => u.Id == targetUserId && u.DeletedAt == null))
+                throw new KeyNotFoundException("A megadott felhasználó nem található.");
 
             var targetUser = await _context.AppUsers.FindAsync(targetUserId);
             var newRoom = new ChatRoom
@@ -155,19 +166,27 @@ namespace PROTOTYPE_backend.Services.Chat
         // 3. SZOBÁK LISTÁZÁSA WORKSPACE ALAPJÁN
         public async Task<IEnumerable<ChatRoomDto>> GetUserRoomsByWorkspaceAsync(Guid userId, Guid workspaceId)
         {
-            return await _context.ChatRoomMembers
+            var isAdmin = await IsSystemAdminAsync(userId);
+
+            // Saját szobák a munkaterületen, a rendszeradminos privát beszélgetések bármelyik munkaterületről,
+            // rendszeradminnak pedig a munkaterület összes nem privát (nem direct) szobája is.
+            return await _context.ChatRooms
                 .AsNoTracking()
-                .Where(m => m.UserId == userId && m.Room.WorkspaceId == workspaceId)
-                .Select(m => new ChatRoomDto(
-                    m.Room.Id,
-                    m.Room.WorkspaceId,
-                    m.Room.ProjectId,
-                    m.Room.Name,
-                    m.Room.Type,
-                    m.Room.IsPrivate,
-                    m.Room.CreatedBy,
-                    m.Room.CreatedAt,
-                    m.Room.ChatMessages
+                .Where(r =>
+                    (r.ChatRoomMembers.Any(m => m.UserId == userId)
+                        && (r.WorkspaceId == workspaceId
+                            || (r.Type == DirectRoomType && r.ChatRoomMembers.Any(m => m.User.GlobalRole == SystemAdminRole))))
+                    || (isAdmin && r.WorkspaceId == workspaceId && r.Type != DirectRoomType))
+                .Select(r => new ChatRoomDto(
+                    r.Id,
+                    r.WorkspaceId,
+                    r.ProjectId,
+                    r.Name,
+                    r.Type,
+                    r.IsPrivate,
+                    r.CreatedBy,
+                    r.CreatedAt,
+                    r.ChatMessages
                         .Where(msg => msg.DeletedAt == null)
                         .OrderByDescending(msg => msg.CreatedAt)
                         .Select(msg => new ChatMessageDto(
@@ -181,14 +200,15 @@ namespace PROTOTYPE_backend.Services.Chat
                             msg.CreatedAt,
                             msg.ChatMessageAttachments.Select(a => new ChatMessageAttachmentDto(
                                 a.Id, a.FileUrl, a.FileName, a.StorageNodeId
-                            )).ToList()
+                            )).ToList(),
+                            msg.Sender != null && msg.Sender.GlobalRole == SystemAdminRole
                         ))
                         .FirstOrDefault(),
-                    m.Room.ChatRoomMembers
+                    r.ChatRoomMembers
                         .Select(x => new ChatRoomMemberDto(x.UserId, x.User.Name, x.User.AvatarUrl, x.User.Bio))
                         .ToList(),
-                    m.Room.Project != null ? m.Room.Project.Code : null,
-                    m.Room.Project != null ? m.Room.Project.Color : null
+                    r.Project != null ? r.Project.Code : null,
+                    r.Project != null ? r.Project.Color : null
                 ))
                 .ToListAsync();
         }
@@ -278,7 +298,8 @@ namespace PROTOTYPE_backend.Services.Chat
                 message.MessageText,
                 message.ParentId,
                 message.CreatedAt,
-                attachmentDtos
+                attachmentDtos,
+                user?.GlobalRole == SystemAdminRole
             );
 
             await NotifyRoomAsync(message.RoomId, "ReceiveMessage", result);
@@ -314,7 +335,8 @@ namespace PROTOTYPE_backend.Services.Chat
                     m.CreatedAt,
                     m.ChatMessageAttachments.Select(a => new ChatMessageAttachmentDto(
                         a.Id, a.FileUrl, a.FileName, a.StorageNodeId
-                    )).ToList()
+                    )).ToList(),
+                    m.Sender != null && m.Sender.GlobalRole == SystemAdminRole
                 ))
                 .ToListAsync();
 
@@ -354,12 +376,19 @@ namespace PROTOTYPE_backend.Services.Chat
             _logger.LogInformation("Chat üzenet törölve. MessageId: {MessageId}, RoomId: {RoomId}, UserId: {UserId}", messageId, roomId, userId);
         }
 
-        // 8. TAGSÁG ELLENŐRZÉSE
+        // 8. HOZZÁFÉRÉS ELLENŐRZÉSE: tag, vagy rendszeradmin egy nem privát (nem direct) szobánál.
+        // Mások privát beszélgetéseihez a rendszeradmin sem fér hozzá.
         public async Task<bool> IsUserMemberOfRoomAsync(Guid userId, Guid roomId)
         {
-            return await _context.ChatRoomMembers
-                .AnyAsync(m => m.UserId == userId && m.RoomId == roomId);
+            if (await _context.ChatRoomMembers.AnyAsync(m => m.UserId == userId && m.RoomId == roomId))
+                return true;
+
+            return await IsSystemAdminAsync(userId)
+                && await _context.ChatRooms.AnyAsync(r => r.Id == roomId && r.Type != DirectRoomType);
         }
+
+        private Task<bool> IsSystemAdminAsync(Guid userId) =>
+            _context.AppUsers.AnyAsync(u => u.Id == userId && u.DeletedAt == null && u.GlobalRole == SystemAdminRole);
 
         private async Task<ChatRoomDto> ToRoomDtoAsync(ChatRoom room)
         {
@@ -456,6 +485,16 @@ namespace PROTOTYPE_backend.Services.Chat
                     .Where(m => m.RoomId == roomId)
                     .Select(m => m.UserId)
                     .ToListAsync();
+
+                // A nem direct szobák eseményeit a (nem tag) rendszeradminok is megkapják.
+                if (await _context.ChatRooms.AnyAsync(r => r.Id == roomId && r.Type != DirectRoomType))
+                {
+                    var adminIds = await _context.AppUsers
+                        .Where(u => u.DeletedAt == null && u.GlobalRole == SystemAdminRole)
+                        .Select(u => u.Id)
+                        .ToListAsync();
+                    userIds = userIds.Union(adminIds).ToList();
+                }
 
                 await _hub.Clients.Users(userIds.Select(id => id.ToString()).ToList()).SendAsync(eventName, payload);
             }
