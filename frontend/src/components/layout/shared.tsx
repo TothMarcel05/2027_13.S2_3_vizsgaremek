@@ -7,8 +7,7 @@ import {
   Bell, CalendarDays, Check, ChevronsUpDown, FolderKanban, HardDrive, Home, LogOut, MessagesSquare,
   Plus, Settings2, ShieldCheck, Trash2, UserRound, AtSign, CheckSquare, Mail, FileText, Info,
 } from 'lucide-react'
-import { USE_MOCK } from '../../api/client'
-import { notificationApi, workspaceApi } from '../../api/services'
+import { invitationInbox, notificationService, type IncomingInvitation } from '../../api/planner'
 import { CreateWorkspaceModal } from './CreateWorkspaceModal'
 import type { Notification } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
@@ -53,9 +52,8 @@ export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?:
   const me = useMe()
   const [creating, setCreating] = useState(false)
   const [showInvites, setShowInvites] = useState(false)
-  // Incoming invitations aren't connected yet, and sample ones would be mistaken for real ones.
-  const invites = useQuery({ queryKey: ['my-invitations'], queryFn: workspaceApi.myInvitations, enabled: USE_MOCK })
-  const respond = useAction((v: { id: string; accept: boolean }) => workspaceApi.respondInvitation(v.id, v.accept))
+  const invites = useQuery({ queryKey: ['my-invitations'], queryFn: invitationInbox.list })
+  const respond = useAction((v: { invitation: IncomingInvitation; accept: boolean }) => invitationInbox.respond(v.invitation, v.accept))
   const pending = invites.data?.length ?? 0
   return (
     <>
@@ -87,27 +85,27 @@ export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?:
           ))}
           <div className="menu-sep" />
           <button type="button" className="menu-item" onClick={() => { setCreating(true); close() }}><Plus size={16} /> Create workspace</button>
-          {USE_MOCK && (
-            <button type="button" className="menu-item" onClick={() => { setShowInvites(true); close() }}>
-              <Mail size={16} /><span className="flex-1">Pending invitations</span>{pending > 0 && <span className="count-badge">{pending}</span>}
-            </button>
-          )}
+          <button type="button" className="menu-item" onClick={() => { setShowInvites(true); close() }}>
+            <Mail size={16} /><span className="flex-1">Pending invitations</span>{pending > 0 && <span className="count-badge">{pending}</span>}
+          </button>
         </>)}
       </Popover>
 
       <CreateWorkspaceModal open={creating} onClose={() => setCreating(false)} onCreated={(id) => { setWorkspace(id); navigate('/') }} />
 
       <Modal open={showInvites} onClose={() => setShowInvites(false)} title="Pending invitations" description="Workspaces and projects you’ve been invited to.">
-        {!pending && <EmptyState icon={<Mail size={18} />} title="You’re all caught up" />}
+        {invites.isError && <p className="text-sm text-danger" role="alert">{invites.error.message}</p>}
+        {invites.isPending && <Skeleton className="h-14" />}
+        {invites.isSuccess && !pending && <EmptyState icon={<Mail size={18} />} title="You’re all caught up" />}
         <AnimatePresence initial={false}>
           {invites.data?.map((i) => (
             <motion.div key={i.id} layout exit={{ opacity: 0, height: 0 }} className="row-card flex flex-wrap items-center gap-3 p-3">
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{i.targetName} <Badge>{i.kind}</Badge></p>
-                <p className="text-xs text-muted">{i.invitedBy} invited you as {i.role} · {timeAgo(i.sentAt)}</p>
+                <p className="text-xs text-muted">{i.invitedBy} invited you{i.role ? ` as ${i.role}` : ''} · {timeAgo(i.sentAt)}</p>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => respond.mutate({ id: i.id, accept: false })}>Decline</Button>
-              <Button size="sm" variant="primary" onClick={() => respond.mutate({ id: i.id, accept: true })}>Accept</Button>
+              <Button size="sm" variant="ghost" disabled={respond.isPending} onClick={() => respond.mutate({ invitation: i, accept: false })}>Decline</Button>
+              <Button size="sm" variant="primary" disabled={respond.isPending} onClick={() => respond.mutate({ invitation: i, accept: true })}>Accept</Button>
             </motion.div>
           ))}
         </AnimatePresence>
@@ -118,7 +116,7 @@ export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?:
 
 const NOTE_ICON = { task: CheckSquare, mention: AtSign, invite: Mail, file: FileText, system: Info }
 
-function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () => void; onRead: () => void }) {
+function NotificationRow({ n, onOpen, onRead, onRemove }: { n: Notification; onOpen: () => void; onRead: () => void; onRemove: () => void }) {
   const Icon = NOTE_ICON[n.type]
   return (
     <motion.li layout className={cn('note-row', !n.read && 'note-unread')}>
@@ -126,11 +124,12 @@ function NotificationRow({ n, onOpen, onRead }: { n: Notification; onOpen: () =>
         <span className="note-icon"><Icon size={14} /></span>
         <span className="min-w-0">
           <span className="block text-sm font-medium">{n.title}</span>
-          <span className="block text-xs text-muted">{n.body}</span>
+          {n.body && <span className="block text-xs text-muted">{n.body}</span>}
           <span className="mt-0.5 block text-[0.7rem] text-muted">{timeAgo(n.createdAt)}</span>
         </span>
       </button>
       {!n.read && <Button size="sm" variant="ghost" icon={<Check size={14} />} aria-label={`Mark “${n.title}” as read`} title="Mark as read" onClick={onRead} />}
+      <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} aria-label={`Delete “${n.title}”`} title="Delete" onClick={onRemove} />
     </motion.li>
   )
 }
@@ -139,15 +138,16 @@ export function NotificationBell({ placement = 'bottom', align = 'right' }: { pl
   const navigate = useNavigate()
   const [drawer, setDrawer] = useState(false)
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
-  const query = useQuery({ queryKey: ['notifications'], queryFn: notificationApi.list })
-  const list = query.data ?? []
-  const unread = list.filter((n) => !n.read).length
-  const markRead = useAction(notificationApi.markRead)
-  const markAll = useAction(notificationApi.markAllRead, { success: 'All caught up' })
+  const query = useQuery({ queryKey: ['notifications'], queryFn: notificationService.list })
+  const list = query.data?.items ?? []
+  const unread = query.data?.unread ?? 0
+  const markRead = useAction(notificationService.markRead)
+  const remove = useAction(notificationService.remove)
+  const markAll = useAction(notificationService.markAllRead, { success: 'All caught up' })
   const rows = (items: Notification[], close: () => void) => (
     <ul className="flex flex-col">
       {items.map((n) => (
-        <NotificationRow key={n.id} n={n} onRead={() => markRead.mutate(n.id)}
+        <NotificationRow key={n.id} n={n} onRead={() => markRead.mutate(n.id)} onRemove={() => remove.mutate(n.id)}
           onOpen={() => { if (!n.read) markRead.mutate(n.id); close(); navigate(n.link) }} />
       ))}
     </ul>
@@ -175,6 +175,7 @@ export function NotificationBell({ placement = 'bottom', align = 'right' }: { pl
           {header}
           <div className="max-h-80 overflow-y-auto">
             {query.isPending ? <div className="space-y-2 p-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
+              : query.isError ? <p className="p-3 text-sm text-danger" role="alert">{query.error.message}</p>
               : list.length ? rows(list.slice(0, 4), close) : <EmptyState icon={<Bell size={18} />} title="Nothing yet" />}
           </div>
           <Button variant="soft" className="mt-1 w-full" onClick={() => { close(); setDrawer(true) }}>View all notifications</Button>
@@ -188,6 +189,8 @@ export function NotificationBell({ placement = 'bottom', align = 'right' }: { pl
           <Button size="sm" variant="ghost" disabled={!unread} onClick={() => markAll.mutate()}>Mark all as read</Button>
         </div>
         {rows(list.filter((n) => filter === 'all' || !n.read), () => setDrawer(false))}
+        {query.isError && <p className="text-sm text-danger" role="alert">{query.error.message}</p>}
+        {filter === 'all' && query.isSuccess && !list.length && <EmptyState icon={<Bell size={18} />} title="Nothing yet" />}
         {filter === 'unread' && !unread && <EmptyState icon={<Check size={18} />} title="No unread notifications" />}
       </Drawer>
     </>

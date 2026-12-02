@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { ArrowRight, CalendarDays, CheckCircle2, Cloud, FolderKanban, MapPin } from 'lucide-react'
-import { workspaceApi } from '../../api/services'
+import { dashboardService } from '../../api/planner'
 import type { CalendarEvent, DashboardData, Project, Task } from '../../api/types'
 import { useMe, useWorkspace } from '../../lib/data'
 import { daysUntil, dueLabel, fmtBytes, fmtDate, fmtTime } from '../../lib/utils'
@@ -13,6 +13,9 @@ import { TaskDrawer } from '../projects/TaskDrawer'
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 const STORAGE_TONES = ['#c87d55', '#7f9a7b', '#d3a965', '#b9ac98']
+
+/** Share of the quota in use; an unset quota counts as empty. */
+const percent = ({ used, limit }: { used: number; limit: number }) => (limit > 0 ? Math.round((used / limit) * 100) : 0)
 
 const more = (to: string, label: string) => <Link to={to} className="link flex items-center gap-1 text-sm">{label} <ArrowRight size={13} /></Link>
 
@@ -82,14 +85,15 @@ function StorageBar({ storage }: { storage: DashboardData['storage'] }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <p><span className="display text-3xl">{storage.used ? fmtBytes(storage.used) : '0 GB'}</span> <span className="text-sm text-muted">of {fmtBytes(storage.limit)}</span></p>
-        <span className="text-sm font-medium">{Math.round((storage.used / storage.limit) * 100)}%</span>
+        <p><span className="display text-3xl">{storage.used ? fmtBytes(storage.used) : '0 GB'}</span> <span className="text-sm text-muted">{storage.limit > 0 ? `of ${fmtBytes(storage.limit)}` : 'used'}</span></p>
+        <span className="text-sm font-medium">{percent(storage)}%</span>
       </div>
       <div className="progress mt-3 flex !h-2.5 gap-px" role="img" aria-label="Storage used by file type">
         {storage.breakdown.map((b, i) => (
-          <motion.span key={b.label} style={{ background: STORAGE_TONES[i] }} initial={{ width: 0 }} animate={{ width: `${(b.bytes / storage.limit) * 100}%` }} transition={{ duration: 0.8, delay: 0.15 + i * 0.1, ease: 'easeOut' }} />
+          <motion.span key={b.label} style={{ background: STORAGE_TONES[i] }} initial={{ width: 0 }} animate={{ width: `${storage.limit > 0 ? Math.min(100, (b.bytes / storage.limit) * 100) : 0}%` }} transition={{ duration: 0.8, delay: 0.15 + i * 0.1, ease: 'easeOut' }} />
         ))}
       </div>
+      {!storage.breakdown.length && <p className="mt-3 text-xs text-muted">No files yet.</p>}
       <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
         {storage.breakdown.map((b, i) => (
           <li key={b.label} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STORAGE_TONES[i] }} /><span className="flex-1 truncate text-muted">{b.label}</span>{fmtBytes(b.bytes)}</li>
@@ -129,8 +133,7 @@ export function Dashboard() {
     .filter((t) => t.assigneeId === me?.id && t.status !== 'ready')
     .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
   const access = useProjectAccess()
-  // Events and storage belong to modules that aren't connected yet.
-  const sample = useQuery({ queryKey: ['dashboard', workspace.id], queryFn: () => workspaceApi.dashboard(workspace.id) })
+  const sample = useQuery({ queryKey: ['dashboard', workspace.id], queryFn: () => dashboardService.get(workspace.id) })
 
   const projectsReady = projects.isSuccess
   const tasksReady = projectsReady && !!me && !tasks.isPending && !tasks.error
@@ -139,7 +142,7 @@ export function Dashboard() {
     { label: 'Active projects', value: projectsReady ? active.length : '—', icon: FolderKanban },
     { label: 'My open tasks', value: tasksReady ? mine.length : '—', icon: CheckCircle2 },
     { label: 'Due this week', value: tasksReady ? mine.filter((t) => t.dueDate && daysUntil(t.dueDate) <= 7).length : '—', icon: CalendarDays },
-    { label: 'Storage used', value: storage ? `${Math.round((storage.used / storage.limit) * 100)}%` : '—', icon: Cloud },
+    { label: 'Storage used', value: storage ? `${percent(storage)}%` : '—', icon: Cloud },
   ]
   const taskError = projects.error ?? tasks.error
 

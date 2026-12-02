@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
-import { calendarApi, projectApi } from '../../api/services'
+import { calendarService, EVENT_DELETE_NOTE, EVENT_DELETE_TOAST } from '../../api/planner'
+import { projectApi } from '../../api/services'
 import type { CalendarEvent, Project } from '../../api/types'
 import { useAction, useWorkspace } from '../../lib/data'
 import { addDays, cn, fmtDate, fmtTime, sameDay, startOfDay, toDateTimeInput, useMediaQuery } from '../../lib/utils'
@@ -56,19 +57,24 @@ export function CalendarView() {
   const projects = useQuery({ queryKey: ['projects', workspace.id], queryFn: () => projectApi.list(workspace.id) }).data ?? []
   const query = useQuery({
     queryKey: ['events', workspace.id, from, to, projectId],
-    queryFn: () => calendarApi.list(workspace.id, from, to, projectId || undefined),
+    queryFn: () => calendarService.list(workspace.id, from, to, projectId || undefined),
     placeholderData: (prev) => prev,
   })
   const events = query.data ?? []
+  const access = useQuery({ queryKey: ['events', workspace.id, 'access'], queryFn: () => calendarService.access(workspace.id) }).data
+  const canManage = (id: string | null) => !id || (access?.canManage(id) ?? false)
+  /** Existing project events are changed under their current project's permission. */
+  const original = form.id ? events.find((e) => e.id === form.id) : undefined
+  const locked = !!original && !canManage(original.projectId)
   const on = (day: Date) => events.filter((e) => sameDay(new Date(e.start), day))
   const hue = (e: CalendarEvent, list: Project[] = projects) => list.find((p) => p.id === e.projectId)?.hue ?? 38
 
   const save = useAction(() => {
     const data = { title: form.title, description: form.description, location: form.location, projectId: form.projectId || null,
       start: form.start ? new Date(form.start).toISOString() : '', end: form.end ? new Date(form.end).toISOString() : '' }
-    return form.id ? calendarApi.update(form.id, data) : calendarApi.create(workspace.id, data)
+    return form.id ? calendarService.update(workspace.id, form.id, data) : calendarService.create(workspace.id, data)
   }, { success: 'Event saved', silentError: true, onSuccess: () => setDraft(null) })
-  const remove = useAction((id: string) => calendarApi.remove(id), { success: 'Event moved to trash', onSuccess: () => setDraft(null) })
+  const remove = useAction((id: string) => calendarService.remove(workspace.id, id), { success: EVENT_DELETE_TOAST, onSuccess: () => setDraft(null) })
 
   const step = (n: number) => {
     setDirection(n)
@@ -171,13 +177,13 @@ export function CalendarView() {
         </div>
       )}
 
-      <Modal open={!!draft} onClose={() => setDraft(null)} onSubmit={() => save.mutate()} title={form.id ? 'Edit event' : 'New event'}
+      <Modal open={!!draft} onClose={() => setDraft(null)} onSubmit={() => { if (!locked) save.mutate() }} title={form.id ? 'Edit event' : 'New event'}
         footer={<>
-          {form.id && <Button variant="ghost" className="mr-auto text-danger" icon={<Trash2 size={15} />} onClick={async () => {
-            if (await confirm({ title: 'Delete this event?', message: `“${form.title}” can be restored from the trash for 30 days.`, confirmLabel: 'Delete event', danger: true })) remove.mutate(form.id!)
+          {form.id && <Button variant="ghost" className="mr-auto text-danger" disabled={locked} icon={<Trash2 size={15} />} onClick={async () => {
+            if (await confirm({ title: 'Delete this event?', message: `“${form.title}” ${EVENT_DELETE_NOTE}`, confirmLabel: 'Delete event', danger: true })) remove.mutate(form.id!)
           }}>Delete</Button>}
           <Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{form.id ? 'Save changes' : 'Create event'}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={locked}>{form.id ? 'Save changes' : 'Create event'}</Button>
         </>}>
         <Input label="Title" value={form.title} onChange={(e) => patch({ title: e.target.value })} data-autofocus />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -190,8 +196,9 @@ export function CalendarView() {
         </div>
         <Select label="Project" value={form.projectId} onChange={(e) => patch({ projectId: e.target.value })}>
           <option value="">No project</option>
-          {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {projects.filter((p) => canManage(p.id) || p.id === form.projectId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
+        {locked && <p className="text-xs text-muted">You can view this project event but not change it.</p>}
         <Input label="Location" value={form.location} onChange={(e) => patch({ location: e.target.value })} placeholder="Room or call link" />
         <Textarea label="Notes" value={form.description} onChange={(e) => patch({ description: e.target.value })} />
         <FormError error={save.error} />

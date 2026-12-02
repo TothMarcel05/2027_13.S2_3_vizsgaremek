@@ -382,6 +382,10 @@ export interface CalendarEvent {
   start: string
   end: string
   location: string
+  /** Set by the backend only. */
+  allDay?: boolean
+  /** Set by the backend only. */
+  createdBy?: ID | null
 }
 
 export type ShareRole = 'viewer' | 'commenter' | 'editor'

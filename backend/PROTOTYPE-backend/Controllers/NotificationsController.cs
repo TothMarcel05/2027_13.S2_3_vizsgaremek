@@ -87,5 +87,18 @@ namespace PROTOTYPE_backend.Controllers
             return Ok(new { message = "Minden értesítés olvasottnak jelölve." });
             
         }
+
+        // 5. DELETE /api/notifications/{id}
+        [HttpDelete("{id:guid}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> DeleteNotification(Guid id)
+        {
+            var userId = User.GetUserId();
+            await _notificationService.DeleteNotificationAsync(userId, id);
+            return NoContent();
+        }
     }
 }

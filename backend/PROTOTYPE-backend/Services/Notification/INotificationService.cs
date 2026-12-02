@@ -23,5 +23,10 @@ namespace PROTOTYPE_backend.Services.Notification
         /// Az összes értesítés olvasottá jelölése.
         /// </summary>
         Task<bool> MarkAllNotificationsAsReadAsync(Guid userId);
+
+        /// <summary>
+        /// Egy konkrét értesítés törlése (csak a saját értesítés).
+        /// </summary>
+        Task<bool> DeleteNotificationAsync(Guid userId, Guid notificationId);
     }
 }

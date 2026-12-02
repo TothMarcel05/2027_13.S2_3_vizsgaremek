@@ -1,7 +1,7 @@
 /**
  * Module 3 (projects and tasks) follows ProjectController and WorkspaceController; with
  * VITE_USE_MOCK=true `projectsMock.ts` stands in. Module 5 (chat) follows ChatController and has no
- * mock. Every other service here isn't connected yet:
+ * mock. Module 6 (calendar, notifications, dashboard) lives in `planner.ts`. Every other service here isn't connected yet:
  * `http` answers it from the mock in both modes, and its paths and shapes are assumptions to replace
  * when it is connected. Module 2 lives in `workspaces.ts` and Module 4 in `storage.ts`.
  */
@@ -251,20 +251,6 @@ export const chatApi = {
 
   /** Only the sender may delete a message. */
   remove: (messageId: T.ID) => request<void>({ method: 'DELETE', path: `/chat/messages/${messageId}` }),
-}
-
-export const calendarApi = {
-  list: (ws: T.ID, from: string, to: string, projectId?: T.ID) =>
-    http.get<T.CalendarEvent[]>(`/workspaces/${ws}/events`, { from, to, projectId }),
-  create: (ws: T.ID, data: Partial<T.CalendarEvent>) => http.post<T.CalendarEvent>(`/workspaces/${ws}/events`, data),
-  update: (id: T.ID, data: Partial<T.CalendarEvent>) => http.patch<T.CalendarEvent>(`/events/${id}`, data),
-  remove: (id: T.ID) => http.delete<void>(`/events/${id}`),
-}
-
-export const notificationApi = {
-  list: () => http.get<T.Notification[]>('/notifications'),
-  markRead: (id: T.ID) => http.post<void>(`/notifications/${id}/read`),
-  markAllRead: () => http.post<void>('/notifications/read-all'),
 }
 
 export const adminApi = {
