@@ -3,6 +3,7 @@ import { CheckSquare } from 'lucide-react'
 import type { CalendarEvent, Task } from '../../api/types'
 import { cn, fmtTime, sameDay } from '../../lib/utils'
 import { hueStyle } from '../../components/ui/core'
+import { tr, useLanguage } from '../../i18n'
 
 export const DAY_START = 7
 export const DAY_END = 21
@@ -34,6 +35,7 @@ export function DayView({ day, events, deadlines, hue, onSlot, onEvent, onTask }
   onEvent: (e: CalendarEvent) => void
   onTask: (t: Task) => void
 }) {
+  useLanguage()
   const [now, setNow] = useState(() => new Date())
   useEffect(() => { const id = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(id) }, [])
 
@@ -49,8 +51,8 @@ export function DayView({ day, events, deadlines, hue, onSlot, onEvent, onTask }
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-bg/60 px-3 py-2">
-        <span className="eyebrow !mb-0 mr-1 shrink-0">All day</span>
-        {!strip.length && !deadlines.length && <span className="text-xs text-muted">Nothing without a specific hour.</span>}
+        <span className="eyebrow !mb-0 me-1 shrink-0">{tr('All day')}</span>
+        {!strip.length && !deadlines.length && <span className="text-xs text-muted">{tr('Nothing without a specific hour.')}</span>}
         {strip.map((e) => (
           <button key={e.id} type="button" className="event-chip max-w-full" style={hueStyle(hue(e))} title={e.title} onClick={() => onEvent(e)}>
             {!e.allDay && <span className="opacity-70">{fmtTime(e.start)}</span>}<span className="truncate">{e.title}</span>
@@ -64,9 +66,9 @@ export function DayView({ day, events, deadlines, hue, onSlot, onEvent, onTask }
       </div>
       <div className="overflow-x-auto">
         <div className="grid min-w-[18rem] grid-cols-[3.5rem_1fr]">
-          <div>{HOURS.map((h) => <div key={h} style={{ height: HOUR_PX }} className="pr-2 pt-1 text-right text-[0.68rem] text-muted">{String(h).padStart(2, '0')}:00</div>)}</div>
-          <div className="relative border-l border-line">
-            {HOURS.map((h) => <button key={h} type="button" tabIndex={-1} aria-label={`Add event at ${h}:00`} style={{ height: HOUR_PX }} className="hour-slot" onClick={() => onSlot(day, h)} />)}
+          <div>{HOURS.map((h) => <div key={h} style={{ height: HOUR_PX }} className="pe-2 pt-1 text-end text-[0.68rem] text-muted">{String(h).padStart(2, '0')}:00</div>)}</div>
+          <div className="relative border-s border-line">
+            {HOURS.map((h) => <button key={h} type="button" tabIndex={-1} aria-label={tr('Add event at {{h}}:00', { h })} style={{ height: HOUR_PX }} className="hour-slot" onClick={() => onSlot(day, h)} />)}
             {layout(timed).map(({ e, lane, lanes }) => {
               const s = new Date(e.start)
               const top = (hoursOf(s) - DAY_START) * HOUR_PX
@@ -82,7 +84,7 @@ export function DayView({ day, events, deadlines, hue, onSlot, onEvent, onTask }
             })}
             {showNow && (
               <div className="pointer-events-none absolute inset-x-0 z-[3] flex items-center" style={{ top: nowTop }} aria-hidden>
-                <span className="-ml-1 size-2 rounded-full" style={{ background: 'var(--danger)' }} /><span className="h-px flex-1" style={{ background: 'var(--danger)' }} />
+                <span className="-ms-1 size-2 rounded-full" style={{ background: 'var(--danger)' }} /><span className="h-px flex-1" style={{ background: 'var(--danger)' }} />
               </div>
             )}
           </div>

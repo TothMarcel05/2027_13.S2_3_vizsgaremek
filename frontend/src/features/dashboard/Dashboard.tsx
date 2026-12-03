@@ -10,8 +10,9 @@ import { daysUntil, dueLabel, fmtBytes, fmtDate, fmtTime } from '../../lib/utils
 import { Button, Card, EmptyState, ErrorState, Item, PageHeader, PriorityBadge, Progress, SectionTitle, Skeleton, SkeletonGrid, Stagger, TASK_STATUS, hueStyle } from '../../components/ui/core'
 import { progressOf, useProjectAccess, useProjects, useTasksByProject } from '../projects/hooks'
 import { TaskDrawer } from '../projects/TaskDrawer'
+import { tr, useLanguage } from '../../i18n'
 
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? tr('Good morning') : h < 18 ? tr('Good afternoon') : tr('Good evening') }
 const STORAGE_TONES = ['#c87d55', '#7f9a7b', '#d3a965', '#b9ac98']
 
 /** Share of the quota in use; an unset quota counts as empty. */
@@ -20,13 +21,14 @@ const percent = ({ used, limit }: { used: number; limit: number }) => (limit > 0
 const more = (to: string, label: string) => <Link to={to} className="link flex items-center gap-1 text-sm">{label} <ArrowRight size={13} /></Link>
 
 function ProjectCard({ p, tasks }: { p: Project; tasks: Task[] | undefined }) {
+  useLanguage()
   const progress = progressOf(tasks ?? [])
   return (
     <Link to={`/projects/${p.id}`} className="block h-full">
       <Card hover className="flex h-full flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <span className="project-dot" style={hueStyle(p.hue)}><FolderKanban size={15} /></span>
-          <span className="shrink-0 text-xs text-muted">{p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>
+          <span className="shrink-0 text-xs text-muted">{p.deadline ? tr('Due {{value}}', { value: fmtDate(p.deadline) }) : tr('No deadline')}</span>
         </div>
         <div>
           <h3 className="card-title line-clamp-2 break-words" title={p.name}>{p.name}</h3>
@@ -34,7 +36,7 @@ function ProjectCard({ p, tasks }: { p: Project; tasks: Task[] | undefined }) {
         </div>
         <div className="mt-auto space-y-2">
           <Progress value={progress.value} hue={p.hue} />
-          <p className="text-right text-xs text-muted">{tasks ? `${progress.done} of ${progress.total} tasks ready` : 'Tasks not loaded'}</p>
+          <p className="text-end text-xs text-muted">{tasks ? tr('{{done}} of {{total}} tasks ready', { done: progress.done, total: progress.total }) : tr('Tasks not loaded')}</p>
         </div>
       </Card>
     </Link>
@@ -42,19 +44,20 @@ function ProjectCard({ p, tasks }: { p: Project; tasks: Task[] | undefined }) {
 }
 
 function TaskRows({ tasks, projects, onOpen }: { tasks: Task[]; projects: Project[]; onOpen: (t: Task) => void }) {
-  if (!tasks.length) return <EmptyState icon={<CheckCircle2 size={18} />} title="Nothing on your plate">Open tasks assigned to you or reserved by you show up here.</EmptyState>
+  useLanguage()
+  if (!tasks.length) return <EmptyState icon={<CheckCircle2 size={18} />} title={tr('Nothing on your plate')}>{tr('Open tasks assigned to you or reserved by you show up here.')}</EmptyState>
   return (
     <Stagger className="divide-y divide-line">
       {tasks.map((t) => (
         <Item key={t.id}>
-          <button type="button" className="list-row w-full text-left" onClick={() => onOpen(t)}>
+          <button type="button" className="list-row w-full text-start" onClick={() => onOpen(t)}>
             <span className={`status-ring tone-${TASK_STATUS[t.status].tone}`} aria-label={TASK_STATUS[t.status].label} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium" title={t.title}>{t.title}</span>
               <span className="block truncate text-xs text-muted" title={projects.find((p) => p.id === t.projectId)?.name}>{projects.find((p) => p.id === t.projectId)?.name ?? TASK_STATUS[t.status].label}</span>
             </span>
             <span className="hidden sm:block"><PriorityBadge value={t.priority} /></span>
-            <span className={`w-24 shrink-0 text-right text-xs ${t.dueDate && daysUntil(t.dueDate) <= 0 ? 'font-semibold text-danger' : 'text-muted'}`}>{dueLabel(t.dueDate)}</span>
+            <span className={`w-24 shrink-0 text-end text-xs ${t.dueDate && daysUntil(t.dueDate) <= 0 ? 'font-semibold text-danger' : 'text-muted'}`}>{dueLabel(t.dueDate)}</span>
           </button>
         </Item>
       ))}
@@ -63,7 +66,8 @@ function TaskRows({ tasks, projects, onOpen }: { tasks: Task[]; projects: Projec
 }
 
 function EventRows({ events }: { events: CalendarEvent[] }) {
-  if (!events.length) return <EmptyState icon={<CalendarDays size={18} />} title="No upcoming events" />
+  useLanguage()
+  if (!events.length) return <EmptyState icon={<CalendarDays size={18} />} title={tr('No upcoming events')} />
   return (
     <Stagger className="flex flex-col">
       {events.map((e) => (
@@ -72,7 +76,7 @@ function EventRows({ events }: { events: CalendarEvent[] }) {
             <span className="date-chip"><span>{fmtDate(e.start, { month: 'short' })}</span><strong>{new Date(e.start).getDate()}</strong></span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium" title={e.title}>{e.title}</span>
-              <span className="flex min-w-0 items-center gap-1 text-xs text-muted"><span className="shrink-0">{fmtTime(e.start)}–{fmtTime(e.end)}</span>{e.location && <><MapPin size={11} className="ml-1 shrink-0" /><span className="truncate" title={e.location}>{e.location}</span></>}</span>
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted"><span className="shrink-0">{fmtTime(e.start)}–{fmtTime(e.end)}</span>{e.location && <><MapPin size={11} className="ms-1 shrink-0" /><span className="truncate" title={e.location}>{e.location}</span></>}</span>
             </span>
           </Link>
         </Item>
@@ -82,21 +86,22 @@ function EventRows({ events }: { events: CalendarEvent[] }) {
 }
 
 function StorageBar({ storage }: { storage: DashboardData['storage'] }) {
+  useLanguage()
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <p><span className="display text-3xl">{storage.used ? fmtBytes(storage.used) : '0 GB'}</span> <span className="text-sm text-muted">{storage.limit > 0 ? `of ${fmtBytes(storage.limit)}` : 'used'}</span></p>
+        <p><span className="display text-3xl">{storage.used ? fmtBytes(storage.used) : '0 GB'}</span> <span className="text-sm text-muted">{storage.limit > 0 ? tr('of {{value}}', { value: fmtBytes(storage.limit) }) : tr('used')}</span></p>
         <span className="text-sm font-medium">{percent(storage)}%</span>
       </div>
-      <div className="progress mt-3 flex !h-2.5 gap-px" role="img" aria-label="Storage used by file type">
+      <div className="progress mt-3 flex !h-2.5 gap-px" role="img" aria-label={tr('Storage used by file type')}>
         {storage.breakdown.map((b, i) => (
           <motion.span key={b.label} style={{ background: STORAGE_TONES[i] }} initial={{ width: 0 }} animate={{ width: `${storage.limit > 0 ? Math.min(100, (b.bytes / storage.limit) * 100) : 0}%` }} transition={{ duration: 0.8, delay: 0.15 + i * 0.1, ease: 'easeOut' }} />
         ))}
       </div>
-      {!storage.breakdown.length && <p className="mt-3 text-xs text-muted">No files yet.</p>}
+      {!storage.breakdown.length && <p className="mt-3 text-xs text-muted">{tr('No files yet.')}</p>}
       <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
         {storage.breakdown.map((b, i) => (
-          <li key={b.label} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STORAGE_TONES[i] }} /><span className="min-w-0 flex-1 truncate text-muted">{b.label}</span><span className="shrink-0">{fmtBytes(b.bytes)}</span></li>
+          <li key={b.label} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: STORAGE_TONES[i] }} /><span className="min-w-0 flex-1 truncate text-muted">{tr(b.label)}</span><span className="shrink-0">{fmtBytes(b.bytes)}</span></li>
         ))}
       </ul>
     </div>
@@ -104,6 +109,7 @@ function StorageBar({ storage }: { storage: DashboardData['storage'] }) {
 }
 
 function Panel({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  useLanguage()
   return (
     <Item className={className}>
       <section className="card h-full p-4 sm:p-5">
@@ -115,11 +121,12 @@ function Panel({ title, action, children, className }: { title: string; action?:
 }
 
 const RowsSkeleton = () => (
-  <div className="space-y-2.5" role="status" aria-label="Loading"><Skeleton className="h-11" /><Skeleton className="h-11" /><Skeleton className="h-11" /></div>
+  <div className="space-y-2.5" role="status" aria-label={tr('Loading')}><Skeleton className="h-11" /><Skeleton className="h-11" /><Skeleton className="h-11" /></div>
 )
 
 /** Greeting, stat cards and a two-column bento grid. Each part loads and fails on its own. */
 export function Dashboard() {
+  useLanguage()
   const { workspace } = useWorkspace()
   const navigate = useNavigate()
   const me = useMe()
@@ -139,17 +146,17 @@ export function Dashboard() {
   const tasksReady = projectsReady && !!me && !tasks.isPending && !tasks.error
   const storage = sample.data?.storage
   const stats = [
-    { label: 'Active projects', value: projectsReady ? active.length : '—', icon: FolderKanban },
-    { label: 'My open tasks', value: tasksReady ? mine.length : '—', icon: CheckCircle2 },
-    { label: 'Due this week', value: tasksReady ? mine.filter((t) => t.dueDate && daysUntil(t.dueDate) <= 7).length : '—', icon: CalendarDays },
-    { label: 'Storage used', value: storage ? `${percent(storage)}%` : '—', icon: Cloud },
+    { label: tr('Active projects'), value: projectsReady ? active.length : '—', icon: FolderKanban },
+    { label: tr('My open tasks'), value: tasksReady ? mine.length : '—', icon: CheckCircle2 },
+    { label: tr('Due this week'), value: tasksReady ? mine.filter((t) => t.dueDate && daysUntil(t.dueDate) <= 7).length : '—', icon: CalendarDays },
+    { label: tr('Storage used'), value: storage ? `${percent(storage)}%` : '—', icon: Cloud },
   ]
   const taskError = projects.error ?? tasks.error
 
   return (
     <>
-      <PageHeader eyebrow={workspace.name} title={`${greeting()}, ${me?.name.split(' ')[0] ?? ''}`} description="Here’s what needs your attention today."
-        actions={<Button variant="primary" icon={<FolderKanban size={15} />} disabled={!access.can('project.create')} onClick={() => navigate('/projects?new=1')}>New project</Button>} />
+      <PageHeader eyebrow={workspace.name} title={`${greeting()}, ${me?.name.split(' ')[0] ?? ''}`} description={tr('Here’s what needs your attention today.')}
+        actions={<Button variant="primary" icon={<FolderKanban size={15} />} disabled={!access.can('project.create')} onClick={() => navigate('/projects?new=1')}>{tr('New project')}</Button>} />
       <Stagger className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-3 lg:grid-cols-4">
           {stats.map((s) => (
@@ -162,23 +169,23 @@ export function Dashboard() {
           ))}
         </div>
         <Item className="lg:col-span-3">
-          <SectionTitle title="Active projects" action={more('/projects', 'All projects')} />
+          <SectionTitle title={tr('Active projects')} action={more('/projects', tr('All projects'))} />
           {projects.isError && !projects.data ? <div className="card"><ErrorState error={projects.error} retry={() => void projects.refetch()} /></div>
             : projects.isPending ? <SkeletonGrid count={3} item="h-44" />
             : active.length ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{active.map((p) => <ProjectCard key={p.id} p={p} tasks={tasks.byProject.get(p.id)} />)}</div>
-            : <div className="card"><EmptyState icon={<FolderKanban size={18} />} title="No active projects yet" /></div>}
+            : <div className="card"><EmptyState icon={<FolderKanban size={18} />} title={tr('No active projects yet')} /></div>}
         </Item>
-        <Panel title="My tasks" className="lg:col-span-2 lg:row-span-2">
+        <Panel title={tr('My tasks')} className="lg:col-span-2 lg:row-span-2">
           {taskError ? <ErrorState error={taskError} retry={() => { void projects.refetch(); tasks.refetch() }} />
             : !tasksReady ? <RowsSkeleton />
             : <TaskRows tasks={mine} projects={all} onOpen={(t) => setOpenTask({ id: t.id, projectId: t.projectId })} />}
         </Panel>
-        <Panel title="Upcoming" action={more('/calendar', 'Calendar')}>
+        <Panel title={tr('Upcoming')} action={more('/calendar', tr('Calendar'))}>
           {sample.isError ? <ErrorState error={sample.error} retry={() => void sample.refetch()} />
             : !sample.data ? <RowsSkeleton /> : <EventRows events={sample.data.events} />}
         </Panel>
-        <Panel title="Storage" action={more('/files', 'Files')}>
-          {storage ? <StorageBar storage={storage} /> : sample.isError ? <p className="text-sm text-muted">Storage figures aren’t available.</p> : <Skeleton className="h-24" />}
+        <Panel title={tr('Storage')} action={more('/files', tr('Files'))}>
+          {storage ? <StorageBar storage={storage} /> : sample.isError ? <p className="text-sm text-muted">{tr('Storage figures aren’t available.')}</p> : <Skeleton className="h-24" />}
         </Panel>
       </Stagger>
       <TaskDrawer taskId={openTask?.id ?? null} projectId={openTask?.projectId ?? null} onClose={() => setOpenTask(null)} />

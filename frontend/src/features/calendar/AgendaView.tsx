@@ -3,6 +3,7 @@ import { CalendarDays, CheckSquare, ChevronLeft, ChevronRight, Plus } from 'luci
 import type { CalendarEvent, ID, Project, Task } from '../../api/types'
 import { cn, fmtDate, fmtTime, sameDay } from '../../lib/utils'
 import { Avatar, Button, EmptyState, TASK_STATUS, hueStyle } from '../../components/ui/core'
+import { tr, useLanguage } from '../../i18n'
 
 const STATUS_DOT = { planning: '#b8aea0', in_progress: '#c0804a', ready: '#7a9a73' } as const
 type Avatars = (id: ID | null | undefined) => { name: string; hue: number; avatarUrl?: string | null } | undefined
@@ -22,6 +23,7 @@ export function AgendaView({ days, resetKey, events, tasks, projects, avatarOf, 
   onTask: (t: Task) => void
   onAdd: (day: Date) => void
 }) {
+  useLanguage()
   const [pageState, setPageState] = useState({ key: resetKey, page: 0 })
   const today = new Date()
   const project = (id: ID | null) => projects.find((p) => p.id === id)
@@ -45,10 +47,10 @@ export function AgendaView({ days, resetKey, events, tasks, projects, avatarOf, 
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-bg/60 px-4 py-2.5">
-        <p className="min-w-0 text-sm font-semibold">{span}<span className="font-normal text-muted"> · {days.length} {days.length === 1 ? 'day' : 'days'} · {total} {total === 1 ? 'item' : 'items'}</span></p>
+        <p className="min-w-0 text-sm font-semibold">{span}<span className="font-normal text-muted"> · {tr('{{count}} days', { count: days.length })} · {tr('{{count}} items', { count: total })}</span></p>
       </div>
       {!shown.length ? (
-        <EmptyState icon={<CalendarDays size={22} />} title="Nothing scheduled in this range">Events and task deadlines in the selected dates appear here.</EmptyState>
+        <EmptyState icon={<CalendarDays size={22} />} title={tr('Nothing scheduled in this range')}>{tr('Events and task deadlines in the selected dates appear here.')}</EmptyState>
       ) : (
         <ul className="flex flex-col gap-2 p-3">
           {shown.map(({ day, events: es, tasks: ts }) => {
@@ -65,8 +67,8 @@ export function AgendaView({ days, resetKey, events, tasks, projects, avatarOf, 
                     const p = project(e.projectId)
                     return (
                       <button key={e.id} type="button" onClick={() => onEvent(e)} title={e.title}
-                        className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-bg">
-                        <span className="w-24 shrink-0 text-xs tabular-nums text-muted">{e.allDay ? 'All day' : `${fmtTime(e.start)} – ${fmtTime(e.end)}`}</span>
+                        className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-bg">
+                        <span className="w-24 shrink-0 text-xs tabular-nums text-muted">{e.allDay ? tr('All day') : `${fmtTime(e.start)} – ${fmtTime(e.end)}`}</span>
                         <span className="size-2 shrink-0 rounded-full" style={{ background: `hsl(${p?.hue ?? 38} 45% 52%)` }} />
                         <span className="min-w-0 flex-1 truncate text-sm">{e.title}</span>
                         {pill(p)}
@@ -76,15 +78,15 @@ export function AgendaView({ days, resetKey, events, tasks, projects, avatarOf, 
                   })}
                   {ts.map((t) => (
                     <button key={t.id} type="button" onClick={() => onTask(t)} title={`${t.title} · ${TASK_STATUS[t.status].label}`}
-                      className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-bg">
-                      <span className="flex w-24 shrink-0 items-center gap-1 text-xs text-muted"><CheckSquare size={12} /> Due</span>
+                      className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-bg">
+                      <span className="flex w-24 shrink-0 items-center gap-1 text-xs text-muted"><CheckSquare size={12} />{' '}{tr('Due')}</span>
                       <span className="size-2 shrink-0 rounded-full" style={{ background: STATUS_DOT[t.status] }} />
                       <span className="min-w-0 flex-1 truncate text-sm">{t.title}</span>
                       {pill(project(t.projectId))}
                       <Avatar user={avatarOf(t.assigneeId)} size={20} />
                     </button>
                   ))}
-                  <button type="button" onClick={() => onAdd(day)} className="link mt-0.5 flex items-center gap-1 self-start px-2 text-xs"><Plus size={12} /> Add event on {fmtDate(day.toISOString(), { day: 'numeric', month: 'short' })}</button>
+                  <button type="button" onClick={() => onAdd(day)} className="link mt-0.5 flex items-center gap-1 self-start px-2 text-xs"><Plus size={12} />{' '}{tr('Add event on {{value}}', { value: fmtDate(day.toISOString(), { day: 'numeric', month: 'short' }) })}</button>
                 </div>
               </li>
             )
@@ -93,9 +95,9 @@ export function AgendaView({ days, resetKey, events, tasks, projects, avatarOf, 
       )}
       {pages > 1 && (
         <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2">
-          <Button variant="outline" size="sm" icon={<ChevronLeft size={15} />} disabled={page === 0} onClick={() => go(page - 1)}>Previous</Button>
-          <span className="text-xs text-muted" aria-live="polite">Page {page + 1} of {pages}</span>
-          <Button variant="outline" size="sm" disabled={page >= pages - 1} onClick={() => go(page + 1)}>Next <ChevronRight size={15} /></Button>
+          <Button variant="outline" size="sm" icon={<ChevronLeft size={15} />} disabled={page === 0} onClick={() => go(page - 1)}>{tr('Previous')}</Button>
+          <span className="text-xs text-muted" aria-live="polite">{tr('Page')}{' '}{page + 1}{' '}{tr('of {{pages}}', { pages })}</span>
+          <Button variant="outline" size="sm" disabled={page >= pages - 1} onClick={() => go(page + 1)}>{tr('Next')}{' '}<ChevronRight size={15} /></Button>
         </div>
       )}
     </div>

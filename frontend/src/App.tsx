@@ -25,30 +25,33 @@ import { Trash } from './features/trash/Trash'
 import { Profile } from './features/settings/Profile'
 import { WorkspaceSettings } from './features/settings/WorkspaceSettings'
 import { Admin } from './features/admin/Admin'
+import { tr, useLanguage } from './i18n'
 
 const Loading = () => (
-  <div className="mx-auto max-w-5xl space-y-5 p-6" role="status" aria-label="Loading workspace">
+  <div className="mx-auto max-w-5xl space-y-5 p-6" role="status" aria-label={tr('Loading workspace')}>
     <Skeleton className="h-14" /><Skeleton className="h-10 w-1/2" /><SkeletonGrid />
   </div>
 )
 
 /** For an account with no workspace yet, such as one that has just registered. */
 function NoWorkspace({ onCreated, signOut }: { onCreated: (id: ID) => void; signOut: () => void }) {
+  useLanguage()
   const [creating, setCreating] = useState(false)
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center">
-      <EmptyState icon={<Compass size={20} />} title="No workspaces yet" action={
+      <EmptyState icon={<Compass size={20} />} title={tr('No workspaces yet')} action={
         <div className="flex flex-wrap justify-center gap-2">
-          <Button variant="primary" onClick={() => setCreating(true)}>Create workspace</Button>
-          <Button variant="ghost" onClick={signOut}>Sign out</Button>
+          <Button variant="primary" onClick={() => setCreating(true)}>{tr('Create workspace')}</Button>
+          <Button variant="ghost" onClick={signOut}>{tr('Sign out')}</Button>
         </div>
-      }>Create one to get started.</EmptyState>
+      }>{tr('Create one to get started.')}</EmptyState>
       <CreateWorkspaceModal open={creating} onClose={() => setCreating(false)} onCreated={onCreated} />
     </main>
   )
 }
 
 function Workspace({ signOut }: { signOut: () => void }) {
+  useLanguage()
   const location = useLocation()
   const navigate = useNavigate()
   const [selected, setSelected] = useState<ID | null>(() => localStorage.getItem('ws.current'))
@@ -64,7 +67,7 @@ function Workspace({ signOut }: { signOut: () => void }) {
   const failed = (error: Error, retry: () => void) => (
     <div className="flex min-h-dvh flex-col items-center justify-center">
       <ErrorState error={error} retry={retry} />
-      <Button variant="ghost" onClick={signOut}>Sign out</Button>
+      <Button variant="ghost" onClick={signOut}>{tr('Sign out')}</Button>
     </div>
   )
   if (me.isError && !me.data) return failed(me.error, () => me.refetch())
@@ -92,7 +95,7 @@ function Workspace({ signOut }: { signOut: () => void }) {
               <Route path="/profile" element={<Profile />} />
               <Route path="/workspace" element={<WorkspaceSettings />} />
               <Route path="/admin" element={me.data.systemRole === 'super_admin' ? <Admin /> : <Navigate to="/" replace />} />
-              <Route path="*" element={<EmptyState icon={<Compass size={20} />} title="Page not found" action={<Button variant="primary" onClick={() => navigate('/')}>Back to overview</Button>} />} />
+              <Route path="*" element={<EmptyState icon={<Compass size={20} />} title={tr('Page not found')} action={<Button variant="primary" onClick={() => navigate('/')}>{tr('Back to overview')}</Button>} />} />
             </Routes>
           </motion.div>
         </AnimatePresence>
@@ -105,12 +108,13 @@ function Workspace({ signOut }: { signOut: () => void }) {
 const AUTH_PATHS = ['/login', '/register', '/reset', '/two-factor']
 
 export function App() {
+  useLanguage()
   const session = useSession()
   const navigate = useNavigate()
   const toast = useToast()
   const { pathname } = useLocation()
   const signOut = () => {
-    authApi.logout().catch(() => toast('Signed out here, but the server couldn’t end the session.', 'error'))
+    authApi.logout().catch(() => toast(tr('Signed out here, but the server couldn’t end the session.'), 'error'))
     navigate('/login')
   }
   // Reached from an emailed link, signed in or not. Handled first so it stays mounted if the session ends.

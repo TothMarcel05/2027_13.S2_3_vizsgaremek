@@ -10,6 +10,7 @@ import { projectApi, workspaceApi } from './services'
 import { storageService } from './storage'
 import { utc } from '../lib/utils'
 import type { CalendarEvent, DashboardData, ID, Invitation, Notification } from './types'
+import { tr } from '../i18n'
 
 /* ---------- DTOs, mirroring DTOs/Calendar, DTOs/Notification and DTOs/Invitation (camelCase) ---------- */
 
@@ -92,10 +93,10 @@ const toEvent = (workspaceId: ID, dto: DateDto): CalendarEvent => ({
 function validate(input: EventInput) {
   const title = input.title.trim()
   if (title.length < TITLE_MIN || title.length > TITLE_MAX)
-    throw new ApiError(400, `The title must be ${TITLE_MIN}–${TITLE_MAX} characters long.`)
-  if (input.location.length > LOCATION_MAX) throw new ApiError(400, `The location can be at most ${LOCATION_MAX} characters.`)
-  if (!input.start || !input.end) throw new ApiError(400, 'Choose when the event starts and ends.')
-  if (Date.parse(input.end) < Date.parse(input.start)) throw new ApiError(400, 'The event can’t end before it starts.')
+    throw new ApiError(400, tr('The title must be {{TITLE_MIN}}–{{TITLE_MAX}} characters long.', { TITLE_MIN, TITLE_MAX }))
+  if (input.location.length > LOCATION_MAX) throw new ApiError(400, tr('The location can be at most {{LOCATION_MAX}} characters.', { LOCATION_MAX }))
+  if (!input.start || !input.end) throw new ApiError(400, tr('Choose when the event starts and ends.'))
+  if (Date.parse(input.end) < Date.parse(input.start)) throw new ApiError(400, tr('The event can’t end before it starts.'))
   return title
 }
 
@@ -159,8 +160,8 @@ const mockCalendarService: CalendarService = {
 
 export const calendarService: CalendarService = USE_MOCK ? mockCalendarService : apiCalendarService
 /** What deleting an event does: the demo mock has a trash, the backend does not. */
-export const EVENT_DELETE_NOTE = USE_MOCK ? 'can be restored from the trash for 30 days.' : 'will be deleted permanently.'
-export const EVENT_DELETE_TOAST = USE_MOCK ? 'Event moved to trash' : 'Event deleted'
+export const eventDeleteNote = () => USE_MOCK ? tr('can be restored from the trash for 30 days.') : tr('will be deleted permanently.')
+export const eventDeleteToast = () => USE_MOCK ? tr('Event moved to trash') : tr('Event deleted')
 
 /* ---------- Notifications ---------- */
 

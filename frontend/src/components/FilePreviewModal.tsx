@@ -9,6 +9,7 @@ import { cn, fmtBytes, fmtDate, saveBlob } from '../lib/utils'
 import { Button } from './ui/core'
 import { useToast } from './ui/overlay'
 import { PreviewBody } from './filePreview/Bodies'
+import { tr, useLanguage } from '../i18n'
 
 export interface PreviewItem {
   id: ID
@@ -41,29 +42,31 @@ interface Props {
 }
 
 function InfoCard({ item, onDownload, note }: { item: PreviewItem; onDownload: () => void; note?: string }) {
+  useLanguage()
   const Icon = ICONS[previewKindOf(item.name)]
   const rows: [string, string][] = [
-    ['Type', (extOf(item.name) ? `${extOf(item.name).toUpperCase()} file` : item.mime) || 'File'],
-    ['Size', item.size ? fmtBytes(item.size) : '—'],
-    ['Uploaded by', item.uploadedBy || '—'],
-    ['Date', item.date ? fmtDate(item.date, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'],
+    [tr('Type'), (extOf(item.name) ? tr('{{value}} file', { value: extOf(item.name).toUpperCase() }) : item.mime) || tr('File')],
+    [tr('Size'), item.size ? fmtBytes(item.size) : '—'],
+    [tr('Uploaded by'), item.uploadedBy || '—'],
+    [tr('Date'), item.date ? fmtDate(item.date, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'],
   ]
   return (
     <div data-backdrop className="grid size-full place-items-center p-4">
       <div className="card w-full max-w-sm p-6 text-center">
         <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-sand text-accent"><Icon size={28} strokeWidth={1.5} /></span>
         <h3 className="mt-3 break-words text-base font-semibold">{item.name}</h3>
-        <p className="mt-1 text-sm text-muted">{note ?? 'There’s no preview for this type of file.'}</p>
-        <dl className="mt-4 space-y-1.5 text-left text-sm">
+        <p className="mt-1 text-sm text-muted">{note ?? tr('There’s no preview for this type of file.')}</p>
+        <dl className="mt-4 space-y-1.5 text-start text-sm">
           {rows.map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt className="text-muted">{k}</dt><dd className="min-w-0 truncate font-medium" title={v}>{v}</dd></div>)}
         </dl>
-        <Button variant="primary" className="mt-5 w-full" icon={<Download size={15} />} onClick={onDownload}>Download file</Button>
+        <Button variant="primary" className="mt-5 w-full" icon={<Download size={15} />} onClick={onDownload}>{tr('Download file')}</Button>
       </div>
     </div>
   )
 }
 
 export function FilePreviewModal({ workspaceId, items, index, onIndexChange, onClose }: Props) {
+  useLanguage()
   const toast = useToast()
   const item = items[index]
   const root = useRef<HTMLDivElement>(null)
@@ -102,7 +105,7 @@ export function FilePreviewModal({ workspaceId, items, index, onIndexChange, onC
     let off = false
     fetchFileBlob(workspaceId, { id: itemId, name: itemName }).then(
       (file) => { if (!off) setResult({ id: itemId, file }) },
-      (e: unknown) => { if (!off) setResult({ id: itemId, error: e instanceof Error ? e.message : 'The file couldn’t be loaded.' }) })
+      (e: unknown) => { if (!off) setResult({ id: itemId, error: e instanceof Error ? e.message : tr('The file couldn’t be loaded.') }) })
     return () => { off = true }
   }, [workspaceId, itemId, itemName, kind, guarded])
 
@@ -110,7 +113,7 @@ export function FilePreviewModal({ workspaceId, items, index, onIndexChange, onC
   const current = result?.id === item.id ? result : null
   const download = async () => {
     try { saveBlob(current?.file?.blob ?? await storageService.download(workspaceId, item.id), item.name) }
-    catch (e) { toast(e instanceof Error ? e.message : 'The file couldn’t be downloaded.', 'error') }
+    catch (e) { toast(e instanceof Error ? e.message : tr('The file couldn’t be downloaded.'), 'error') }
   }
   const Icon = ICONS[kind]
 
@@ -120,11 +123,11 @@ export function FilePreviewModal({ workspaceId, items, index, onIndexChange, onC
     stage = (
       <div data-backdrop className="grid size-full place-items-center p-4">
         <div className="card w-full max-w-sm p-6 text-center">
-          <h3 className="text-base font-semibold">Large file</h3>
-          <p className="mt-1 text-sm text-muted">This file is large ({fmtBytes(item.size)}). Load preview anyway or download?</p>
+          <h3 className="text-base font-semibold">{tr('Large file')}</h3>
+          <p className="mt-1 text-sm text-muted">{tr('This file is large ({{value}}). Load preview anyway or download?', { value: fmtBytes(item.size) })}</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <Button variant="outline" icon={<Download size={15} />} onClick={() => void download()}>Download</Button>
-            <Button variant="primary" onClick={() => setApproved(item.id)}>Load preview</Button>
+            <Button variant="outline" icon={<Download size={15} />} onClick={() => void download()}>{tr('Download')}</Button>
+            <Button variant="primary" onClick={() => setApproved(item.id)}>{tr('Load preview')}</Button>
           </div>
         </div>
       </div>
@@ -134,24 +137,24 @@ export function FilePreviewModal({ workspaceId, items, index, onIndexChange, onC
   else stage = <PreviewBody key={item.id} source={{ name: item.name, blob: current.file.blob }} />
 
   return createPortal(
-    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Preview of ${item.name}`} className="fixed inset-0 z-[70] flex flex-col bg-[#18181B]/95 text-white outline-none backdrop-blur-md">
+    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={tr('Preview of {{name}}', { name: item.name })} className="fixed inset-0 z-[70] flex flex-col bg-[#18181B]/95 text-white outline-none backdrop-blur-md">
       <header className="flex shrink-0 items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3">
-        <button type="button" onClick={onClose} aria-label="Close preview" className={DARK_BTN}><X size={20} /></button>
+        <button type="button" onClick={onClose} aria-label={tr('Close preview')} className={DARK_BTN}><X size={20} /></button>
         <span className="grid h-7 shrink-0 place-items-center rounded-md bg-white/10 px-2 text-[0.65rem] font-semibold uppercase tracking-wide text-white/80">{extOf(item.name) || <Icon size={14} />}</span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-medium" title={item.name}>{item.name}</h2>
           <p className="truncate text-xs text-white/60">
             {current?.file ? fmtBytes(current.file.size) : item.size ? fmtBytes(item.size) : '—'}
-            {items.length > 1 && ` · ${index + 1} of ${items.length}`}
+            {items.length > 1 && tr(' · {{value}} of {{total}}', { value: index + 1, total: items.length })}
           </p>
         </div>
         {items.length > 1 && (
           <>
-            <button type="button" className={cn(DARK_BTN, 'gap-1 px-2 text-sm')} disabled={index === 0} onClick={() => onIndexChange(index - 1)} aria-label="Previous file"><ChevronLeft size={18} /><span className="hidden md:inline">Previous</span></button>
-            <button type="button" className={cn(DARK_BTN, 'gap-1 px-2 text-sm')} disabled={index === last} onClick={() => onIndexChange(index + 1)} aria-label="Next file"><span className="hidden md:inline">Next</span><ChevronRight size={18} /></button>
+            <button type="button" className={cn(DARK_BTN, 'gap-1 px-2 text-sm')} disabled={index === 0} onClick={() => onIndexChange(index - 1)} aria-label={tr('Previous file')}><ChevronLeft size={18} /><span className="hidden md:inline">{tr('Previous')}</span></button>
+            <button type="button" className={cn(DARK_BTN, 'gap-1 px-2 text-sm')} disabled={index === last} onClick={() => onIndexChange(index + 1)} aria-label={tr('Next file')}><span className="hidden md:inline">{tr('Next')}</span><ChevronRight size={18} /></button>
           </>
         )}
-        <button type="button" className={cn(DARK_BTN, 'gap-1.5 px-2.5 text-sm')} onClick={() => void download()} aria-label="Download"><Download size={17} /><span className="hidden sm:inline">Download</span></button>
+        <button type="button" className={cn(DARK_BTN, 'gap-1.5 px-2.5 text-sm')} onClick={() => void download()} aria-label={tr('Download')}><Download size={17} /><span className="hidden sm:inline">{tr('Download')}</span></button>
       </header>
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden"
         onClick={(e) => { const t = e.target as HTMLElement; if (t === e.currentTarget || t.dataset.backdrop !== undefined) onClose() }}>{stage}</main>

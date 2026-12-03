@@ -4,6 +4,7 @@ import { Check } from 'lucide-react'
 import type { ID, Project } from '../../api/types'
 import { cn } from '../../lib/utils'
 import { ProjectBadge } from '../../components/ui/ProjectBadge'
+import { tr, useLanguage } from '../../i18n'
 
 interface Props {
   projects: Project[]
@@ -20,12 +21,13 @@ interface Option {
 }
 
 export function ProjectPicker({ projects, value, onChange, loading }: Props) {
+  useLanguage()
   const name = useId()
-  const options: Option[] = [{ id: '', label: 'None (workspace channel)' },
+  const options: Option[] = [{ id: '', label: tr('None (workspace channel)') },
     ...projects.map((p) => ({ id: p.id, label: p.name, project: p }))]
   return (
     <fieldset className="min-w-0">
-      <legend className="label mb-1.5">Project</legend>
+      <legend className="label mb-1.5">{tr('Project')}</legend>
       <div className="project-options">
         {options.map((o) => (
           <label key={o.id} className={cn('pick-row', value === o.id && 'channel-on')}>
@@ -35,7 +37,7 @@ export function ProjectPicker({ projects, value, onChange, loading }: Props) {
             {value === o.id && <Check size={15} className="shrink-0 text-accent" />}
           </label>
         ))}
-        {loading && <p className="p-2 text-sm text-muted" role="status">Loading projects…</p>}
+        {loading && <p className="p-2 text-sm text-muted" role="status">{tr('Loading projects…')}</p>}
       </div>
     </fieldset>
   )

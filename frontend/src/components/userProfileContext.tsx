@@ -6,6 +6,7 @@ import type { ID } from '../api/types'
 import { useMe } from '../lib/data'
 import { cn } from '../lib/utils'
 import { UserProfileModal } from './UserProfileModal'
+import { tr, useLanguage } from '../i18n'
 
 /** What the caller already knows, for someone who is no longer in the member list. */
 export interface ProfileHint { name?: string | null; avatarUrl?: string | null; bio?: string | null; fromAdmin?: boolean }
@@ -19,6 +20,7 @@ interface Ctx {
 const UserProfileContext = createContext<Ctx | null>(null)
 
 export function UserProfileProvider({ children }: { children: ReactNode }) {
+  useLanguage()
   const [target, setTarget] = useState<ProfileTarget | null>(null)
   const openProfile = useCallback((userId: ID, hint?: ProfileHint) => setTarget({ userId, hint }), [])
   const closeProfile = useCallback(() => setTarget(null), [])
@@ -32,6 +34,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 }
 
 export function useUserProfile(): Ctx {
+  useLanguage()
   const ctx = useContext(UserProfileContext)
   if (!ctx) throw new Error('useUserProfile needs a UserProfileProvider')
   return ctx
@@ -42,6 +45,7 @@ export function useUserProfile(): Ctx {
  * room or creates it (`POST /chat/rooms/direct`), then focuses it.
  */
 export function useOpenDirectMessage() {
+  useLanguage()
   const navigate = useNavigate()
   return useCallback((userId: ID) => navigate(`/chat?dm=${encodeURIComponent(userId)}`), [navigate])
 }
@@ -50,11 +54,12 @@ export function useOpenDirectMessage() {
 export function UserLink({ userId, hint, className, children, label }: {
   userId: ID | null | undefined; hint?: ProfileHint; className?: string; children: ReactNode; label?: string
 }) {
+  useLanguage()
   const { openProfile } = useUserProfile()
   if (!userId) return <>{children}</>
   return (
     <button type="button" aria-label={label}
-      className={cn('user-link min-w-0 max-w-full cursor-pointer rounded-md text-left transition hover:underline hover:ring-2 hover:ring-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent', className)}
+      className={cn('user-link min-w-0 max-w-full cursor-pointer rounded-md text-start transition hover:underline hover:ring-2 hover:ring-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent', className)}
       onClick={(e) => { e.stopPropagation(); openProfile(userId, hint) }}>
       {children}
     </button>
@@ -63,12 +68,13 @@ export function UserLink({ userId, hint, className, children, label }: {
 
 /** The compact chat icon beside a person. Hidden for yourself. */
 export function DirectMessageButton({ userId, name, className }: { userId: ID | null | undefined; name?: string; className?: string }) {
+  useLanguage()
   const me = useMe()
   const open = useOpenDirectMessage()
   if (!userId || userId === me?.id) return null
   return (
-    <button type="button" className={cn('icon-btn !size-8 shrink-0', className)} title="Send direct message"
-      aria-label={name ? `Send direct message to ${name}` : 'Send direct message'}
+    <button type="button" className={cn('icon-btn !size-8 shrink-0', className)} title={tr('Send direct message')}
+      aria-label={name ? tr('Send direct message to {{name}}', { name }) : tr('Send direct message')}
       onClick={(e) => { e.stopPropagation(); open(userId) }}>
       <MessageSquare size={15} />
     </button>
