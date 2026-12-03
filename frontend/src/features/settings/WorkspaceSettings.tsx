@@ -14,6 +14,7 @@ import { useConfirm } from '../../components/ui/overlay'
 import * as check from '../auth/validation'
 import { GeneralSettings } from './GeneralSettings'
 import { useWorkspaceAdmin } from './useWorkspaceAdmin'
+import { tr, useLanguage } from '../../i18n'
 
 type Admin = ReturnType<typeof useWorkspaceAdmin>
 type Tab = 'members' | 'invitations' | 'roles' | 'general'
@@ -22,28 +23,30 @@ const roleName = (roles: RoleOption[] | undefined, id: ID | null) => roles?.find
 
 /** The assignable roles, plus the member's current one so the list never misstates it. */
 function RoleOptions({ roles, current }: { roles: RoleOption[]; current?: ID }) {
+  useLanguage()
   return roles.filter((r) => r.assignable || r.id === current).map((r) => <option key={r.id} value={r.id} disabled={!r.assignable}>{r.name}</option>)
 }
 
 function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined; onInvite: () => void }) {
+  useLanguage()
   const { workspace } = useWorkspace()
   const confirm = useConfirm()
   const { members, roles, access } = admin
   const canManage = access.data?.manageMembers === true
-  const setRole = useAction((v: { userId: ID; roleId: ID }) => workspaceService.setRole(workspace.id, v.userId, v.roleId), { success: 'Role updated' })
-  const remove = useAction((userId: ID) => workspaceService.removeMember(workspace.id, userId), { success: 'Member removed' })
+  const setRole = useAction((v: { userId: ID; roleId: ID }) => workspaceService.setRole(workspace.id, v.userId, v.roleId), { success: tr('Role updated') })
+  const remove = useAction((userId: ID) => workspaceService.removeMember(workspace.id, userId), { success: tr('Member removed') })
 
   if (members.isPending) return <SkeletonGrid count={5} className="space-y-2" item="h-14" />
   if (members.isError) return <ErrorState error={members.error} retry={() => members.refetch()} />
 
   const roleControl = (m: MemberRow) => {
     // The server doesn't stop the owner being demoted or removed, so the screen must.
-    if (m.userId === workspace.ownerId) return <Badge tone="accent"><Crown size={11} /> Owner</Badge>
-    if (access.isPending || (roles.isFetching && !roles.data)) return <span className="text-xs text-muted">Loading role…</span>
-    if (!roles.data) return <Badge>Role hidden</Badge>
-    if (!canManage) return <Badge>{roleName(roles.data, m.roleId) ?? 'Role hidden'}</Badge>
+    if (m.userId === workspace.ownerId) return <Badge tone="accent"><Crown size={11} />{' '}{tr('Owner')}</Badge>
+    if (access.isPending || (roles.isFetching && !roles.data)) return <span className="text-xs text-muted">{tr('Loading role…')}</span>
+    if (!roles.data) return <Badge>{tr('Role hidden')}</Badge>
+    if (!canManage) return <Badge>{roleName(roles.data, m.roleId) ?? tr('Role hidden')}</Badge>
     return (
-      <Select aria-label={`Role of ${m.name}`} className="!w-auto" value={m.roleId} disabled={m.userId === myId || setRole.isPending}
+      <Select aria-label={tr('Role of {{name}}', { name: m.name })} className="!w-auto" value={m.roleId} disabled={m.userId === myId || setRole.isPending}
         onChange={(e) => setRole.mutate({ userId: m.userId, roleId: e.target.value })}>
         <RoleOptions roles={roles.data} current={m.roleId} />
       </Select>
@@ -52,38 +55,39 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
 
   return (
     <section className="card p-5">
-      <SectionTitle title="Members" action={access.data?.manageInvitations ? <Button size="sm" variant="outline" icon={<Mail size={14} />} onClick={onInvite}>Invite people</Button> : undefined} />
+      <SectionTitle title={tr('Members')} action={access.data?.manageInvitations ? <Button size="sm" variant="outline" icon={<Mail size={14} />} onClick={onInvite}>{tr('Invite people')}</Button> : undefined} />
       {roles.isError && <div className="mb-3"><FormError error={roles.error} /></div>}
       <ul className="divide-y divide-line">
         <AnimatePresence initial={false}>
           {members.data.map((m) => (
             <motion.li key={m.userId} layout exit={{ opacity: 0, x: 40 }} className="flex flex-wrap items-center gap-3 py-3">
-              <UserLink userId={m.userId} label={`Open profile of ${m.name}`} className="!rounded-full"><Avatar user={m} size={36} /></UserLink>
+              <UserLink userId={m.userId} label={tr('Open profile of {{name}}', { name: m.name })} className="!rounded-full"><Avatar user={m} size={36} /></UserLink>
               <div className="min-w-0 flex-1 basis-40">
-                <p className="truncate text-sm font-medium" title={m.name}><UserLink userId={m.userId} className="max-w-full truncate !rounded-sm">{m.name}</UserLink>{m.userId === myId && <span className="text-muted"> (you)</span>}</p>
-                <p className="truncate text-xs text-muted" title={m.email ?? undefined}>{m.email && `${m.email} · `}joined {fmtDate(m.joinedAt, { month: 'short', year: 'numeric' })}</p>
+                <p className="truncate text-sm font-medium" title={m.name}><UserLink userId={m.userId} className="max-w-full truncate !rounded-sm">{m.name}</UserLink>{m.userId === myId && <span className="text-muted">{' '}{tr('(you)')}</span>}</p>
+                <p className="truncate text-xs text-muted" title={m.email ?? undefined}>{m.email && `${m.email} · `}{tr('joined {{value}}', { value: fmtDate(m.joinedAt, { month: 'short', year: 'numeric' }) })}</p>
               </div>
               {roleControl(m)}
               <DirectMessageButton userId={m.userId} name={m.name} />
               {/* Hidden rather than disabled; the invisible one keeps the role column aligned. */}
               {canManage && (
-                <Button size="sm" variant="ghost" icon={<UserMinus size={15} />} aria-label={`Remove ${m.name}`}
+                <Button size="sm" variant="ghost" icon={<UserMinus size={15} />} aria-label={tr('Remove {{name}}', { name: m.name })}
                   className={cn((m.userId === workspace.ownerId || m.userId === myId) && 'invisible')}
                   disabled={m.userId === workspace.ownerId || m.userId === myId || remove.isPending}
                   onClick={async () => {
-                    if (await confirm({ title: `Remove ${m.name}?`, message: 'They lose access to this workspace.', confirmLabel: 'Remove member', danger: true })) remove.mutate(m.userId)
+                    if (await confirm({ title: tr('Remove {{name}}?', { name: m.name }), message: tr('They lose access to this workspace.'), confirmLabel: tr('Remove member'), danger: true })) remove.mutate(m.userId)
                   }} />
               )}
             </motion.li>
           ))}
         </AnimatePresence>
       </ul>
-      {members.data.length === 1 && access.data?.manageInvitations && <EmptyState icon={<Users size={18} />} title="It’s just you so far" action={<Button onClick={onInvite}>Invite your team</Button>} />}
+      {members.data.length === 1 && access.data?.manageInvitations && <EmptyState icon={<Users size={18} />} title={tr('It’s just you so far')} action={<Button onClick={onInvite}>{tr('Invite your team')}</Button>} />}
     </section>
   )
 }
 
 function Invitations({ admin, myId }: { admin: Admin; myId: ID | undefined }) {
+  useLanguage()
   const { workspace } = useWorkspace()
   const confirm = useConfirm()
   const { invitations, members, roles, access } = admin
@@ -96,46 +100,46 @@ function Invitations({ admin, myId }: { admin: Admin; myId: ID | undefined }) {
   const invite = useAction(async () => {
     const address = email.trim()
     check.assertValid(check.email(address))
-    if (invitations.data?.some((i) => i.email.toLowerCase() === address.toLowerCase())) throw new Error('That address already has a pending invitation.')
-    if (!roleId) throw new Error('Choose a role for the invitation.')
+    if (invitations.data?.some((i) => i.email.toLowerCase() === address.toLowerCase())) throw new Error(tr('That address already has a pending invitation.'))
+    if (!roleId) throw new Error(tr('Choose a role for the invitation.'))
     await workspaceService.invite(workspace.id, address, roleId)
-  }, { success: 'Invitation created', silentError: true, onSuccess: () => setEmail('') })
-  const cancel = useAction((id: ID) => workspaceService.cancelInvitation(workspace.id, id), { success: 'Invitation cancelled' })
+  }, { success: tr('Invitation created'), silentError: true, onSuccess: () => setEmail('') })
+  const cancel = useAction((id: ID) => workspaceService.cancelInvitation(workspace.id, id), { success: tr('Invitation cancelled') })
 
   if (access.isPending) return <SkeletonGrid count={3} className="space-y-2" item="h-14" />
-  if (!access.data?.manageInvitations) return <section className="card p-5"><EmptyState icon={<Lock size={18} />} title="You can’t manage invitations">Your role doesn’t allow seeing or sending them.</EmptyState></section>
+  if (!access.data?.manageInvitations) return <section className="card p-5"><EmptyState icon={<Lock size={18} />} title={tr('You can’t manage invitations')}>{tr('Your role doesn’t allow seeing or sending them.')}</EmptyState></section>
 
   const inviter = (i: SentInvitation) =>
-    i.invitedByName ?? (i.invitedById === myId ? 'you' : members.data?.find((m) => m.userId === i.invitedById)?.name ?? 'a former member')
+    i.invitedByName ?? (i.invitedById === myId ? tr('you') : members.data?.find((m) => m.userId === i.invitedById)?.name ?? tr('a former member'))
 
   return (<>
     <form className="card p-5" onSubmit={(e) => { e.preventDefault(); if (!invite.isPending) invite.mutate() }} noValidate>
-      <SectionTitle title="Send an invitation" />
+      <SectionTitle title={tr('Send an invitation')} />
       <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-52 flex-1"><Input label="Email address" type="email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <Select aria-label="Invite role" className="!w-auto" value={roleId ?? ''} onChange={(e) => setPicked(e.target.value)} disabled={!choices.length}>
-          {!choices.length && <option value="">No roles available</option>}
+        <div className="min-w-52 flex-1"><Input label={tr('Email address')} type="email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+        <Select aria-label={tr('Invite role')} className="!w-auto" value={roleId ?? ''} onChange={(e) => setPicked(e.target.value)} disabled={!choices.length}>
+          {!choices.length && <option value="">{tr('No roles available')}</option>}
           <RoleOptions roles={choices} />
         </Select>
-        <Button type="submit" variant="primary" icon={<Send size={14} />} loading={invite.isPending} disabled={!roleId}>Send invite</Button>
+        <Button type="submit" variant="primary" icon={<Send size={14} />} loading={invite.isPending} disabled={!roleId}>{tr('Send invite')}</Button>
       </div>
       <div className="mt-3 space-y-2"><FormError error={invite.error} /><FormError error={roles.error} /></div>
     </form>
     <section className="card p-5">
-      <SectionTitle title="Pending invitations" />
+      <SectionTitle title={tr('Pending invitations')} />
       {invitations.isPending ? <SkeletonGrid count={2} className="space-y-2" item="h-14" />
         : invitations.isError ? <ErrorState error={invitations.error} retry={() => invitations.refetch()} />
-        : !invitations.data.length && <EmptyState icon={<Mail size={18} />} title="No pending invitations" />}
+        : !invitations.data.length && <EmptyState icon={<Mail size={18} />} title={tr('No pending invitations')} />}
       <ul className="divide-y divide-line">
         <AnimatePresence initial={false}>
           {invitations.data?.map((i) => (
             <motion.li key={i.id} layout initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 40 }} className="flex flex-wrap items-center gap-3 py-3">
               <span className="empty-icon !size-9"><Mail size={15} /></span>
-              <div className="min-w-0 flex-1 basis-40"><p className="truncate text-sm font-medium" title={i.email}>{i.email}</p><p className="break-words text-xs text-muted">Invited by {inviter(i)} · {timeAgo(i.sentAt)}</p></div>
+              <div className="min-w-0 flex-1 basis-40"><p className="truncate text-sm font-medium" title={i.email}>{i.email}</p><p className="break-words text-xs text-muted">{tr('Invited by {{value}} · {{value2}}', { value: inviter(i), value2: timeAgo(i.sentAt) })}</p></div>
               {roleName(roles.data, i.roleId) && <Badge>{roleName(roles.data, i.roleId)}</Badge>}
               <Button size="sm" variant="ghost" disabled={cancel.isPending} onClick={async () => {
-                if (await confirm({ title: 'Cancel this invitation?', message: `${i.email} will no longer be able to accept it.`, confirmLabel: 'Cancel invitation', danger: true })) cancel.mutate(i.id)
-              }}>Cancel invite</Button>
+                if (await confirm({ title: tr('Cancel this invitation?'), message: tr('{{email}} will no longer be able to accept it.', { email: i.email }), confirmLabel: tr('Cancel invitation'), danger: true })) cancel.mutate(i.id)
+              }}>{tr('Cancel invite')}</Button>
             </motion.li>
           ))}
         </AnimatePresence>
@@ -144,10 +148,11 @@ function Invitations({ admin, myId }: { admin: Admin; myId: ID | undefined }) {
   </>)
 }
 
-const DEFAULT_ROLE_HINT = 'Default roles can only be edited by global administrators'
+const defaultRoleHint = () => tr('Default roles can only be edited by global administrators')
 
 /** Default roles are locked; custom roles of this workspace are fully editable. */
 function Roles({ admin }: { admin: Admin }) {
+  const language = useLanguage()
   const { workspace } = useWorkspace()
   const canManage = admin.access.data?.manageRoles === true
   const matrix = useQuery({
@@ -155,10 +160,12 @@ function Roles({ admin }: { admin: Admin }) {
     enabled: canManage,
   })
   // A stable reference, so the matrix keeps unsaved toggles across unrelated re-renders.
-  const roles = useMemo(() => matrix.data?.roles.map((r) => ({ ...r, locked: r.isDefault, lockedHint: r.isDefault ? DEFAULT_ROLE_HINT : undefined, deletable: !r.isDefault })), [matrix.data])
+  // `language` is a dependency because the locked hint is translated inside.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const roles = useMemo(() => matrix.data?.roles.map((r) => ({ ...r, locked: r.isDefault, lockedHint: r.isDefault ? defaultRoleHint() : undefined, deletable: !r.isDefault })), [matrix.data, language])
 
   if (admin.access.isPending) return <SkeletonGrid count={3} className="space-y-2" item="h-14" />
-  if (!canManage) return <section className="card p-5"><EmptyState icon={<Lock size={18} />} title="You can’t manage roles">Your role doesn’t allow editing roles and permissions.</EmptyState></section>
+  if (!canManage) return <section className="card p-5"><EmptyState icon={<Lock size={18} />} title={tr('You can’t manage roles')}>{tr('Your role doesn’t allow editing roles and permissions.')}</EmptyState></section>
   if (matrix.isError) return <ErrorState error={matrix.error} retry={() => matrix.refetch()} />
   if (!matrix.data || !roles) return <SkeletonGrid count={6} className="space-y-2" item="h-12" />
 
@@ -171,6 +178,7 @@ function Roles({ admin }: { admin: Admin }) {
 }
 
 export function WorkspaceSettings() {
+  useLanguage()
   const { workspace } = useWorkspace()
   const myId = useMe()?.id
   const admin = useWorkspaceAdmin(workspace.id)
@@ -183,18 +191,18 @@ export function WorkspaceSettings() {
 
   return (
     <div className="max-w-4xl">
-      <PageHeader eyebrow={workspace.name} title="Workspace settings" description="People, roles, permissions and invitations." />
-      {readOnly && <p className="row-card mb-4 p-3 text-sm">You have view-only access to these settings.</p>}
+      <PageHeader eyebrow={workspace.name} title={tr('Workspace settings')} description={tr('People, roles, permissions and invitations.')} />
+      {readOnly && <p className="row-card mb-4 p-3 text-sm">{tr('You have view-only access to these settings.')}</p>}
       {access.isError && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <FormError error={access.error} /><Button size="sm" variant="outline" onClick={() => access.refetch()}>Check permissions again</Button>
+          <FormError error={access.error} /><Button size="sm" variant="outline" onClick={() => access.refetch()}>{tr('Check permissions again')}</Button>
         </div>
       )}
       <div className="mb-5">
-        <Segmented label="Settings section" value={active} onChange={setTab} options={[
-          { value: 'members', label: 'Members', count: members.data?.length }, { value: 'invitations', label: 'Invitations', count: invitations.data?.length },
-          ...(canManageRoles ? [{ value: 'roles' as const, label: 'Roles & permissions' }] : []),
-          { value: 'general', label: 'General' },
+        <Segmented label={tr('Settings section')} value={active} onChange={setTab} options={[
+          { value: 'members', label: tr('Members'), count: members.data?.length }, { value: 'invitations', label: tr('Invitations'), count: invitations.data?.length },
+          ...(canManageRoles ? [{ value: 'roles' as const, label: tr('Roles & permissions') }] : []),
+          { value: 'general', label: tr('General') },
         ]} />
       </div>
       <AnimatePresence mode="wait">

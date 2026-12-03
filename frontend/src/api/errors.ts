@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -21,8 +22,8 @@ export function parseErrorBody(data: unknown): { message: string; code?: string 
 
 /** Used when a response carries no readable error body (proxy errors, crashes, network loss). */
 export function fallbackMessage(status: number) {
-  if (status === 0) return 'Can’t reach the server. Check your connection and try again.'
-  if (status === 429) return 'Too many requests. Wait a moment and try again.'
-  if (status >= 500) return 'The server ran into a problem. Try again in a moment.'
-  return `The request failed (status ${status}).`
+  if (status === 0) return tr('Can’t reach the server. Check your connection and try again.')
+  if (status === 429) return tr('Too many requests. Wait a moment and try again.')
+  if (status >= 500) return tr('The server ran into a problem. Try again in a moment.')
+  return tr('The request failed (status {{status}}).', { status })
 }

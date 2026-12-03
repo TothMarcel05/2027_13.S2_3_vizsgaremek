@@ -5,6 +5,7 @@ import { adminApi } from '../../api/services'
 import type { LogEntry } from '../../api/types'
 import { cn, fmtBytes } from '../../lib/utils'
 import { Button, EmptyState, ErrorState, Select, Skeleton, Switch } from '../../components/ui/core'
+import { tr, useLanguage } from '../../i18n'
 
 /** Level badge colour comes from the shared tone variables; verbose levels stay muted. */
 const LEVELS: Record<string, { tone: string | null }> = {
@@ -18,6 +19,7 @@ const TAIL_MS = 5000
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : '--:--:--')
 
 function Line({ e }: { e: LogEntry }) {
+  useLanguage()
   const tone = LEVELS[e.level]?.tone ?? null
   const severe = e.level === 'ERR' || e.level === 'FTL'
   return (
@@ -32,6 +34,7 @@ function Line({ e }: { e: LogEntry }) {
 }
 
 export function AdminLogs() {
+  useLanguage()
   const [level, setLevel] = useState('')
   const [search, setSearch] = useState('')
   const [file, setFile] = useState('')
@@ -65,37 +68,37 @@ export function AdminLogs() {
     <section className="card relative overflow-hidden">
       {query.isFetching && <div className="loading-line" />}
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-        <label className="search-box flex-1 sm:flex-none"><Search size={15} /><input aria-label="Search logs" placeholder="Search messages" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-        <Select aria-label="Log level" className="!w-auto" value={level} onChange={(e) => setLevel(e.target.value)}>
-          <option value="">All levels</option>
-          <option value="INF">Information</option>
-          <option value="WRN">Warning</option>
-          <option value="ERR">Error</option>
-          <option value="FTL">Critical</option>
-          <option value="DBG">Debug</option>
+        <label className="search-box flex-1 sm:flex-none"><Search size={15} /><input aria-label={tr('Search logs')} placeholder={tr('Search messages')} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+        <Select aria-label={tr('Log level')} className="!w-auto" value={level} onChange={(e) => setLevel(e.target.value)}>
+          <option value="">{tr('All levels')}</option>
+          <option value="INF">{tr('Information')}</option>
+          <option value="WRN">{tr('Warning')}</option>
+          <option value="ERR">{tr('Error')}</option>
+          <option value="FTL">{tr('Critical')}</option>
+          <option value="DBG">{tr('Debug')}</option>
         </Select>
-        <Select aria-label="Log file" className="!w-auto" value={file} onChange={(e) => { setFile(e.target.value); stick.current = true }}>
-          <option value="">{data?.files[0] ? `Latest (${data.files[0].name})` : 'Latest file'}</option>
+        <Select aria-label={tr('Log file')} className="!w-auto" value={file} onChange={(e) => { setFile(e.target.value); stick.current = true }}>
+          <option value="">{data?.files[0] ? tr('Latest ({{name}})', { name: data.files[0].name }) : tr('Latest file')}</option>
           {data?.files.map((f) => <option key={f.name} value={f.name}>{f.name} · {fmtBytes(f.sizeBytes)}</option>)}
         </Select>
-        <Select aria-label="Entries to show" className="!w-auto" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
-          {LIMITS.map((n) => <option key={n} value={n}>Last {n}</option>)}
+        <Select aria-label={tr('Entries to show')} className="!w-auto" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
+          {LIMITS.map((n) => <option key={n} value={n}>{tr('Last {{n}}', { n })}</option>)}
         </Select>
-        <label className="flex items-center gap-2 text-sm"><Switch label="Follow new entries" checked={tail} onChange={setTail} />Live</label>
-        <Button size="sm" icon={<RefreshCw size={14} className={cn(query.isFetching && 'animate-spin')} />} onClick={() => { stick.current = true; void query.refetch() }}>Refresh</Button>
+        <label className="flex items-center gap-2 text-sm"><Switch label={tr('Follow new entries')} checked={tail} onChange={setTail} />{tr('Live')}</label>
+        <Button size="sm" icon={<RefreshCw size={14} className={cn(query.isFetching && 'animate-spin')} />} onClick={() => { stick.current = true; void query.refetch() }}>{tr('Refresh')}</Button>
       </div>
       {!data ? <div className="p-3"><Skeleton className="h-72" /></div> : !data.entries.length ? (
-        <EmptyState icon={<ScrollText size={18} />} title={data.totalEntries ? 'No entries match your filters' : 'No log entries yet'}>
-          {data.totalEntries ? 'Try another level or search term.' : 'The backend writes to its logs folder as soon as something happens.'}
+        <EmptyState icon={<ScrollText size={18} />} title={data.totalEntries ? tr('No entries match your filters') : tr('No log entries yet')}>
+          {data.totalEntries ? tr('Try another level or search term.') : tr('The backend writes to its logs folder as soon as something happens.')}
         </EmptyState>
       ) : (
-        <div ref={box} onScroll={onScroll} role="log" aria-label="Backend log" tabIndex={0}
+        <div ref={box} onScroll={onScroll} role="log" aria-label={tr('Backend log')} tabIndex={0}
           className="max-h-[32rem] min-h-72 overflow-auto bg-bg py-2 font-mono text-xs">
           {data.entries.map((e, i) => <Line key={`${e.timestamp}-${i}`} e={e} />)}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-3 text-sm text-muted">
-        <span>{data ? `${data.entries.length} of ${data.matchedEntries} matching entries${data.truncated ? ' (older ones hidden)' : ''} · ${data.totalEntries} in file` : 'Loading…'}</span>
+        <span>{data ? tr('{{total}} of {{matchedEntries}} matching entries{{value}} · {{totalEntries}} in file', { total: data.entries.length, matchedEntries: data.matchedEntries, value: data.truncated ? tr(' (older ones hidden)') : '', totalEntries: data.totalEntries }) : tr('Loading…')}</span>
         {data?.file && <span className="font-mono text-xs">{data.file}</span>}
       </div>
     </section>

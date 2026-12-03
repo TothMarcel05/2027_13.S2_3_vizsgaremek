@@ -14,15 +14,16 @@ import { Thread } from './Thread'
 import { useChatHub } from './useChatHub'
 import { useChatUnread, useMarkRoomRead } from './useChatUnread'
 import { useRoomMessages, type RoomMessages } from './useRoomMessages'
+import { tr, useLanguage } from '../../i18n'
 
 /** How often the room list is reloaded while the hub is unreachable. */
 const ROOM_POLL_MS = 10_000
 
 const GROUPS: { label: string; match: (r: ChatRoom) => boolean }[] = [
-  { label: 'Workspace channels', match: (r) => r.kind === 'project_channel' && !r.projectId },
-  { label: 'Project rooms', match: (r) => r.kind === 'project_channel' && !!r.projectId },
-  { label: 'Group chats', match: (r) => r.kind === 'group' },
-  { label: 'Direct messages', match: (r) => r.kind === 'direct' },
+  { get label() { return tr('Workspace channels') }, match: (r) => r.kind === 'project_channel' && !r.projectId },
+  { get label() { return tr('Project rooms') }, match: (r) => r.kind === 'project_channel' && !!r.projectId },
+  { get label() { return tr('Group chats') }, match: (r) => r.kind === 'group' },
+  { get label() { return tr('Direct messages') }, match: (r) => r.kind === 'direct' },
 ]
 
 const roomKeys = {
@@ -34,7 +35,7 @@ const lastActivity = (r: ChatRoom) => Date.parse(r.lastMessage?.createdAt ?? r.c
 
 function preview(r: ChatRoom) {
   const last = r.lastMessage
-  return last ? last.text || last.attachments[0]?.fileName || 'Attachment' : 'No messages yet'
+  return last ? last.text || last.attachments[0]?.fileName || tr('Attachment') : tr('No messages yet')
 }
 
 type HistoryRef = { current: { roomId: ID; history: RoomMessages } | null }
@@ -43,6 +44,7 @@ type HistoryRef = { current: { roomId: ID; history: RoomMessages } | null }
 function Conversation({ room, live, visible, historyRef, onBack, onChanged }: {
   room: ChatRoom; live: boolean; visible: boolean; historyRef: HistoryRef; onBack: () => void; onChanged: () => void
 }) {
+  useLanguage()
   const history = useRoomMessages(room.id, live)
   useMarkRoomRead(room.id, history.messages.at(-1)?.id, visible)
   useEffect(() => {
@@ -53,6 +55,7 @@ function Conversation({ room, live, visible, historyRef, onBack, onChanged }: {
 }
 
 function ChatWorkspace() {
+  useLanguage()
   const { workspace } = useWorkspace()
   const me = useMe()
   const client = useQueryClient()
@@ -152,20 +155,20 @@ function ChatWorkspace() {
 
   return (
     <div className="chat-frame">
-      <h1 className="sr-only">Team chat</h1>
+      <h1 className="sr-only">{tr('Team chat')}</h1>
       <aside className={cn('chat-list', mobileThread && 'max-md:hidden')}>
         <div className="flex flex-col gap-2 border-b border-line p-3">
-          <label className="search-box !w-full"><Search size={14} /><input aria-label="Find a conversation" placeholder="Find a conversation" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+          <label className="search-box !w-full"><Search size={14} /><input aria-label={tr('Find a conversation')} placeholder={tr('Find a conversation')} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
           <div className="flex gap-2">
-            <Button size="sm" className="flex-1" icon={<MessageSquarePlus size={14} />} onClick={() => setDialog('direct')}>Message</Button>
+            <Button size="sm" className="flex-1" icon={<MessageSquarePlus size={14} />} onClick={() => setDialog('direct')}>{tr('Message')}</Button>
             <Button size="sm" className="flex-1" icon={<Plus size={14} />} disabled={!access.data} onClick={() => setDialog('room')}
-              title={access.data === false ? 'You don’t have permission to create rooms' : access.isError ? access.error.message : undefined}>Room</Button>
+              title={access.data === false ? tr('You don’t have permission to create rooms') : access.isError ? access.error.message : undefined}>{tr('Room')}</Button>
           </div>
-          {!live && !query.isPending && <p className="flex items-center gap-1.5 text-xs text-muted" role="status"><WifiOff size={12} />Live updates paused, checking periodically</p>}
+          {!live && !query.isPending && <p className="flex items-center gap-1.5 text-xs text-muted" role="status"><WifiOff size={12} />{tr('Live updates paused, checking periodically')}</p>}
         </div>
         <div className="flex-1 overflow-y-auto p-2">
-          {query.isPending && <div className="space-y-2" aria-label="Loading conversations">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-11" />)}</div>}
-          {query.data && term && !matching.length && <p className="p-2 text-sm text-muted">No conversation matches.</p>}
+          {query.isPending && <div className="space-y-2" aria-label={tr('Loading conversations')}>{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-11" />)}</div>}
+          {query.data && term && !matching.length && <p className="p-2 text-sm text-muted">{tr('No conversation matches.')}</p>}
           {GROUPS.map((g) => {
             const rows = matching.filter(g.match)
             return rows.length > 0 && (
@@ -198,8 +201,8 @@ function ChatWorkspace() {
           : !query.isPending && (
             <div className="m-auto">
               {rooms.length
-                ? <EmptyState icon={<MessagesSquare size={20} />} title="Choose a conversation" />
-                : <EmptyState icon={<MessagesSquare size={20} />} title="No conversations yet">Send someone a direct message{access.data ? ' or create a room' : ''} to get started.</EmptyState>}
+                ? <EmptyState icon={<MessagesSquare size={20} />} title={tr('Choose a conversation')} />
+                : <EmptyState icon={<MessagesSquare size={20} />} title={tr('No conversations yet')}>{access.data ? tr('Send someone a direct message or create a room to get started.') : tr('Send someone a direct message to get started.')}</EmptyState>}
             </div>
           )}
       </div>
@@ -210,13 +213,12 @@ function ChatWorkspace() {
 }
 
 export function Chat() {
+  useLanguage()
   const { workspace } = useWorkspace()
   if (!CHAT_AVAILABLE) {
     return (
       <div className="card">
-        <EmptyState icon={<MessagesSquare size={20} />} title="Chat needs the live backend">
-          It has no demo data. Start the API and set VITE_USE_MOCK=false to use it.
-        </EmptyState>
+        <EmptyState icon={<MessagesSquare size={20} />} title={tr('Chat needs the live backend')}>{tr('It has no demo data. Start the API and set VITE_USE_MOCK=false to use it.')}</EmptyState>
       </div>
     )
   }

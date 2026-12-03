@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** The rules of a project's visual identifier, mirroring Services/Projects/ProjectVisual.cs. */
 
 export const PROJECT_CODE_LENGTH = 5
@@ -7,16 +8,16 @@ export const DEFAULT_PROJECT_COLOR = '#C87D55'
 
 /** Swatches that sit well on the beige surfaces and stay visible as a small dot. */
 export const PROJECT_COLORS: { value: string; name: string }[] = [
-  { value: DEFAULT_PROJECT_COLOR, name: 'Terracotta' },
-  { value: '#A8503A', name: 'Brick' },
-  { value: '#C2953B', name: 'Ochre' },
-  { value: '#7E8F5E', name: 'Olive' },
-  { value: '#5C8A72', name: 'Sage' },
-  { value: '#4F7F8C', name: 'Teal' },
-  { value: '#5F739C', name: 'Slate blue' },
-  { value: '#8A6A8F', name: 'Plum' },
-  { value: '#B86B7A', name: 'Dusty rose' },
-  { value: '#7A6A58', name: 'Taupe' },
+  { value: DEFAULT_PROJECT_COLOR, get name() { return tr('Terracotta') } },
+  { value: '#A8503A', get name() { return tr('Brick') } },
+  { value: '#C2953B', get name() { return tr('Ochre') } },
+  { value: '#7E8F5E', get name() { return tr('Olive') } },
+  { value: '#5C8A72', get name() { return tr('Sage') } },
+  { value: '#4F7F8C', get name() { return tr('Teal') } },
+  { value: '#5F739C', get name() { return tr('Slate blue') } },
+  { value: '#8A6A8F', get name() { return tr('Plum') } },
+  { value: '#B86B7A', get name() { return tr('Dusty rose') } },
+  { value: '#7A6A58', get name() { return tr('Taupe') } },
 ]
 
 /** Applied on every keystroke: uppercase ASCII letters and digits only, never more than five. */

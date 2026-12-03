@@ -5,6 +5,7 @@ import { workspaceKeys, workspaceService } from '../../api/workspaces'
 import type { ID, Task } from '../../api/types'
 import { useWorkspace } from '../../lib/data'
 import { useToast } from '../../components/ui/overlay'
+import { tr, useLanguage } from '../../i18n'
 
 export const projectKeys = {
   list: (workspaceId: ID) => ['projects', workspaceId] as const,
@@ -20,12 +21,14 @@ export const tasksQuery = (projectId: ID) => ({
 })
 
 export function useProjects() {
+  useLanguage()
   const { workspace } = useWorkspace()
   return useQuery({ queryKey: projectKeys.list(workspace.id), queryFn: () => projectApi.list(workspace.id) })
 }
 
 /** The tasks of several projects. The backend has no cross-project endpoint, so each is its own request. */
 export function useTasksByProject(projectIds: ID[]) {
+  useLanguage()
   return useQueries({
     queries: projectIds.map(tasksQuery),
     combine: (results) => {
@@ -55,6 +58,7 @@ export function progressOf(tasks: Task[]) {
  * A project outside the current workspace grants nothing, because the workspace token doesn't cover it.
  */
 export function useProjectAccess() {
+  useLanguage()
   const { workspace } = useWorkspace()
   const projects = useProjects()
   const query = useQuery({ queryKey: projectKeys.access(workspace.id), queryFn: () => projectApi.access(workspace.id) })
@@ -80,6 +84,7 @@ export function useProjectAccess() {
  * list, so for everyone else a restricted task is shown without its role's name.
  */
 export function useTaskRoles(projectId: ID) {
+  useLanguage()
   const { workspace } = useWorkspace()
   const access = useProjectAccess()
   const allowed = access.can('task.create', projectId) || access.can('task.edit', projectId)
@@ -96,12 +101,13 @@ export function useTaskRoles(projectId: ID) {
     error: query.error,
     retry: () => void query.refetch(),
     find: (id: ID) => list.find((r) => r.id === id),
-    nameOf: (id: ID) => list.find((r) => r.id === id)?.name ?? (loading ? 'Loading…' : 'Specific role'),
+    nameOf: (id: ID) => list.find((r) => r.id === id)?.name ?? (loading ? tr('Loading…') : tr('Specific role')),
   }
 }
 
 /** The current workspace's members, for assignee names, avatars and the assignee picker. */
 export function useWorkspacePeople() {
+  useLanguage()
   const { workspace } = useWorkspace()
   const query = useQuery({
     queryKey: workspaceKeys.members(workspace.id),
@@ -118,14 +124,15 @@ export function useWorkspacePeople() {
     avatarOf: (id: ID | null | undefined) => {
       if (!id) return undefined
       const m = byId.get(id)
-      return { name: m?.name ?? (query.isPending ? 'Loading…' : 'Unknown member'), hue: m?.hue ?? 30, avatarUrl: m?.avatarUrl }
+      return { name: m?.name ?? (query.isPending ? tr('Loading…') : tr('Unknown member')), hue: m?.hue ?? 30, avatarUrl: m?.avatarUrl }
     },
     /** A task can stay with someone who has left, or who only belongs to the project. */
-    nameOf: (id: ID) => byId.get(id)?.name ?? (query.isPending ? 'Loading…' : 'Unknown member'),
+    nameOf: (id: ID) => byId.get(id)?.name ?? (query.isPending ? tr('Loading…') : tr('Unknown member')),
   }
 }
 
 export function useDeleteProject(onDeleted?: () => void) {
+  useLanguage()
   const { workspace } = useWorkspace()
   const client = useQueryClient()
   const toast = useToast()
@@ -137,7 +144,7 @@ export function useDeleteProject(onDeleted?: () => void) {
       const gone = [projectKeys.detail(id), projectKeys.tasks(id)]
       gone.forEach((queryKey) => void client.invalidateQueries({ queryKey, refetchType: 'none' }))
       onDeleted?.()
-      toast('Project deleted')
+      toast(tr('Project deleted'))
       return client.invalidateQueries({
         predicate: ({ queryKey }) => !gone.some(([kind, goneId]) => queryKey[0] === kind && queryKey[1] === goneId),
       })

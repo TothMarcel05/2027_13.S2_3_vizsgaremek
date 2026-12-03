@@ -7,14 +7,15 @@ import { Button, FormError, Input, PROJECT_STATUS, Select, Textarea } from '../.
 import { Modal } from '../../components/ui/overlay'
 import { DEFAULT_PROJECT_COLOR, isProjectCode, parseHexColor } from '../../lib/projectVisual'
 import { ProjectVisualFields } from './ProjectVisualFields'
+import { tr, useLanguage } from '../../i18n'
 
 export type EditableProject = Pick<Project, 'id' | 'name' | 'code' | 'color' | 'description' | 'status' | 'deadline'>
 
 /** What the delete confirmation says. The real Trash lists a deleted project only for its owner. */
 export const deleteProjectMessage = (name: string) =>
   USE_MOCK
-    ? `“${name}” and its tasks can be restored from Trash for 30 days.`
-    : `“${name}” and its tasks can be restored for 30 days. Only the project’s owner sees it in Trash.`
+    ? tr('“{{name}}” and its tasks can be restored from Trash for 30 days.', { name })
+    : tr('“{{name}}” and its tasks can be restored for 30 days. Only the project’s owner sees it in Trash.', { name })
 
 const BLANK = { id: null as ID | null, name: '', code: '', color: DEFAULT_PROJECT_COLOR, description: '', status: 'planned' as ProjectStatus, deadline: '' }
 
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function ProjectFormModal({ target, onClose, onCreated }: Props) {
+  useLanguage()
   const { workspace } = useWorkspace()
   const me = useMe()
   const [form, setForm] = useState(BLANK)
@@ -53,7 +55,7 @@ export function ProjectFormModal({ target, onClose, onCreated }: Props) {
     }
     return (await projectApi.create(workspace.id, input, me?.id ?? null)).id
   }, {
-    success: form.id ? 'Project updated' : 'Project created',
+    success: form.id ? tr('Project updated') : tr('Project created'),
     silentError: true,
     onSuccess: (createdId) => (createdId && onCreated ? onCreated(createdId) : onClose()),
   })
@@ -62,22 +64,22 @@ export function ProjectFormModal({ target, onClose, onCreated }: Props) {
 
   return (
     <Modal open={!!target} onClose={close} onSubmit={() => { if (valid && !save.isPending) save.mutate() }}
-      title={form.id ? 'Edit project' : 'New project'} description={form.id ? undefined : 'New projects start as Planned.'}
+      title={form.id ? tr('Edit project') : tr('New project')} description={form.id ? undefined : tr('New projects start as Planned.')}
       footer={<>
-        <Button variant="ghost" onClick={close}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={save.isPending} disabled={!valid}>{form.id ? 'Save changes' : 'Create project'}</Button>
+        <Button variant="ghost" onClick={close}>{tr('Cancel')}</Button>
+        <Button type="submit" variant="primary" loading={save.isPending} disabled={!valid}>{form.id ? tr('Save changes') : tr('Create project')}</Button>
       </>}>
-      <Input label="Name" value={form.name} maxLength={255} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Spring launch" data-autofocus />
+      <Input label={tr('Name')} value={form.name} maxLength={255} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={tr('e.g. Spring launch')} data-autofocus />
       <ProjectVisualFields code={form.code} color={form.color}
         onCode={(code) => setForm((f) => ({ ...f, code }))} onColor={(color) => setForm((f) => ({ ...f, color }))} />
-      <Textarea label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+      <Textarea label={tr('Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
       <div className="grid grid-cols-2 gap-3">
         {form.id && (
-          <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ProjectStatus })}>
+          <Select label={tr('Status')} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ProjectStatus })}>
             {Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </Select>
         )}
-        <Input label="Deadline" type="date" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} />
+        <Input label={tr('Deadline')} type="date" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} />
       </div>
       <FormError error={save.error} />
     </Modal>

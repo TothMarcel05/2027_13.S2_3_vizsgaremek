@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /**
  * The axios instance and its token handling. Kept free of Vite and DOM globals so the refresh
  * behaviour can be tested in isolation.
@@ -48,7 +49,7 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError(0, error instanceof Error ? error.message : fallbackMessage(0))
 }
 
-const sessionEnded = () => new ApiError(401, 'Your session has ended. Sign in again.', 'NINCS_HITELESITVE')
+const sessionEnded = () => new ApiError(401, tr('Your session has ended. Sign in again.'), 'NINCS_HITELESITVE')
 
 export function createAuthClient({ baseURL, store, lock, adapter }: Options) {
   const base = { baseURL, timeout: 30_000, ...(adapter ? { adapter } : {}) }

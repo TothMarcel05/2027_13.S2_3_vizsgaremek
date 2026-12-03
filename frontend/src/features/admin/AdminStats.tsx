@@ -4,8 +4,10 @@ import { Activity, Briefcase, CheckSquare, Database, FolderKanban, MessageSquare
 import { adminApi, PROJECT_STATUS_CODE, TASK_STATUS_CODE } from '../../api/services'
 import { fmtBytes } from '../../lib/utils'
 import { ErrorState, PROJECT_STATUS, SkeletonGrid, TASK_STATUS, type Tone } from '../../components/ui/core'
+import { tr, useLanguage } from '../../i18n'
 
 function StatCard({ icon, label, value, hint }: { icon: ReactNode; label: string; value: string; hint?: string }) {
+  useLanguage()
   return (
     <div className="card p-4">
       <div className="flex items-center gap-2 text-sm text-muted"><span className="text-accent">{icon}</span>{label}</div>
@@ -18,11 +20,12 @@ function StatCard({ icon, label, value, hint }: { icon: ReactNode; label: string
 interface Row { label: string; count: number; tone: Tone }
 
 function Breakdown({ title, rows }: { title: string; rows: Row[] }) {
+  useLanguage()
   const total = rows.reduce((sum, r) => sum + r.count, 0)
   return (
     <section className="card p-4">
       <h3 className="card-title">{title}</h3>
-      {!total ? <p className="mt-3 text-sm text-muted">Nothing here yet.</p> : (
+      {!total ? <p className="mt-3 text-sm text-muted">{tr('Nothing here yet.')}</p> : (
         <ul className="mt-3 space-y-3">
           {rows.map((r) => (
             <li key={r.label}>
@@ -41,6 +44,7 @@ function Breakdown({ title, rows }: { title: string; rows: Row[] }) {
 const fmtNum = (n: number) => n.toLocaleString()
 
 export function AdminStats() {
+  useLanguage()
   const query = useQuery({ queryKey: ['admin-stats'], queryFn: adminApi.stats })
   if (query.isError) return <ErrorState error={query.error} retry={() => query.refetch()} />
   if (!query.data) return <SkeletonGrid count={8} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" item="h-28" />
@@ -58,18 +62,18 @@ export function AdminStats() {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={<Users size={16} />} label="Users" value={fmtNum(s.totalUsers)} hint={`${s.newUsersLast7Days} new this week · ${s.newUsersLast30Days} this month`} />
-        <StatCard icon={<UserCheck size={16} />} label="Active users" value={fmtNum(s.activeUsers)} hint={`${s.suspendedUsers} suspended · ${s.systemAdmins} system admin${s.systemAdmins === 1 ? '' : 's'}`} />
-        <StatCard icon={<Activity size={16} />} label="Active sessions" value={fmtNum(s.activeSessions)} />
-        <StatCard icon={<Briefcase size={16} />} label="Workspaces" value={fmtNum(s.totalWorkspaces)} />
-        <StatCard icon={<FolderKanban size={16} />} label="Projects" value={fmtNum(s.totalProjects)} />
-        <StatCard icon={<CheckSquare size={16} />} label="Tasks" value={fmtNum(s.totalTasks)} />
-        <StatCard icon={<MessageSquare size={16} />} label="Chat messages" value={fmtNum(s.totalChatMessages)} />
-        <StatCard icon={<Database size={16} />} label="Storage" value={fmtBytes(s.totalStorageBytes)} hint={`${fmtNum(s.totalFiles)} file${s.totalFiles === 1 ? '' : 's'}`} />
+        <StatCard icon={<Users size={16} />} label={tr('Users')} value={fmtNum(s.totalUsers)} hint={tr('{{newUsersLast7Days}} new this week · {{newUsersLast30Days}} this month', { newUsersLast7Days: s.newUsersLast7Days, newUsersLast30Days: s.newUsersLast30Days })} />
+        <StatCard icon={<UserCheck size={16} />} label={tr('Active users')} value={fmtNum(s.activeUsers)} hint={`${tr('{{n}} suspended', { n: s.suspendedUsers })} · ${tr('{{count}} system admins', { count: s.systemAdmins })}`} />
+        <StatCard icon={<Activity size={16} />} label={tr('Active sessions')} value={fmtNum(s.activeSessions)} />
+        <StatCard icon={<Briefcase size={16} />} label={tr('Workspaces')} value={fmtNum(s.totalWorkspaces)} />
+        <StatCard icon={<FolderKanban size={16} />} label={tr('Projects')} value={fmtNum(s.totalProjects)} />
+        <StatCard icon={<CheckSquare size={16} />} label={tr('Tasks')} value={fmtNum(s.totalTasks)} />
+        <StatCard icon={<MessageSquare size={16} />} label={tr('Chat messages')} value={fmtNum(s.totalChatMessages)} />
+        <StatCard icon={<Database size={16} />} label={tr('Storage')} value={fmtBytes(s.totalStorageBytes)} hint={tr('{{count}} files', { count: s.totalFiles })} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Breakdown title="Tasks by status" rows={taskRows} />
-        <Breakdown title="Projects by status" rows={projectRows} />
+        <Breakdown title={tr('Tasks by status')} rows={taskRows} />
+        <Breakdown title={tr('Projects by status')} rows={projectRows} />
       </div>
     </div>
   )

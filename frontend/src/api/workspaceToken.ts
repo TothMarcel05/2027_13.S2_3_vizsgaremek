@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /**
  * The workspace-scoped JWT. The login token carries no permissions: every `[Authorize(Policy = ...)]`
  * endpoint needs the token from `POST /workspaces/{id}/switch`. It is kept in memory only and never
@@ -56,7 +57,7 @@ export function readClaims(token: string, workspaceId: string): WorkspaceClaims 
       expiresAt: typeof payload.exp === 'number' ? payload.exp * 1000 : 0,
     }
   } catch {
-    throw new ApiError(0, 'The server sent an unreadable workspace token.')
+    throw new ApiError(0, tr('The server sent an unreadable workspace token.'))
   }
 }
 

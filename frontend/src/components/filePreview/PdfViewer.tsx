@@ -4,6 +4,7 @@ import { Minus, PanelLeft, Plus } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { cn } from '../../lib/utils'
 import { Pill, PillButton, PillDivider } from './ui'
+import { tr, useLanguage } from '../../i18n'
 
 interface Size { w: number; h: number }
 type Zoom = 'width' | 'page' | number
@@ -24,6 +25,7 @@ async function openPdf(blob: Blob) {
 
 /** One page drawn to a canvas once it is near the screen, and redrawn when its scale changes. */
 function PdfPage({ doc, num, width, height, scale, className }: { doc: PDFDocumentProxy; num: number; width: number; height: number; scale: number; className?: string }) {
+  useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [near, setNear] = useState(false)
@@ -55,7 +57,7 @@ function PdfPage({ doc, num, width, height, scale, className }: { doc: PDFDocume
 
   return (
     <div ref={box} data-page={num} className={cn('relative shrink-0 bg-white', className)} style={{ width, height }}>
-      <canvas ref={canvas} className="size-full" aria-label={`Page ${num}`} />
+      <canvas ref={canvas} className="size-full" aria-label={tr('Page {{num}}', { num })} />
     </div>
   )
 }
@@ -63,6 +65,7 @@ function PdfPage({ doc, num, width, height, scale, className }: { doc: PDFDocume
 const PAD = 32
 
 export function PdfViewer({ blob, name }: { blob: Blob; name: string }) {
+  useLanguage()
   const [loaded, setLoaded] = useState<{ blob: Blob; doc?: PDFDocumentProxy; sizes?: Size[]; error?: string } | null>(null)
   const [zoom, setZoom] = useState<Zoom>('width')
   const [side, setSide] = useState(true)
@@ -77,7 +80,7 @@ export function PdfViewer({ blob, name }: { blob: Blob; name: string }) {
     let opened: { destroy: () => Promise<void> } | undefined
     openPdf(blob).then(
       ({ doc, sizes, task }) => { opened = task; if (off) void task.destroy(); else setLoaded({ blob, doc, sizes }) },
-      (e: unknown) => { if (!off) setLoaded({ blob, error: e instanceof Error ? e.message : 'The PDF couldn’t be read.' }) })
+      (e: unknown) => { if (!off) setLoaded({ blob, error: e instanceof Error ? e.message : tr('The PDF couldn’t be read.') }) })
     return () => { off = true; void opened?.destroy() }
   }, [blob])
 
@@ -125,21 +128,21 @@ export function PdfViewer({ blob, name }: { blob: Blob; name: string }) {
     if (ready?.doc && Number.isInteger(n) && n >= 1 && n <= ready.doc.numPages) goTo(n)
   }
 
-  if (ready?.error) return <div className="grid h-full place-items-center p-6 text-center text-sm text-white/70">This PDF can’t be displayed ({ready.error}). Download it to open it elsewhere.</div>
-  if (!ready?.doc || !sizes) return <div className="grid h-full place-items-center text-sm text-white/60">Loading PDF…</div>
+  if (ready?.error) return <div className="grid h-full place-items-center p-6 text-center text-sm text-white/70">{tr('This PDF can’t be displayed ({{error}}). Download it to open it elsewhere.', { error: ready.error })}</div>
+  if (!ready?.doc || !sizes) return <div className="grid h-full place-items-center text-sm text-white/60">{tr('Loading PDF…')}</div>
   const { doc } = ready
   const thumbW = 112
 
   return (
     <div className="relative flex h-full min-h-0">
       {side && (
-        <aside className="hidden w-40 shrink-0 overflow-y-auto border-r border-white/10 bg-black/20 py-3 sm:block" aria-label="Pages">
+        <aside className="hidden w-40 shrink-0 overflow-y-auto border-e border-white/10 bg-black/20 py-3 sm:block" aria-label={tr('Pages')}>
           <ol className="flex flex-col items-center gap-3">
             {sizes.map((s, i) => {
               const n = i + 1
               return (
                 <li key={n}>
-                  <button type="button" onClick={() => goTo(n)} aria-label={`Go to page ${n}`} aria-current={page === n}
+                  <button type="button" onClick={() => goTo(n)} aria-label={tr('Go to page {{n}}', { n })} aria-current={page === n}
                     className="group flex flex-col items-center gap-1 rounded-md p-1 outline-none">
                     <span className={cn('block overflow-hidden rounded-sm border-2 transition-colors', page === n ? 'border-sky-400' : 'border-transparent group-hover:border-white/30')}>
                       <PdfPage doc={doc} num={n} width={thumbW} height={Math.round((s.h / s.w) * thumbW)} scale={thumbW / s.w} />
@@ -153,29 +156,29 @@ export function PdfViewer({ blob, name }: { blob: Blob; name: string }) {
         </aside>
       )}
       <div className="relative min-w-0 flex-1">
-        <div ref={scroller} onScroll={track} className="size-full overflow-auto scroll-smooth" tabIndex={0} aria-label={`${name}, ${doc.numPages} pages`}>
+        <div ref={scroller} onScroll={track} className="size-full overflow-auto scroll-smooth" tabIndex={0} aria-label={tr('{{name}}, {{numPages}} pages', { name, numPages: doc.numPages })}>
           <div ref={pages} className="mx-auto flex w-max min-w-full flex-col items-center gap-4 px-8 pb-24 pt-8">
             {sizes.map((s, i) => (
               <PdfPage key={i} doc={doc} num={i + 1} width={Math.round(s.w * scale)} height={Math.round(s.h * scale)} scale={scale} className="shadow-[0_4px_24px_rgba(0,0,0,.5)]" />
             ))}
           </div>
         </div>
-        <Pill label="PDF controls" className="absolute bottom-4 left-1/2 -translate-x-1/2 max-w-[calc(100%-1rem)]">
-          <PillButton aria-label={side ? 'Hide thumbnails' : 'Show thumbnails'} aria-pressed={side} active={side} className="hidden sm:inline-flex" onClick={() => setSide((v) => !v)}><PanelLeft size={15} /></PillButton>
+        <Pill label={tr('PDF controls')} className="absolute bottom-4 left-1/2 -translate-x-1/2 max-w-[calc(100%-1rem)]">
+          <PillButton aria-label={side ? tr('Hide thumbnails') : tr('Show thumbnails')} aria-pressed={side} active={side} className="hidden sm:inline-flex" onClick={() => setSide((v) => !v)}><PanelLeft size={15} /></PillButton>
           <PillDivider />
           <span className="flex items-center gap-1.5 px-2 text-xs">
-            Oldal:
-            <input aria-label="Page number" inputMode="numeric" value={typed ?? String(page)} onFocus={(e) => e.target.select()}
+            {tr('Page:')}
+            <input aria-label={tr('Page number')} inputMode="numeric" value={typed ?? String(page)} onFocus={(e) => e.target.select()}
               onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))} onBlur={() => typed !== null && jump()}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); jump(); e.currentTarget.blur() } }}
               className="w-9 rounded bg-white/10 px-1 py-0.5 text-center tabular-nums outline-none focus:ring-1 focus:ring-white/40" />
             / {doc.numPages}
           </span>
           <PillDivider />
-          <PillButton active={zoom === 'width' || zoom === 'page'} title="Fit to width, click again to fit the page" onClick={() => setZoom(zoom === 'width' ? 'page' : 'width')}>Fit</PillButton>
-          <PillButton aria-label="Zoom out" onClick={() => step(-0.25)}><Minus size={14} /></PillButton>
-          <PillButton active={zoom === 1} title="Actual size" onClick={() => setZoom(1)}>100%</PillButton>
-          <PillButton aria-label="Zoom in" onClick={() => step(0.25)}><Plus size={14} /></PillButton>
+          <PillButton active={zoom === 'width' || zoom === 'page'} title={tr('Fit to width, click again to fit the page')} onClick={() => setZoom(zoom === 'width' ? 'page' : 'width')}>{tr('Fit')}</PillButton>
+          <PillButton aria-label={tr('Zoom out')} onClick={() => step(-0.25)}><Minus size={14} /></PillButton>
+          <PillButton active={zoom === 1} title={tr('Actual size')} onClick={() => setZoom(1)}>100%</PillButton>
+          <PillButton aria-label={tr('Zoom in')} onClick={() => step(0.25)}><Plus size={14} /></PillButton>
         </Pill>
       </div>
     </div>

@@ -9,9 +9,11 @@ import { useProjects, useTasksByProject, useWorkspacePeople } from '../features/
 import { Avatar, Badge, Button, ProfileBio } from './ui/core'
 import { Modal, useToast } from './ui/overlay'
 import { useOpenDirectMessage, type ProfileTarget } from './userProfileContext'
+import { tr, useLanguage } from '../i18n'
 
 /** Mounted once in the app shell; `target` is null while closed so the modal can animate out. */
 export function UserProfileModal({ target, onClose }: { target: ProfileTarget | null; onClose: () => void }) {
+  useLanguage()
   const { workspace } = useWorkspace()
   const me = useMe()
   const people = useWorkspacePeople()
@@ -29,11 +31,11 @@ export function UserProfileModal({ target, onClose }: { target: ProfileTarget | 
   // Fresh on every open. Suspended or deleted accounts answer 404, so the caller's copy is the fallback.
   const profile = useQuery({ queryKey: publicProfileKey(userId ?? ''), queryFn: () => userApi.publicProfile(userId!), enabled: !!userId && !isMe, retry: false, staleTime: 0 })
   const member = userId ? people.byId.get(userId) : undefined
-  const name = (isMe ? me?.name : member?.name) ?? target?.hint?.name ?? 'Former member'
+  const name = (isMe ? me?.name : member?.name) ?? target?.hint?.name ?? tr('Former member')
   const email = (isMe ? me?.email : member?.email) ?? null
   const avatarUrl = (isMe ? me?.avatarUrl : member?.avatarUrl) ?? target?.hint?.avatarUrl ?? null
   const hue = member?.hue ?? me?.hue ?? hueFrom(userId ?? '')
-  const roleName = userId === workspace.ownerId ? 'Owner' : member ? roles.data?.find((r) => r.id === member.roleId)?.name : undefined
+  const roleName = userId === workspace.ownerId ? tr('Owner') : member ? roles.data?.find((r) => r.id === member.roleId)?.name : undefined
   const joined = member?.joinedAt ?? null
   const bio = isMe ? me?.bio : profile.data ? profile.data.bio : member?.bio ?? target?.hint?.bio
   // The admin table lists people from every workspace. Only a system admin can message across workspaces.
@@ -44,37 +46,37 @@ export function UserProfileModal({ target, onClose }: { target: ProfileTarget | 
 
   const copy = async () => {
     if (!email) return
-    try { await navigator.clipboard.writeText(email); toast('Email copied') } catch { toast('Couldn’t copy the email', 'error') }
+    try { await navigator.clipboard.writeText(email); toast(tr('Email copied')) } catch { toast(tr('Couldn’t copy the email'), 'error') }
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Profile"
+    <Modal open={open} onClose={onClose} title={tr('Profile')}
       footer={userId && (isMe || canMessage) && (isMe
-        ? <Button variant="primary" icon={<Pencil size={15} />} onClick={() => { onClose(); navigate('/profile') }}>Edit profile</Button>
-        : <Button variant="primary" icon={<MessageSquare size={15} />} onClick={() => { onClose(); openDm(userId) }}>Send direct message</Button>)}>
+        ? <Button variant="primary" icon={<Pencil size={15} />} onClick={() => { onClose(); navigate('/profile') }}>{tr('Edit profile')}</Button>
+        : <Button variant="primary" icon={<MessageSquare size={15} />} onClick={() => { onClose(); openDm(userId) }}>{tr('Send direct message')}</Button>)}>
       <div className="flex flex-col items-center gap-2 text-center">
         <Avatar user={{ name, hue, avatarUrl }} size={80} className="!h-20 !w-20 shrink-0 aspect-square rounded-full object-cover" />
-        <h3 className="max-w-full break-words text-lg font-semibold" title={name}>{name}{isMe && <span className="text-muted"> (you)</span>}</h3>
+        <h3 className="max-w-full break-words text-lg font-semibold" title={name}>{name}{isMe && <span className="text-muted">{' '}{tr('(you)')}</span>}</h3>
         {email && (
           <span className="flex max-w-full items-center gap-1 text-sm text-muted">
             <span className="min-w-0 truncate" title={email}>{email}</span>
-            <button type="button" className="icon-btn !size-7" title="Copy email" aria-label="Copy email" onClick={() => void copy()}><Copy size={13} /></button>
+            <button type="button" className="icon-btn !size-7" title={tr('Copy email')} aria-label={tr('Copy email')} onClick={() => void copy()}><Copy size={13} /></button>
           </span>
         )}
         <div className="flex flex-wrap items-center justify-center gap-2">
           {roleName && <Badge tone="accent">{roleName}</Badge>}
-          {joined && <span className="text-xs text-muted">Joined {fmtDate(joined, { month: 'long', year: 'numeric' })}</span>}
+          {joined && <span className="text-xs text-muted">{tr('Joined {{value}}', { value: fmtDate(joined, { month: 'long', year: 'numeric' }) })}</span>}
         </div>
       </div>
       {bio?.trim() && (
       <div>
-        <p className="label mb-2.75">Bio</p>
+        <p className="label mb-2.75">{tr('Bio')}</p>
         <ProfileBio bio={bio} />
       </div>
       )}
       <div>
-        <p className="label mb-1.5">Projects</p>
-        {open && tasks.isPending && !!projects.data?.length ? <p className="text-sm text-muted">Loading…</p>
+        <p className="label mb-1.5">{tr('Projects')}</p>
+        {open && tasks.isPending && !!projects.data?.length ? <p className="text-sm text-muted">{tr('Loading…')}</p>
           : shared.length ? (
             <div className="flex flex-wrap gap-1.5">
               {shared.map((p) => (
@@ -84,7 +86,7 @@ export function UserProfileModal({ target, onClose }: { target: ProfileTarget | 
                 </button>
               ))}
             </div>
-          ) : <p className="text-sm text-muted">No shared projects found.</p>}
+          ) : <p className="text-sm text-muted">{tr('No shared projects found.')}</p>}
       </div>
     </Modal>
   )

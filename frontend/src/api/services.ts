@@ -10,6 +10,7 @@ import { getWorkspaceToken, workspaceRequest } from './workspaceToken'
 import { mockProjectService, mockTaskService } from './projectsMock'
 import { hueFrom, utc } from '../lib/utils'
 import type * as T from './types'
+import { tr } from '../i18n'
 
 /** Sample data only. `members` feeds the names and avatars on the sample screens. */
 export const workspaceApi = {
@@ -199,7 +200,7 @@ export const toChatMessage = (dto: T.ChatMessageDto): T.ChatMessage => ({
 })
 
 const toChatRoom = (dto: T.ChatRoomDto): T.ChatRoom => ({
-  id: dto.id, workspaceId: dto.workspaceId, projectId: dto.projectId, name: dto.name ?? 'Untitled room',
+  id: dto.id, workspaceId: dto.workspaceId, projectId: dto.projectId, name: dto.name ?? tr('Untitled room'),
   kind: fromCode(CHAT_ROOM_TYPE, dto.type, 'group'), isPrivate: dto.isPrivate,
   createdAt: dto.createdAt && utc(dto.createdAt),
   lastMessage: dto.lastMessage && toChatMessage(dto.lastMessage), members: dto.members,
@@ -273,8 +274,8 @@ interface UserAdminViewDto {
 export const ADMIN_AVAILABLE = !USE_MOCK
 
 const SYSTEM_ROLES: T.Role[] = [
-  { id: 'user', name: 'User', description: 'Regular account', locked: false, permissions: [] },
-  { id: 'super_admin', name: 'System admin', description: 'Full control of the platform', locked: false, permissions: [] },
+  { id: 'user', get name() { return tr('User') }, get description() { return tr('Regular account') }, locked: false, permissions: [] },
+  { id: 'super_admin', get name() { return tr('System admin') }, get description() { return tr('Full control of the platform') }, locked: false, permissions: [] },
 ]
 const GLOBAL_ROLE_CODE = { user: 1, super_admin: 2 } as const
 const ADMIN_PAGE_SIZE = 20 // fixed by the backend

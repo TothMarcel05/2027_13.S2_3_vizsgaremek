@@ -5,8 +5,10 @@ import { ApiError } from '../../api/errors'
 import { USE_MOCK } from '../../api/client'
 import { Button } from '../../components/ui/core'
 import { useToast } from '../../components/ui/overlay'
+import { tr, useLanguage } from '../../i18n'
 
 export function Head({ title, sub }: { title: string; sub: ReactNode }) {
+  useLanguage()
   return (
     <div className="mb-6">
       <h1 className="page-title">{title}</h1>
@@ -18,6 +20,7 @@ export function Head({ title, sub }: { title: string; sub: ReactNode }) {
 export const Hint = ({ children }: { children: ReactNode }) => (USE_MOCK ? <p className="demo-hint">{children}</p> : null)
 
 export function Notice({ children }: { children: ReactNode }) {
+  useLanguage()
   return (
     <p role="status" className="row-card mb-4 flex items-start gap-2 p-3 text-sm">
       <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-accent" /> <span>{children}</span>
@@ -30,18 +33,20 @@ function strength(p: string) {
 }
 
 export function PasswordMeter({ value }: { value: string }) {
+  useLanguage()
   const score = strength(value)
   return (
     <div className="-mt-2 flex items-center gap-2">
       <div className="grid flex-1 grid-cols-4 gap-1" aria-hidden>
         {[0, 1, 2, 3].map((i) => <span key={i} className={`h-1 rounded-full transition-colors duration-300 ${i < score ? (score < 3 ? 'bg-[#c8935a]' : 'bg-[#6f8f6c]') : 'bg-sand-2'}`} />)}
       </div>
-      <span className="w-14 text-right text-xs text-muted">{value ? ['Weak', 'Weak', 'Fair', 'Good', 'Strong'][score] : ''}</span>
+      <span className="w-14 text-end text-xs text-muted">{value ? [tr('Weak'), tr('Weak'), tr('Fair'), tr('Good'), tr('Strong')][score] : ''}</span>
     </div>
   )
 }
 
 export function CodeInput({ value, onChange, onComplete }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void }) {
+  useLanguage()
   const refs = useRef<(HTMLInputElement | null)[]>([])
   const update = (next: string, focus: number) => {
     onChange(next)
@@ -73,12 +78,12 @@ export function CodeInput({ value, onChange, onComplete }: { value: string; onCh
   }
   return (
     <fieldset>
-      <legend className="label mb-1.5">6-digit code</legend>
+      <legend className="label mb-1.5">{tr('6-digit code')}</legend>
       <div className="grid grid-cols-6 gap-2">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <input
             key={i} ref={(el) => { refs.current[i] = el }} className="input code-box" inputMode="numeric"
-            autoComplete={i === 0 ? 'one-time-code' : 'off'} aria-label={`Digit ${i + 1}`}
+            autoComplete={i === 0 ? 'one-time-code' : 'off'} aria-label={tr('Digit {{value}}', { value: i + 1 })}
             value={value[i] ?? ''} onChange={(e) => type(i, e.target.value)} onKeyDown={(e) => key(i, e)} onPaste={paste} onFocus={(e) => e.target.select()}
           />
         ))}
@@ -88,6 +93,7 @@ export function CodeInput({ value, onChange, onComplete }: { value: string; onCh
 }
 
 function useCooldown(seconds: number) {
+  useLanguage()
   // The first code was sent just before this mounted, so the cooldown starts running.
   const [until, setUntil] = useState(() => Date.now() + seconds * 1000)
   const [now, setNow] = useState(() => Date.now())
@@ -102,11 +108,12 @@ function useCooldown(seconds: number) {
 
 /** The backend refuses to send another email code within 30 seconds. */
 export function ResendEmail({ send }: { send: () => Promise<unknown> }) {
+  useLanguage()
   const cooldown = useCooldown(30)
   const toast = useToast()
   const resend = useMutation({
     mutationFn: send,
-    onSuccess: () => { cooldown.start(); toast('A new code is on its way.') },
+    onSuccess: () => { cooldown.start(); toast(tr('A new code is on its way.')) },
     onError: (e: Error) => {
       if (e instanceof ApiError && e.status === 429) cooldown.start()
       toast(e.message, 'error')
@@ -114,9 +121,9 @@ export function ResendEmail({ send }: { send: () => Promise<unknown> }) {
   })
   return (
     <div className="flex items-center justify-between gap-3 text-sm text-muted">
-      <span>Didn’t get it?</span>
+      <span>{tr('Didn’t get it?')}</span>
       <Button variant="ghost" size="sm" disabled={cooldown.left > 0} loading={resend.isPending} onClick={() => resend.mutate()}>
-        {cooldown.left > 0 ? <span className="tabular-nums">Resend in {cooldown.left}s</span> : 'Resend code'}
+        {cooldown.left > 0 ? <span className="tabular-nums">{tr('Resend in {{left}}s', { left: cooldown.left })}</span> : tr('Resend code')}
       </Button>
     </div>
   )

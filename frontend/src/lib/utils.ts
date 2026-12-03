@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { dateLocale, tr, useLanguage } from '../i18n'
 
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
 
@@ -9,30 +10,30 @@ const DAY = 86_400_000
 /** A bare `yyyy-mm-dd` means that calendar day here; `new Date` alone would read it as UTC midnight. */
 const parseDate = (iso: string) => new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? `${iso}T00:00` : iso)
 export const fmtDate = (iso: string | null | undefined, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) =>
-  iso ? parseDate(iso).toLocaleDateString('en-GB', opts) : '—'
-export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  iso ? parseDate(iso).toLocaleDateString(dateLocale(), opts) : '—'
+export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })
 export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes())
 export const sameDay = (a: Date, b: Date) => startOfDay(a).getTime() === startOfDay(b).getTime()
 export const daysUntil = (iso: string) => Math.round((startOfDay(parseDate(iso)).getTime() - startOfDay(new Date()).getTime()) / DAY)
 
 export function dueLabel(iso: string | null) {
-  if (!iso) return 'No due date'
+  if (!iso) return tr('No due date')
   const d = daysUntil(iso)
-  if (d === 0) return 'Today'
-  if (d === 1) return 'Tomorrow'
-  if (d === -1) return 'Yesterday'
-  if (d < 0) return `${-d} days overdue`
-  return d < 7 ? `In ${d} days` : fmtDate(iso)
+  if (d === 0) return tr('Today')
+  if (d === 1) return tr('Tomorrow')
+  if (d === -1) return tr('Yesterday')
+  if (d < 0) return tr('{{value}} days overdue', { value: -d })
+  return d < 7 ? tr('In {{d}} days', { d }) : fmtDate(iso)
 }
 
 export function timeAgo(iso: string) {
   const mins = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m ago`
-  if (mins < 1440) return `${Math.floor(mins / 60)}h ago`
+  if (mins < 1) return tr('just now')
+  if (mins < 60) return tr('{{mins}}m ago', { mins })
+  if (mins < 1440) return tr('{{value}}h ago', { value: Math.floor(mins / 60) })
   const days = Math.floor(mins / 1440)
-  return days < 30 ? `${days}d ago` : fmtDate(iso)
+  return days < 30 ? tr('{{days}}d ago', { days }) : fmtDate(iso)
 }
 
 export function fmtBytes(n: number) {
@@ -49,6 +50,7 @@ export const toDateTimeInput = (d: Date) => new Date(d.getTime() - d.getTimezone
 export const fromDateInput = (v: string) => (v ? new Date(`${v}T17:00`).toISOString() : null)
 
 export function useMediaQuery(query: string) {
+  useLanguage()
   const [match, setMatch] = useState(() => window.matchMedia(query).matches)
   useEffect(() => {
     const mq = window.matchMedia(query)

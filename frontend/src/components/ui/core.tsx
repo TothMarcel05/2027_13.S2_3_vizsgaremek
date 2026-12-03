@@ -4,6 +4,7 @@ import { Loader2, AlertCircle } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import type { Priority, ProjectStatus, TaskStatus, User } from '../../api/types'
+import { tr, useLanguage } from '../../i18n'
 
 type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'> & {
   variant?: 'primary' | 'soft' | 'ghost' | 'danger' | 'outline'
@@ -16,6 +17,7 @@ type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onDrag' | 'onD
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'soft', size = 'md', icon, loading, className, children, disabled, type = 'button', ...rest }, ref,
 ) {
+  useLanguage()
   const reduce = useReducedMotion()
   const x = useMotionValue(0), y = useMotionValue(0)
   const sx = useSpring(x, { stiffness: 260, damping: 18 }), sy = useSpring(y, { stiffness: 260, damping: 18 })
@@ -39,12 +41,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...rest}
     >
       {loading ? <Loader2 size={15} className="animate-spin" /> : icon}
-      {children}
+      {typeof children === 'string' ? <span className="min-w-0 truncate" title={children}>{children}</span> : children}
     </motion.button>
   )
 })
 
 export function Field({ label, hint, children, className }: { label: string; hint?: string; children: (id: string) => ReactNode; className?: string }) {
+  useLanguage()
   const id = useId()
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
@@ -57,24 +60,29 @@ export function Field({ label, hint, children, className }: { label: string; hin
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { label?: string; hint?: string }
 export function Input({ label, hint, className, ...rest }: InputProps) {
+  useLanguage()
   if (!label) return <input className={cn('input', className)} {...rest} />
   return <Field label={label} hint={hint}>{(id) => <input id={id} className={cn('input', className)} {...rest} />}</Field>
 }
 
 export function Textarea({ label, className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
+  useLanguage()
   return <Field label={label}>{(id) => <textarea id={id} rows={3} className={cn('input resize-none', className)} {...rest} />}</Field>
 }
 
 export function Select({ label, className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label?: string }) {
+  useLanguage()
   if (!label) return <select className={cn('input select', className)} {...rest}>{children}</select>
   return <Field label={label}>{(id) => <select id={id} className={cn('input select', className)} {...rest}>{children}</select>}</Field>
 }
 
 export function Card({ hover, className, children, ...rest }: HTMLMotionProps<'div'> & { hover?: boolean }) {
+  useLanguage()
   return <motion.div className={cn('card', hover && 'card-hover', className)} {...rest}>{children}</motion.div>
 }
 
 export function Stagger({ className, children }: { className?: string; children: ReactNode }) {
+  useLanguage()
   return (
     <motion.div className={className} initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: MOTION.stagger } } }}>
       {children}
@@ -82,6 +90,7 @@ export function Stagger({ className, children }: { className?: string; children:
   )
 }
 export function Item({ className, children, ...rest }: HTMLMotionProps<'div'>) {
+  useLanguage()
   return <motion.div variants={MOTION.item} className={className} {...rest}>{children}</motion.div>
 }
 
@@ -91,6 +100,7 @@ export const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).sli
 
 /** Shows the picture when there is one and it loads; otherwise the initials badge. */
 export function Avatar({ user, size = 28, className }: { user?: Pick<User, 'name' | 'hue'> & { avatarUrl?: string | null }; size?: number; className?: string }) {
+  useLanguage()
   const [failed, setFailed] = useState<string | null>(null)
   const url = user?.avatarUrl?.trim() || null
   const showImage = !!url && failed !== url
@@ -98,8 +108,8 @@ export function Avatar({ user, size = 28, className }: { user?: Pick<User, 'name
     <span
       className={cn('avatar shrink-0 aspect-square overflow-hidden rounded-full', className)}
       style={{ ...hueStyle(user?.hue ?? 30), width: size, height: size, minWidth: size, fontSize: size * 0.37 }}
-      title={user?.name ?? 'Unassigned'}
-      aria-label={user?.name ?? 'Unassigned'}
+      title={user?.name ?? tr('Unassigned')}
+      aria-label={user?.name ?? tr('Unassigned')}
     >
       {showImage
         ? <img src={url} alt="" width={size} height={size} className="h-full w-full rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
@@ -110,38 +120,41 @@ export function Avatar({ user, size = 28, className }: { user?: Pick<User, 'name
 
 /** The "about me" block shown wherever a profile is viewed. Renders nothing for an empty bio. */
 export function ProfileBio({ bio, className }: { bio: string | null | undefined; className?: string }) {
+  useLanguage()
   const text = bio?.trim()
   if (!text) return null
-  return <p aria-label="Bio" className={cn('whitespace-pre-wrap break-words rounded-[var(--r-ctl)] border border-line bg-sand px-3 py-2 text-left text-sm', className)}>{text}</p>
+  return <p aria-label={tr('Bio')} className={cn('whitespace-pre-wrap break-words rounded-[var(--r-ctl)] border border-line bg-sand px-3 py-2 text-start text-sm', className)}>{text}</p>
 }
 
 export function AvatarStack({ users, max = 4 }: { users: (User | undefined)[]; max?: number }) {
+  useLanguage()
   const list = users.filter(Boolean) as User[]
   return (
     <span className="flex items-center">
-      {list.slice(0, max).map((u) => <Avatar key={u.id} user={u} size={26} className="-ml-1.5 first:ml-0 ring-2 ring-surface" />)}
-      {list.length > max && <span className="ml-1.5 text-xs text-muted">+{list.length - max}</span>}
+      {list.slice(0, max).map((u) => <Avatar key={u.id} user={u} size={26} className="-ms-1.5 first:ms-0 ring-2 ring-surface" />)}
+      {list.length > max && <span className="ms-1.5 text-xs text-muted">+{list.length - max}</span>}
     </span>
   )
 }
 
 export type Tone = 'neutral' | 'accent' | 'sage' | 'amber' | 'red' | 'blue'
 export function Badge({ tone = 'neutral', dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
+  useLanguage()
   return <span className={cn('badge', `tone-${tone}`)}>{dot && <span className="size-1.5 rounded-full bg-current" />}{children}</span>
 }
 
 export const PRIORITY: Record<Priority, { label: string; tone: Tone }> = {
-  low: { label: 'Low', tone: 'neutral' }, medium: { label: 'Medium', tone: 'blue' },
-  high: { label: 'High', tone: 'amber' }, urgent: { label: 'Urgent', tone: 'red' },
+  low: { get label() { return tr('Low') }, tone: 'neutral' }, medium: { get label() { return tr('Medium') }, tone: 'blue' },
+  high: { get label() { return tr('High') }, tone: 'amber' }, urgent: { get label() { return tr('Urgent') }, tone: 'red' },
 }
 export const TASK_STATUS: Record<TaskStatus, { label: string; tone: Tone }> = {
-  planning: { label: 'Planning', tone: 'neutral' }, in_progress: { label: 'In progress', tone: 'accent' },
-  ready: { label: 'Ready', tone: 'sage' },
+  planning: { get label() { return tr('Planning') }, tone: 'neutral' }, in_progress: { get label() { return tr('In progress') }, tone: 'accent' },
+  ready: { get label() { return tr('Ready') }, tone: 'sage' },
 }
 export const PROJECT_STATUS: Record<ProjectStatus, { label: string; tone: Tone }> = {
-  planned: { label: 'Planned', tone: 'blue' }, active: { label: 'Active', tone: 'accent' },
-  on_hold: { label: 'On hold', tone: 'amber' }, completed: { label: 'Completed', tone: 'sage' },
-  archived: { label: 'Archived', tone: 'neutral' },
+  planned: { get label() { return tr('Planned') }, tone: 'blue' }, active: { get label() { return tr('Active') }, tone: 'accent' },
+  on_hold: { get label() { return tr('On hold') }, tone: 'amber' }, completed: { get label() { return tr('Completed') }, tone: 'sage' },
+  archived: { get label() { return tr('Archived') }, tone: 'neutral' },
 }
 export const PriorityBadge = ({ value }: { value: Priority }) => <Badge tone={PRIORITY[value].tone} dot>{PRIORITY[value].label}</Badge>
 
@@ -149,6 +162,7 @@ export function Segmented<V extends string>({ value, onChange, options, label }:
   value: V; onChange: (v: V) => void; label: string
   options: { value: V; label: ReactNode; count?: number }[]
 }) {
+  useLanguage()
   const id = useId()
   return (
     <div className="tabs" role="group" aria-label={label}>
@@ -166,6 +180,7 @@ export function Segmented<V extends string>({ value, onChange, options, label }:
 }
 
 export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  useLanguage()
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} className={cn('switch', checked && 'switch-on')}>
       <motion.span layout transition={MOTION.spring} className="switch-knob" />
@@ -174,6 +189,7 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 }
 
 export function Progress({ value, className, hue }: { value: number; className?: string; hue?: number }) {
+  useLanguage()
   return (
     <div className={cn('progress', className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <motion.div
@@ -190,14 +206,16 @@ export function Progress({ value, className, hue }: { value: number; className?:
 export const Skeleton = ({ className }: { className?: string }) => <div className={cn('skeleton', className)} aria-hidden />
 
 export function SkeletonGrid({ count = 6, className = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3', item = 'h-36' }) {
+  useLanguage()
   return (
-    <div className={className} role="status" aria-label="Loading">
+    <div className={className} role="status" aria-label={tr('Loading')}>
       {Array.from({ length: count }, (_, i) => <Skeleton key={i} className={item} />)}
     </div>
   )
 }
 
 export function EmptyState({ icon, title, children, action }: { icon: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
+  useLanguage()
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-2 px-6 py-12 text-center">
       <span className="empty-icon">{icon}</span>
@@ -209,14 +227,16 @@ export function EmptyState({ icon, title, children, action }: { icon: ReactNode;
 }
 
 export function ErrorState({ error, retry }: { error: Error; retry: () => void }) {
+  useLanguage()
   return (
-    <EmptyState icon={<AlertCircle size={20} />} title="Something didn’t load" action={<Button onClick={retry}>Try again</Button>}>
+    <EmptyState icon={<AlertCircle size={20} />} title={tr('Something didn’t load')} action={<Button onClick={retry}>{tr('Try again')}</Button>}>
       {error.message}
     </EmptyState>
   )
 }
 
 export function FormError({ error }: { error: Error | null }) {
+  useLanguage()
   if (!error) return null
   return (
     <motion.p role="alert" initial={{ opacity: 0, x: 0 }} animate={{ opacity: 1, x: [0, -6, 6, -3, 3, 0] }} className="form-error">
@@ -226,6 +246,7 @@ export function FormError({ error }: { error: Error | null }) {
 }
 
 export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: ReactNode; title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+  useLanguage()
   return (
     <header className="page-header">
       <div className="min-w-0 max-w-full flex-1 basis-72">
@@ -239,6 +260,7 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
 }
 
 export function SectionTitle({ title, action }: { title: ReactNode; action?: ReactNode }) {
+  useLanguage()
   return (
     <div className="section-head">
       <h2 className="section-title">{title}</h2>

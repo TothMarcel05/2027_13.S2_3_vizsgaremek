@@ -5,6 +5,7 @@ import { useAction } from '../lib/data'
 import { cn } from '../lib/utils'
 import { Button, FormError, Input } from './ui/core'
 import { Modal, useConfirm } from './ui/overlay'
+import { tr, useLanguage } from '../i18n'
 
 export interface MatrixRole {
   id: string
@@ -34,6 +35,7 @@ interface Props<R extends MatrixRole> {
 
 /** The permission matrix shared by the global Admin panel and the Workspace "Roles & permissions" tab. */
 export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, onCreate, onDelete, withDescription = false, canEdit = true }: Props<R>) {
+  useLanguage()
   const confirm = useConfirm()
   const [draft, setDraft] = useState(roles)
   const [adding, setAdding] = useState(false)
@@ -47,9 +49,9 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
     const saved = new Set(roles.find((x) => x.id === r.id)?.permissions)
     return n + permissions.filter((p) => saved.has(p.key) !== r.permissions.includes(p.key)).length
   }, 0)
-  const save = useAction(() => onSave(draft), { success: 'Permissions saved' })
-  const add = useAction(() => onCreate!(form.name, form.description), { success: 'Role created', silentError: true, onSuccess: () => { setAdding(false); setForm({ name: '', description: '' }) } })
-  const remove = useAction((r: R) => onDelete!(r), { success: 'Role deleted' })
+  const save = useAction(() => onSave(draft), { success: tr('Permissions saved') })
+  const add = useAction(() => onCreate!(form.name, form.description), { success: tr('Role created'), silentError: true, onSuccess: () => { setAdding(false); setForm({ name: '', description: '' }) } })
+  const remove = useAction((r: R) => onDelete!(r), { success: tr('Role deleted') })
   const set = (roleId: string, keys: string[], on: boolean) =>
     setDraft((d) => d.map((r) => (r.id !== roleId ? r : { ...r, permissions: on ? [...new Set([...r.permissions, ...keys])] : r.permissions.filter((p) => !keys.includes(p)) })))
   const groups = [...new Set(permissions.map((p) => p.group))]
@@ -57,25 +59,25 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
 
   return (
     <>
-      {canEdit && onCreate && <div className="mb-3 flex justify-end"><Button variant="outline" icon={<Plus size={15} />} onClick={() => setAdding(true)}>New role</Button></div>}
+      {canEdit && onCreate && <div className="mb-3 flex justify-end"><Button variant="outline" icon={<Plus size={15} />} onClick={() => setAdding(true)}>{tr('New role')}</Button></div>}
       <section className="card overflow-x-auto">
         <table className="data-table matrix">
           <thead>
             <tr>
-              <th>Permission</th>
+              <th>{tr('Permission')}</th>
               {draft.map((r) => (
                 <th key={r.id} className="!text-center">
                   <span className="flex items-center justify-center gap-1" title={r.locked ? r.lockedHint : r.name}>
                     <span className="max-w-32 truncate">{r.name}</span>
-                    {r.locked && <Lock size={11} aria-label={r.lockedHint ?? 'Locked'} />}
+                    {r.locked && <Lock size={11} aria-label={r.lockedHint ?? tr('Locked')} />}
                     {canEdit && r.deletable && onDelete && (
-                      <button type="button" className="text-muted hover:text-danger" aria-label={`Delete role ${r.name}`} title="Delete role" disabled={remove.isPending}
+                      <button type="button" className="text-muted hover:text-danger" aria-label={tr('Delete role {{name}}', { name: r.name })} title={tr('Delete role')} disabled={remove.isPending}
                         onClick={async () => {
-                          if (await confirm({ title: `Delete ${r.name}?`, message: 'The role is removed from this workspace. Roles still assigned to someone can’t be deleted.', confirmLabel: 'Delete role', danger: true })) remove.mutate(r)
+                          if (await confirm({ title: tr('Delete {{name}}?', { name: r.name }), message: tr('The role is removed from this workspace. Roles still assigned to someone can’t be deleted.'), confirmLabel: tr('Delete role'), danger: true })) remove.mutate(r)
                         }}><Trash2 size={12} /></button>
                     )}
                   </span>
-                  <span className="block text-[0.68rem] font-normal normal-case tracking-normal text-muted">{r.permissions.length}/{permissions.length} granted</span>
+                  <span className="block text-[0.68rem] font-normal normal-case tracking-normal text-muted">{tr('{{total}}/{{total2}} granted', { total: r.permissions.length, total2: permissions.length })}</span>
                 </th>
               ))}
             </tr>
@@ -89,7 +91,7 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
                     <td>{g}</td>
                     {draft.map((r) => {
                       const all = inGroup.every((p) => r.permissions.includes(p.key))
-                      return <td key={r.id} className="text-center">{editable(r) && <button type="button" className="link text-[0.7rem]" onClick={() => set(r.id, inGroup.map((p) => p.key), !all)} aria-label={`${all ? 'Clear' : 'Grant'} all ${g} permissions for ${r.name}`}>{all ? 'Clear all' : 'Grant all'}</button>}</td>
+                      return <td key={r.id} className="text-center">{editable(r) && <button type="button" className="link text-[0.7rem]" onClick={() => set(r.id, inGroup.map((p) => p.key), !all)} aria-label={all ? tr('Clear all {{group}} permissions for {{name}}', { group: g, name: r.name }) : tr('Grant all {{group}} permissions for {{name}}', { group: g, name: r.name })}>{all ? tr('Clear all') : tr('Grant all')}</button>}</td>
                     })}
                   </tr>
                   {inGroup.map((p) => (
@@ -117,17 +119,17 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
       <AnimatePresence>
         {draft.some((r) => roles.find((x) => x.id === r.id) && key(r) !== key(roles.find((x) => x.id === r.id)!)) && (
           <motion.div className="save-bar" initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}>
-            <span className="text-sm">{changes} unsaved {changes === 1 ? 'change' : 'changes'}</span>
-            <Button size="sm" variant="ghost" className="!text-inherit" onClick={() => setDraft(roles)}>Discard</Button>
-            <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save permissions</Button>
+            <span className="text-sm">{tr('{{count}} unsaved changes', { count: changes })}</span>
+            <Button size="sm" variant="ghost" className="!text-inherit" onClick={() => setDraft(roles)}>{tr('Discard')}</Button>
+            <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{tr('Save permissions')}</Button>
           </motion.div>
         )}
       </AnimatePresence>
       {onCreate && (
-        <Modal open={adding} onClose={() => setAdding(false)} onSubmit={() => add.mutate()} title="New role"
-          footer={<><Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button><Button type="submit" variant="primary" loading={add.isPending}>Create role</Button></>}>
-          <Input label="Role name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-autofocus />
-          {withDescription && <Input label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />}
+        <Modal open={adding} onClose={() => setAdding(false)} onSubmit={() => add.mutate()} title={tr('New role')}
+          footer={<><Button variant="ghost" onClick={() => setAdding(false)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={add.isPending}>{tr('Create role')}</Button></>}>
+          <Input label={tr('Role name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-autofocus />
+          {withDescription && <Input label={tr('Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />}
           <FormError error={add.error} />
         </Modal>
       )}

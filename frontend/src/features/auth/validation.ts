@@ -1,3 +1,4 @@
+import { tr } from '../../i18n'
 /**
  * Client-side checks that mirror the backend's rules, so most mistakes are caught before a request.
  * Each returns a message, or null when the value passes.
@@ -12,32 +13,32 @@ export function assertValid(...checks: (string | null)[]) {
 }
 
 const length = (value: string, label: string, min: number, max: number) =>
-  value.length < min || value.length > max ? `${label} must be ${min}–${max} characters.` : null
+  value.length < min || value.length > max ? tr('{{label}} must be {{min}}–{{max}} characters.', { label, min, max }) : null
 
 export const required = (value: string, message: string) => (value.trim() ? null : message)
 
-export const email = (value: string) => (EMAIL.test(value) ? null : 'Enter a valid email address.')
+export const email = (value: string) => (EMAIL.test(value) ? null : tr('Enter a valid email address.'))
 
 // RegisterDto
-export const username = (value: string) => length(value, 'Username', 5, 30)
+export const username = (value: string) => length(value, tr('Username'), 5, 30)
 export const registerPassword = (value: string) =>
-  required(value, 'Enter a password.') ?? length(value, 'Password', 5, 30)
-export const registerEmail = (value: string) => email(value) ?? length(value, 'Email', 5, 100)
+  required(value, tr('Enter a password.')) ?? length(value, tr('Password'), 5, 30)
+export const registerEmail = (value: string) => email(value) ?? length(value, tr('Email'), 5, 100)
 
 // ChangePasswordRequestDto. ResetPwdDto has no length rule; the same one is applied to it here.
 export const newPassword = (value: string) =>
-  required(value, 'Enter a new password.') ?? length(value, 'The new password', 8, 100)
+  required(value, tr('Enter a new password.')) ?? length(value, tr('The new password'), 8, 100)
 
-export const matches = (a: string, b: string) => (a === b ? null : 'The passwords don’t match.')
+export const matches = (a: string, b: string) => (a === b ? null : tr('The passwords don’t match.'))
 
 // UserModifyRequestDto
-export const displayName = (value: string) => length(value, 'Name', 2, 100)
+export const displayName = (value: string) => length(value, tr('Name'), 2, 100)
 export function avatarUrl(value: string) {
   if (!value) return null
   try {
     if (['http:', 'https:'].includes(new URL(value).protocol)) return null
   } catch { /* not a URL */ }
-  return 'The picture address must be a full http or https URL.'
+  return tr('The picture address must be a full http or https URL.')
 }
 
 const RECOVERY = /^[A-Z0-9]{4}-?[A-Z0-9]{4}$/

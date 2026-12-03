@@ -1,7 +1,7 @@
 /** Light / dark theme: the `dark` class on <html> (set before first paint by index.html) mirrored in React and localStorage. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Moon, Sun } from 'lucide-react'
-import { cn } from './utils'
+import { tr, useLanguage } from '../i18n'
 
 export type Theme = 'light' | 'dark'
 const KEY = 'okligon-theme'
@@ -19,6 +19,7 @@ interface ThemeValue { theme: Theme; setTheme: (t: Theme) => void; toggleTheme: 
 const ThemeContext = createContext<ThemeValue | null>(null)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  useLanguage()
   const [theme, setThemeState] = useState<Theme>(current)
   const setTheme = useCallback((t: Theme) => {
     apply(t)
@@ -40,22 +41,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 }
 
 export function useTheme(): ThemeValue {
+  useLanguage()
   const ctx = useContext(ThemeContext)
   if (!ctx) throw new Error('useTheme must be used inside ThemeProvider')
   return ctx
 }
 
-/** Sun / moon switch with a label. `compact` shows the icon only (collapsed sidebar). */
-export function ThemeToggle({ compact, className }: { compact?: boolean; className?: string }) {
+/** Compact sun / moon icon button for the top bar. */
+export function ThemeToggle() {
+  useLanguage()
   const { theme, toggleTheme } = useTheme()
   const dark = theme === 'dark'
   const Icon = dark ? Sun : Moon
-  const label = dark ? 'Light mode' : 'Dark mode'
+  const label = dark ? tr('Switch to light mode') : tr('Switch to dark mode')
   return (
-    <button type="button" onClick={toggleTheme} aria-label={`Switch to ${label.toLowerCase()}`} title={compact ? label : undefined}
-      className={cn('side-link w-full', compact && 'justify-center', className)}>
-      <Icon size={18} className="shrink-0" />
-      {!compact && <span className="flex-1 text-left">{label}</span>}
+    <button type="button" className="icon-btn" onClick={toggleTheme} aria-label={label} title={label}>
+      <Icon size={18} />
     </button>
   )
 }
