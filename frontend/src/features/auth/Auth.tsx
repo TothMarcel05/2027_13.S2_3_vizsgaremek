@@ -1,3 +1,4 @@
+import { Trans } from 'react-i18next'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
@@ -11,6 +12,7 @@ import { MOTION } from '../../lib/motion'
 import { AuthFrame } from './AuthFrame'
 import { CodeInput, Head, Hint, Notice, PasswordMeter, ResendEmail } from './components'
 import * as check from './validation'
+import { tr, useLanguage } from '../../i18n'
 
 const submit = (fn: () => void) => (e: FormEvent) => { e.preventDefault(); fn() }
 
@@ -25,10 +27,11 @@ function readTwoFactorState(state: unknown): TwoFactorState | null {
 }
 
 const BackToSignIn = () => (
-  <Link to="/login" className="link mt-5 flex items-center justify-center gap-1.5 text-sm"><ArrowLeft size={14} /> Back to sign in</Link>
+  <Link to="/login" className="link mt-5 flex items-center justify-center gap-1.5 text-sm"><ArrowLeft size={14} />{' '}{tr('Back to sign in')}</Link>
 )
 
 export function Login() {
+  useLanguage()
   const navigate = useNavigate()
   const registered = (useLocation().state as LoginState | null)?.registeredEmail
   const [email, setEmail] = useState(registered ?? (USE_MOCK ? 'demo@example.com' : ''))
@@ -43,10 +46,10 @@ export function Login() {
   const login = useMutation({
     mutationFn: async () => {
       const address = email.trim()
-      check.assertValid(check.email(address), check.required(password, 'Enter your password.'))
+      check.assertValid(check.email(address), check.required(password, tr('Enter your password.')))
       const result = await authApi.login({ email: address, password })
       if (!result.auth && !(result.requiresTwoFactor && result.twoFactorToken)) {
-        throw new Error('The server sent an unexpected sign-in response.')
+        throw new Error(tr('The server sent an unexpected sign-in response.'))
       }
       return result
     },
@@ -55,23 +58,24 @@ export function Login() {
 
   return (
     <AuthFrame>
-      <Head title="Welcome back" sub="Sign in to pick up where your team left off." />
-      {registered && <Notice>Your account is ready. Sign in to continue.</Notice>}
-      {expired && !registered && <p role="status" className="row-card mb-4 p-3 text-sm">Your session expired. Please sign in again.</p>}
+      <Head title={tr('Welcome back')} sub={tr('Sign in to pick up where your team left off.')} />
+      {registered && <Notice>{tr('Your account is ready. Sign in to continue.')}</Notice>}
+      {expired && !registered && <p role="status" className="row-card mb-4 p-3 text-sm">{tr('Your session expired. Please sign in again.')}</p>}
       <form className="flex flex-col gap-4" onSubmit={submit(() => login.mutate())} noValidate>
-        <Input label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Input label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <Link to="/reset" className="link -mt-2 self-end text-sm">Forgot password?</Link>
+        <Input label={tr('Email')} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Input label={tr('Password')} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Link to="/reset" className="link -mt-2 self-end text-sm">{tr('Forgot password?')}</Link>
         <FormError error={login.error} />
-        <Button type="submit" variant="primary" size="lg" loading={login.isPending}>Sign in</Button>
+        <Button type="submit" variant="primary" size="lg" loading={login.isPending}>{tr('Sign in')}</Button>
       </form>
-      <p className="mt-5 text-center text-sm text-muted">New here? <Link to="/register" className="link">Create an account</Link></p>
-      <Hint>Demo mode: the fields are pre-filled. Any email and 5+ character password works.</Hint>
+      <p className="mt-5 text-center text-sm text-muted">{tr('New here?')}{' '}<Link to="/register" className="link">{tr('Create an account')}</Link></p>
+      <Hint>{tr('Demo mode: the fields are pre-filled. Any email and 5+ character password works.')}</Hint>
     </AuthFrame>
   )
 }
 
 export function Register() {
+  useLanguage()
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', email: '', password: '', confirm: '' })
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
@@ -89,22 +93,23 @@ export function Register() {
   })
   return (
     <AuthFrame>
-      <Head title="Create your account" sub="Free for small teams. No card needed." />
+      <Head title={tr('Create your account')} sub={tr('Free for small teams. No card needed.')} />
       <form className="flex flex-col gap-4" onSubmit={submit(() => register.mutate())} noValidate>
-        <Input label="Username" hint="5–30 characters." autoComplete="username" maxLength={30} value={form.username} onChange={set('username')} />
-        <Input label="Work email" type="email" autoComplete="email" maxLength={100} value={form.email} onChange={set('email')} />
-        <Input label="Password" hint="5–30 characters." type="password" autoComplete="new-password" maxLength={30} value={form.password} onChange={set('password')} />
+        <Input label={tr('Username')} hint="5–30 characters." autoComplete="username" maxLength={30} value={form.username} onChange={set('username')} />
+        <Input label={tr('Work email')} type="email" autoComplete="email" maxLength={100} value={form.email} onChange={set('email')} />
+        <Input label={tr('Password')} hint="5–30 characters." type="password" autoComplete="new-password" maxLength={30} value={form.password} onChange={set('password')} />
         <PasswordMeter value={form.password} />
-        <Input label="Confirm password" type="password" autoComplete="new-password" maxLength={30} value={form.confirm} onChange={set('confirm')} />
+        <Input label={tr('Confirm password')} type="password" autoComplete="new-password" maxLength={30} value={form.confirm} onChange={set('confirm')} />
         <FormError error={register.error} />
-        <Button type="submit" variant="primary" size="lg" loading={register.isPending}>Create account</Button>
+        <Button type="submit" variant="primary" size="lg" loading={register.isPending}>{tr('Create account')}</Button>
       </form>
-      <p className="mt-5 text-center text-sm text-muted">Already have an account? <Link to="/login" className="link">Sign in</Link></p>
+      <p className="mt-5 text-center text-sm text-muted">{tr('Already have an account?')}{' '}<Link to="/login" className="link">{tr('Sign in')}</Link></p>
     </AuthFrame>
   )
 }
 
 export function ForgotPassword() {
+  useLanguage()
   const [email, setEmail] = useState('')
   const request = useMutation({
     mutationFn: async (address: string) => {
@@ -116,15 +121,15 @@ export function ForgotPassword() {
   return (
     <AuthFrame>
       {request.isSuccess ? (<>
-        <Head title="Check your inbox" sub={<>If an account exists for <strong className="text-ink">{request.data}</strong>, we’ve sent it a reset link. The link works for 10 minutes.</>} />
-        <Button variant="ghost" className="w-full" onClick={() => request.reset()}>Use a different email</Button>
-        <Hint>Demo mode sends no email. <Link className="link" to={`/reset-password?token=demo&email=${encodeURIComponent(request.data)}`}>Open the reset link</Link></Hint>
+        <Head title={tr('Check your inbox')} sub={<Trans i18nKey="If an account exists for <1>{{email}}</1>, we’ve sent it a reset link. The link works for 10 minutes." values={{ email: request.data }} components={{ 1: <strong className="text-ink" /> }} />} />
+        <Button variant="ghost" className="w-full" onClick={() => request.reset()}>{tr('Use a different email')}</Button>
+        <Hint>{tr('Demo mode sends no email.')}{' '}<Link className="link" to={`/reset-password?token=demo&email=${encodeURIComponent(request.data)}`}>{tr('Open the reset link')}</Link></Hint>
       </>) : (<>
-        <Head title="Reset your password" sub="We’ll email you a link to choose a new one." />
+        <Head title={tr('Reset your password')} sub={tr('We’ll email you a link to choose a new one.')} />
         <form className="flex flex-col gap-4" onSubmit={submit(() => request.mutate(email.trim()))} noValidate>
-          <Input label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input label={tr('Email')} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <FormError error={request.error} />
-          <Button type="submit" variant="primary" size="lg" loading={request.isPending}>Send reset link</Button>
+          <Button type="submit" variant="primary" size="lg" loading={request.isPending}>{tr('Send reset link')}</Button>
         </form>
       </>)}
       <BackToSignIn />
@@ -134,6 +139,7 @@ export function ForgotPassword() {
 
 /** Opened from the emailed link, which carries `token` and `email` in its query string. */
 export function ResetPassword() {
+  useLanguage()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const email = params.get('email') ?? ''
@@ -155,8 +161,8 @@ export function ResetPassword() {
 
   if (!email || !token) return (
     <AuthFrame>
-      <Head title="This link is incomplete" sub="Open the link from your email again, or ask for a new one." />
-      <Button variant="primary" size="lg" className="w-full" onClick={() => navigate('/reset')}>Request a new link</Button>
+      <Head title={tr('This link is incomplete')} sub={tr('Open the link from your email again, or ask for a new one.')} />
+      <Button variant="primary" size="lg" className="w-full" onClick={() => navigate('/reset')}>{tr('Request a new link')}</Button>
       <BackToSignIn />
     </AuthFrame>
   )
@@ -166,17 +172,17 @@ export function ResetPassword() {
       {reset.isSuccess ? (
         <div className="flex flex-col items-center gap-3 py-4 text-center" role="status">
           <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }} className="empty-icon"><CheckCircle2 size={22} /></motion.span>
-          <Head title="Password updated" sub="You can sign in with your new password now." />
+          <Head title={tr('Password updated')} sub={tr('You can sign in with your new password now.')} />
         </div>
       ) : (<>
-        <Head title="Choose a new password" sub={<>For <strong className="text-ink">{email}</strong></>} />
+        <Head title={tr('Choose a new password')} sub={<Trans i18nKey="For <1>{{email}}</1>" values={{ email }} components={{ 1: <strong className="text-ink" /> }} />} />
         <form className="flex flex-col gap-4" onSubmit={submit(() => reset.mutate())} noValidate>
-          <Input label="New password" hint="8–100 characters." type="password" autoComplete="new-password" maxLength={100} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Input label={tr('New password')} hint="8–100 characters." type="password" autoComplete="new-password" maxLength={100} value={password} onChange={(e) => setPassword(e.target.value)} />
           <PasswordMeter value={password} />
-          <Input label="Confirm new password" type="password" autoComplete="new-password" maxLength={100} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <Input label={tr('Confirm new password')} type="password" autoComplete="new-password" maxLength={100} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           <FormError error={reset.error} />
-          <Button type="submit" variant="primary" size="lg" loading={reset.isPending}>Set new password</Button>
-          <Button variant="ghost" onClick={() => navigate('/reset')}>Request a new link</Button>
+          <Button type="submit" variant="primary" size="lg" loading={reset.isPending}>{tr('Set new password')}</Button>
+          <Button variant="ghost" onClick={() => navigate('/reset')}>{tr('Request a new link')}</Button>
         </form>
       </>)}
       <BackToSignIn />
@@ -185,19 +191,21 @@ export function ResetPassword() {
 }
 
 export function TwoFactor() {
+  useLanguage()
   const state = readTwoFactorState(useLocation().state)
   return state ? <TwoFactorForm {...state} /> : <Navigate to="/login" replace />
 }
 
 /** The account's own method decides which code is asked for; it can't be switched here. */
 function TwoFactorForm({ twoFactorToken, twoFactorType }: TwoFactorState) {
+  useLanguage()
   const byEmail = twoFactorType === TWO_FACTOR.email
   const [recovery, setRecovery] = useState(false)
   const [code, setCode] = useState('')
   const verify = useMutation({
     mutationFn: async (value: string) => {
       const normalized = recovery ? check.normalizeRecoveryCode(value) : /^\d{6}$/.test(value) ? value : null
-      if (!normalized) throw new Error(recovery ? 'Recovery codes look like ABCD-2345.' : 'Enter the 6-digit code.')
+      if (!normalized) throw new Error(recovery ? tr('Recovery codes look like ABCD-2345.') : tr('Enter the 6-digit code.'))
       return authApi.verifyTwoFactor({ twoFactorToken, code: normalized })
     },
     onSuccess: (auth) => sessionStore.set(auth),
@@ -209,25 +217,25 @@ function TwoFactorForm({ twoFactorToken, twoFactorType }: TwoFactorState) {
     <AuthFrame>
       <motion.span key={String(recovery)} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={MOTION.spring} className="empty-icon mb-4"><Icon size={20} /></motion.span>
       <Head
-        title="Two-factor check"
-        sub={recovery ? 'Enter one of the recovery codes you saved.' : byEmail ? 'Enter the code we sent to your email.' : 'Enter the code from your authenticator app.'}
+        title={tr('Two-factor check')}
+        sub={recovery ? tr('Enter one of the recovery codes you saved.') : byEmail ? tr('Enter the code we sent to your email.') : tr('Enter the code from your authenticator app.')}
       />
       <form className="flex flex-col gap-4" onSubmit={submit(() => send(code))} noValidate>
         {recovery
-          ? <Input label="Recovery code" placeholder="ABCD-2345" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
+          ? <Input label={tr('Recovery code')} placeholder="ABCD-2345" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
           : <CodeInput value={code} onChange={setCode} onComplete={send} />}
         {byEmail && !recovery && <ResendEmail send={() => authApi.resendTwoFactorEmail(twoFactorToken)} />}
         <FormError error={verify.error} />
-        <Button type="submit" variant="primary" size="lg" loading={verify.isPending}>Verify and continue</Button>
-        <p className="text-center text-xs text-muted">This step expires after 5 minutes. After that, go back and sign in again.</p>
+        <Button type="submit" variant="primary" size="lg" loading={verify.isPending}>{tr('Verify and continue')}</Button>
+        <p className="text-center text-xs text-muted">{tr('This step expires after 5 minutes. After that, go back and sign in again.')}</p>
       </form>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <Link to="/login" className="link flex items-center gap-1.5 text-sm"><ArrowLeft size={14} /> Back</Link>
+        <Link to="/login" className="link flex items-center gap-1.5 text-sm"><ArrowLeft size={14} />{' '}{tr('Back')}</Link>
         <button type="button" className="link text-sm" onClick={toggle}>
-          {recovery ? 'Use a 6-digit code instead' : 'Use a recovery code'}
+          {recovery ? tr('Use a 6-digit code instead') : tr('Use a recovery code')}
         </button>
       </div>
-      <Hint>{recovery ? 'Demo mode: try ABCD-2345.' : 'Demo mode: any 6 digits except 000000.'}</Hint>
+      <Hint>{recovery ? tr('Demo mode: try ABCD-2345.') : tr('Demo mode: any 6 digits except 000000.')}</Hint>
     </AuthFrame>
   )
 }

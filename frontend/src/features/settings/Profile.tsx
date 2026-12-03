@@ -11,11 +11,14 @@ import { Avatar, Badge, Button, ErrorState, FormError, Input, PageHeader, Profil
 import { useToast } from '../../components/ui/overlay'
 import { PasswordMeter } from '../auth/components'
 import * as check from '../auth/validation'
+import { LanguageSelect } from '../../components/LanguagePicker'
 import { useTheme } from '../../lib/theme'
 import { TwoFactorSettings } from './TwoFactorSettings'
+import { tr, useLanguage } from '../../i18n'
 
 /** Shows the profile picture, falling back to initials when there is none or it fails to load. */
 function Picture({ url, name, hue }: { url: string | null; name: string; hue: number }) {
+  useLanguage()
   const [failed, setFailed] = useState<string | null>(null)
   if (!url || failed === url) return <Avatar user={{ name: name || '?', hue }} size={60} />
   return <img src={url} alt="" width={60} height={60} className="size-[60px] shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
@@ -25,6 +28,7 @@ const BIO_MAX = 500
 
 /** Picks an image and previews it in the browser. Nothing is uploaded: the backend has no avatar storage yet. */
 function AvatarPreview() {
+  useLanguage()
   const [preview, setPreview] = useState<{ name: string; url: string } | null>(null)
   const [error, setError] = useState('')
   const [over, setOver] = useState(false)
@@ -36,7 +40,7 @@ function AvatarPreview() {
 
   const pick = (picked: File | undefined) => {
     if (!picked) return
-    if (!picked.type.startsWith('image/')) { setError('Choose an image file.'); return }
+    if (!picked.type.startsWith('image/')) { setError(tr('Choose an image file.')); return }
     setError('')
     setPreview({ name: picked.name, url: URL.createObjectURL(picked) })
   }
@@ -44,27 +48,28 @@ function AvatarPreview() {
 
   return (
     <div>
-      <p className="label mb-1.5">Avatar image</p>
+      <p className="label mb-1.5">{tr('Avatar image')}</p>
       <label
         className={cn('flex cursor-pointer items-center gap-4 rounded-[var(--r-ctl)] border border-dashed border-line bg-bg p-4 transition focus-within:ring-2 focus-within:ring-accent hover:bg-sand', over && 'bg-sand')}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}
       >
         {preview
-          ? <img src={preview.url} alt="Avatar preview" className="size-16 shrink-0 rounded-full border border-line object-cover" onError={() => { setPreview(null); setError('That image couldn’t be read.') }} />
+          ? <img src={preview.url} alt={tr('Avatar preview')} className="size-16 shrink-0 rounded-full border border-line object-cover" onError={() => { setPreview(null); setError(tr('That image couldn’t be read.')) }} />
           : <span className="flex size-16 shrink-0 items-center justify-center rounded-full border border-line bg-sand text-muted"><ImagePlus size={20} /></span>}
         <span className="min-w-0 text-sm">
-          <span className="block truncate font-medium">{preview?.name ?? 'Drop an image here or click to choose'}</span>
-          <span className="block text-xs text-muted">Preview only: the image is not uploaded or saved yet.</span>
+          <span className="block truncate font-medium">{preview?.name ?? tr('Drop an image here or click to choose')}</span>
+          <span className="block text-xs text-muted">{tr('Preview only: the image is not uploaded or saved yet.')}</span>
         </span>
         <input type="file" accept="image/*" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
       </label>
-      {preview && <button type="button" className="link mt-1.5 text-xs" onClick={() => setPreview(null)}>Remove preview</button>}
+      {preview && <button type="button" className="link mt-1.5 text-xs" onClick={() => setPreview(null)}>{tr('Remove preview')}</button>}
       {error && <p className="mt-1.5 text-xs text-danger" role="alert">{error}</p>}
     </div>
   )
 }
 
 function Details({ profile }: { profile: UserResponseDto }) {
+  useLanguage()
   const client = useQueryClient()
   const toast = useToast()
   const hue = useMe()?.hue ?? 30
@@ -81,85 +86,93 @@ function Details({ profile }: { profile: UserResponseDto }) {
     onSuccess: ({ name, avatarUrl, bio, updatedAt }) => {
       client.setQueryData<UserResponseDto>(profileQueryKey, (old) => old && { ...old, name, avatarUrl, bio, updatedAt })
       setForm({ name, avatarUrl: avatarUrl ?? '', bio: bio ?? '' })
-      toast('Profile saved')
+      toast(tr('Profile saved'))
     },
   })
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate() }
   return (
     <form className="card p-5" onSubmit={submit} noValidate>
-      <SectionTitle title="Personal information" action={profile.globalRole === GLOBAL_ROLE.systemAdmin ? <Badge tone="accent">System admin</Badge> : undefined} />
+      <SectionTitle title={tr('Personal information')} action={profile.globalRole === GLOBAL_ROLE.systemAdmin ? <Badge tone="accent">{tr('System admin')}</Badge> : undefined} />
       <div className="mb-4 flex items-center gap-4">
         <Picture url={profile.avatarUrl} name={profile.name} hue={hue} />
-        <div className="min-w-0"><p className="truncate font-semibold">{profile.name}</p><p className="text-sm text-muted">Member since {fmtDate(profile.createdAt, { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+        <div className="min-w-0"><p className="truncate font-semibold">{profile.name}</p><p className="text-sm text-muted">{tr('Member since {{value}}', { value: fmtDate(profile.createdAt, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p></div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="Name" autoComplete="name" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Input label="Email" type="email" hint="Your sign-in email can’t be changed here." value={profile.email} readOnly />
+        <Input label={tr('Name')} autoComplete="name" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <Input label={tr('Email')} type="email" hint={tr('Your sign-in email can’t be changed here.')} value={profile.email} readOnly />
       </div>
       <div className="mt-4">
-        <Textarea label="Bio" rows={4} maxLength={BIO_MAX} placeholder="A few words about you" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
-        <p className="mt-1 text-right text-xs text-muted">{form.bio.length}/{BIO_MAX}</p>
+        <Textarea label={tr('Bio')} rows={4} maxLength={BIO_MAX} placeholder={tr('A few words about you')} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
+        <p className="mt-1 text-end text-xs text-muted">{form.bio.length}/{BIO_MAX}</p>
       </div>
       <div className="mt-4"><AvatarPreview /></div>
-      <div className="mt-4"><Input label="Picture address (optional)" type="url" placeholder="https://…" value={form.avatarUrl} onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })} /></div>
+      <div className="mt-4"><Input label={tr('Picture address (optional)')} type="url" placeholder="https://…" value={form.avatarUrl} onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })} /></div>
       <div className="mt-4"><FormError error={save.error} /></div>
-      <div className="mt-4 flex justify-end"><Button type="submit" variant="primary" disabled={!dirty} loading={save.isPending}>Save changes</Button></div>
+      <div className="mt-4 flex justify-end"><Button type="submit" variant="primary" disabled={!dirty} loading={save.isPending}>{tr('Save changes')}</Button></div>
     </form>
   )
 }
 
 function Appearance() {
+  useLanguage()
   const { theme, setTheme } = useTheme()
   return (
     <section className="card p-5">
-      <SectionTitle title="Appearance" />
-      <p className="mb-3 text-sm text-muted">Choose a light or a warm dark theme. Your choice is remembered on this device.</p>
-      <Segmented label="Theme" value={theme} onChange={setTheme} options={[
-        { value: 'light', label: <><Sun size={14} /> Light</> }, { value: 'dark', label: <><Moon size={14} /> Dark</> },
+      <SectionTitle title={tr('Appearance')} />
+      <p className="mb-3 text-sm text-muted">{tr('Choose a light or a warm dark theme. Your choice is remembered on this device.')}</p>
+      <Segmented label={tr('Theme')} value={theme} onChange={setTheme} options={[
+        { value: 'light', label: <><Sun size={14} />{' '}{tr('Light')}</> }, { value: 'dark', label: <><Moon size={14} />{' '}{tr('Dark')}</> },
       ]} />
+      <div className="mt-5 border-t border-line pt-4">
+        <p className="label">{tr('Language')}</p>
+        <p className="mb-3 mt-1 text-sm text-muted">{tr('Choose the interface language. Your choice is remembered on this device.')}</p>
+        <LanguageSelect />
+      </div>
     </section>
   )
 }
 
 function Password() {
+  useLanguage()
   const toast = useToast()
   const empty = { current: '', next: '', confirm: '' }
   const [form, setForm] = useState(empty)
   const change = useMutation({
     mutationFn: async () => {
       check.assertValid(
-        check.required(form.current, 'Enter your current password.'),
+        check.required(form.current, tr('Enter your current password.')),
         check.newPassword(form.next),
-        form.next === form.current ? 'The new password must differ from the current one.' : null,
+        form.next === form.current ? tr('The new password must differ from the current one.') : null,
         check.matches(form.next, form.confirm),
       )
       await userApi.changePassword({ currentPassword: form.current, newPassword: form.next })
     },
-    onSuccess: () => { setForm(empty); toast('Password changed') },
+    onSuccess: () => { setForm(empty); toast(tr('Password changed')) },
   })
   const field = (k: keyof typeof form) => ({ value: form[k], onChange: (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value }) })
   return (
     <form className="card flex flex-col gap-4 p-5" onSubmit={(e) => { e.preventDefault(); change.mutate() }} noValidate>
-      <SectionTitle title="Change password" />
-      <Input label="Current password" type="password" autoComplete="current-password" {...field('current')} />
-      <Input label="New password" hint="8–100 characters." type="password" autoComplete="new-password" maxLength={100} {...field('next')} />
+      <SectionTitle title={tr('Change password')} />
+      <Input label={tr('Current password')} type="password" autoComplete="current-password" {...field('current')} />
+      <Input label={tr('New password')} hint="8–100 characters." type="password" autoComplete="new-password" maxLength={100} {...field('next')} />
       <PasswordMeter value={form.next} />
-      <Input label="Confirm new password" type="password" autoComplete="new-password" maxLength={100} {...field('confirm')} />
+      <Input label={tr('Confirm new password')} type="password" autoComplete="new-password" maxLength={100} {...field('confirm')} />
       <FormError error={change.error} />
-      <Button type="submit" variant="primary" className="self-end" loading={change.isPending}>Update password</Button>
+      <Button type="submit" variant="primary" className="self-end" loading={change.isPending}>{tr('Update password')}</Button>
     </form>
   )
 }
 
 export function Profile() {
+  useLanguage()
   const query = useProfile()
   const [tab, setTab] = useState<'profile' | 'security'>('profile')
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Profile settings" description="Your details and sign-in security." />
+      <PageHeader title={tr('Profile settings')} description={tr('Your details and sign-in security.')} />
       <div className="mb-5">
-        <Segmented label="Settings section" value={tab} onChange={setTab} options={[
-          { value: 'profile', label: <><UserRound size={14} /> Profile</> }, { value: 'security', label: <><ShieldCheck size={14} /> Security</> },
+        <Segmented label={tr('Settings section')} value={tab} onChange={setTab} options={[
+          { value: 'profile', label: <><UserRound size={14} />{' '}{tr('Profile')}</> }, { value: 'security', label: <><ShieldCheck size={14} />{' '}{tr('Security')}</> },
         ]} />
       </div>
       {query.data ? (
@@ -170,7 +183,7 @@ export function Profile() {
           </motion.div>
         </AnimatePresence>
       ) : query.isError ? <ErrorState error={query.error} retry={() => void query.refetch()} />
-        : <div role="status" aria-label="Loading profile"><Skeleton className="h-80" /></div>}
+        : <div role="status" aria-label={tr('Loading profile')}><Skeleton className="h-80" /></div>}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import * as D from './storageTypes'
 import type { WorkspaceDataResponseDto } from './workspaceTypes'
 import type { FileNode, TrashItem } from './types'
 import type { StorageFeatures, StorageService, TrashService } from './storage'
+import { tr } from '../i18n'
 
 /** Kestrel rejects request bodies over 30,000,000 bytes; the rest is left for the form fields. */
 const MAX_UPLOAD_BYTES = 29_900_000
@@ -24,7 +25,7 @@ const toNode = (dto: D.StorageNodeResponseDto): FileNode => ({
   ownerId: null, updatedAt: dto.createdAt && utc(dto.createdAt),
 })
 
-const unavailable = () => Promise.reject(new ApiError(0, 'The server doesn’t support this yet.'))
+const unavailable = () => Promise.reject(new ApiError(0, tr('The server doesn’t support this yet.')))
 
 /** No endpoint deletes one trash item for good. */
 export const apiStorageFeatures: StorageFeatures = { purge: false }
@@ -67,8 +68,8 @@ export const apiStorageService: StorageService = {
   },
 
   async upload(workspaceId, file, parentId, roleIds) {
-    if (!file.size) throw new ApiError(0, `“${file.name}” is empty, so it can’t be uploaded.`)
-    if (file.size > MAX_UPLOAD_BYTES) throw new ApiError(0, `“${file.name}” is too large. The limit is about 29 MB.`)
+    if (!file.size) throw new ApiError(0, tr('“{{name}}” is empty, so it can’t be uploaded.', { name: file.name }))
+    if (file.size > MAX_UPLOAD_BYTES) throw new ApiError(0, tr('“{{name}}” is too large. The limit is about 29 MB.', { name: file.name }))
     const body = new FormData()
     body.append('WorkspaceId', workspaceId)
     if (parentId) body.append('ParentId', parentId)

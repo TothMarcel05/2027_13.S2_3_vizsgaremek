@@ -3,6 +3,7 @@ import { CalendarDays, CheckSquare, ChevronDown, ChevronLeft, ChevronRight } fro
 import type { CalendarEvent, ID, Project, Task, TaskStatus } from '../../api/types'
 import { cn, fmtDate, sameDay, startOfDay } from '../../lib/utils'
 import { Avatar, Button, EmptyState, TASK_STATUS, hueStyle } from '../../components/ui/core'
+import { dateLocale, tr, useLanguage } from '../../i18n'
 
 const DAY_MS = 86_400_000
 const LEFT_PX = 248
@@ -41,6 +42,7 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
   onEvent: (e: CalendarEvent) => void
   onTask: (t: Task) => void
 }) {
+  useLanguage()
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [win, setWin] = useState({ key: '', idx: 0 })
   const key = `${allDays[0]?.getTime()}|${allDays.length}`
@@ -95,20 +97,20 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
         dot: 'hsl(38 45% 52%)', assigneeId: e.createdBy ?? null, open: () => onEvent(e),
         tip: `${e.title}\n${fmtDate(e.start)} – ${fmtDate(e.end)}${e.location ? `\n${e.location}` : ''}`,
       }))
-      if (items.length) out.push({ id: 'workspace', name: 'Workspace events', hue: 38, items: items.sort((a, b) => a.start.getTime() - b.start.getTime()) })
+      if (items.length) out.push({ id: 'workspace', name: tr('Workspace events'), hue: 38, items: items.sort((a, b) => a.start.getTime() - b.start.getTime()) })
     }
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects, tasksByProject, events, filter, projectId, days, onEvent, onTask])
 
   if (!groups.length) {
-    return <EmptyState icon={<CalendarDays size={22} />} title="Nothing in this window">Tasks (created → due) and events in the selected dates appear here.</EmptyState>
+    return <EmptyState icon={<CalendarDays size={22} />} title={tr('Nothing in this window')}>{tr('Tasks (created → due) and events in the selected dates appear here.')}</EmptyState>
   }
 
   const toggle = (id: string) => setCollapsed((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
   const months: { label: string; span: number }[] = []
   days.forEach((d) => {
-    const label = d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+    const label = d.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' })
     const last = months[months.length - 1]
     if (last?.label === label) last.span += 1; else months.push({ label, span: 1 })
   })
@@ -116,21 +118,21 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
 
   const stepBar = pages > 1 && (
     <div className="flex items-center justify-between gap-2 border-b border-line bg-bg/60 px-3 py-2">
-      <Button variant="outline" size="sm" icon={<ChevronLeft size={15} />} disabled={idx === 0} onClick={() => setWin({ key, idx: idx - 1 })}>Earlier</Button>
-      <span className="min-w-0 truncate text-xs text-muted">{fmtDate(days[0].toISOString(), { day: 'numeric', month: 'short', year: 'numeric' })} – {fmtDate(days[days.length - 1].toISOString(), { day: 'numeric', month: 'short', year: 'numeric' })} · window {idx + 1} of {pages}</span>
-      <Button variant="outline" size="sm" disabled={idx >= pages - 1} onClick={() => setWin({ key, idx: idx + 1 })}>Later <ChevronRight size={15} /></Button>
+      <Button variant="outline" size="sm" icon={<ChevronLeft size={15} />} disabled={idx === 0} onClick={() => setWin({ key, idx: idx - 1 })}>{tr('Earlier')}</Button>
+      <span className="min-w-0 truncate text-xs text-muted">{tr('{{value}} – {{value2}} · window', { value: fmtDate(days[0].toISOString(), { day: 'numeric', month: 'short', year: 'numeric' }), value2: fmtDate(days[days.length - 1].toISOString(), { day: 'numeric', month: 'short', year: 'numeric' }) })}{' '}{idx + 1}{' '}{tr('of {{pages}}', { pages })}</span>
+      <Button variant="outline" size="sm" disabled={idx >= pages - 1} onClick={() => setWin({ key, idx: idx + 1 })}>{tr('Later')}{' '}<ChevronRight size={15} /></Button>
     </div>
   )
 
   return (
     <div className="min-w-0">
     {stepBar}
-    <div className="max-w-full overflow-x-auto">
+    <div className="max-w-full overflow-x-auto" dir="ltr">
       <div className="relative" style={{ width: LEFT_PX + width }}>
         {/* header */}
         <div className="sticky top-0 z-20 flex border-b border-line bg-surface">
           <div className="sticky left-0 z-30 flex shrink-0 items-end border-r border-line bg-surface px-3 pb-2" style={{ width: LEFT_PX }}>
-            <span className="eyebrow !mb-0">Task / event</span>
+            <span className="eyebrow !mb-0">{tr('Task / event')}</span>
           </div>
           <div style={{ width }}>
             <div className="flex">{months.map((m) => <div key={m.label} className="truncate border-l border-line px-2 pt-1.5 text-[0.7rem] font-semibold" style={{ width: m.span * colPx }}>{m.span * colPx > 70 ? m.label : ''}</div>)}</div>

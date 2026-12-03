@@ -11,8 +11,10 @@ import { ProjectBadge } from '../../components/ui/ProjectBadge'
 import { useConfirm } from '../../components/ui/overlay'
 import { progressOf, useDeleteProject, useProjectAccess, useProjects, useTasksByProject } from './hooks'
 import { deleteProjectMessage, ProjectFormModal } from './ProjectModals'
+import { tr, useLanguage } from '../../i18n'
 
 export function Projects() {
+  useLanguage()
   const { workspace } = useWorkspace()
   const navigate = useNavigate()
   const confirm = useConfirm()
@@ -28,7 +30,7 @@ export function Projects() {
   const tasks = useTasksByProject(all.map((p) => p.id))
   const access = useProjectAccess()
   const canCreate = access.can('project.create')
-  const createHint = !access.isPending && !canCreate ? 'Your role can’t create projects in this workspace.' : undefined
+  const createHint = !access.isPending && !canCreate ? tr('Your role can’t create projects in this workspace.') : undefined
   const remove = useDeleteProject()
   const shown = all.filter((p) => (filter === 'all' || p.status === filter) && p.name.toLowerCase().includes(search.toLowerCase()))
   const newButton = (label: string, primary = false) => (
@@ -37,30 +39,30 @@ export function Projects() {
 
   return (
     <>
-      <PageHeader eyebrow={workspace.name} title="Projects" description="Every initiative your team is working on."
-        actions={newButton('New project', true)} />
+      <PageHeader eyebrow={workspace.name} title={tr('Projects')} description={tr('Every initiative your team is working on.')}
+        actions={newButton(tr('New project'), true)} />
       {access.error && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <FormError error={new Error(`Your permissions couldn’t be checked, so editing is off. ${access.error.message}`)} />
-          <Button size="sm" onClick={access.retry}>Try again</Button>
+          <FormError error={new Error(tr('Your permissions couldn’t be checked, so editing is off. {{message}}', { message: access.error.message }))} />
+          <Button size="sm" onClick={access.retry}>{tr('Try again')}</Button>
         </div>
       )}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="max-w-full overflow-x-auto">
-          <Segmented label="Filter by status" value={filter} onChange={setFilter} options={[
-            { value: 'all', label: 'All', count: all.length },
+          <Segmented label={tr('Filter by status')} value={filter} onChange={setFilter} options={[
+            { value: 'all', label: tr('All'), count: all.length },
             ...Object.entries(PROJECT_STATUS).map(([k, v]) => ({ value: k as ProjectStatus, label: v.label, count: all.filter((p) => p.status === k).length })),
           ]} />
         </div>
-        <label className="search-box"><Search size={15} /><input aria-label="Search projects" placeholder="Search projects" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+        <label className="search-box"><Search size={15} /><input aria-label={tr('Search projects')} placeholder={tr('Search projects')} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
       </div>
 
       {query.isError && !query.data ? <ErrorState error={query.error} retry={() => void query.refetch()} />
         : query.isPending ? <SkeletonGrid item="h-48" />
         : !shown.length ? (
           <div className="card">
-            <EmptyState icon={<FolderKanban size={20} />} title={all.length ? 'No projects match' : 'No projects yet'} action={canCreate ? newButton('Create a project') : undefined}>
-              {all.length ? 'Try another filter or search.' : canCreate ? 'Start something new.' : 'Projects created in this workspace appear here.'}
+            <EmptyState icon={<FolderKanban size={20} />} title={all.length ? tr('No projects match') : tr('No projects yet')} action={canCreate ? newButton(tr('Create a project')) : undefined}>
+              {all.length ? tr('Try another filter or search.') : canCreate ? tr('Start something new.') : tr('Projects created in this workspace appear here.')}
             </EmptyState>
           </div>
         ) : (
@@ -88,16 +90,16 @@ export function Projects() {
                       </div>
                       <div className="mt-auto space-y-2.5 pt-1">
                         <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-xs text-muted">
-                          <span>{mine ? `${progress.done} of ${progress.total} tasks ready` : tasks.error ? 'Tasks unavailable' : 'Loading tasks…'}</span>
-                          <span>{p.deadline ? `Due ${fmtDate(p.deadline)}` : 'No deadline'}</span>
+                          <span>{mine ? tr('{{done}} of {{total}} tasks ready', { done: progress.done, total: progress.total }) : tasks.error ? tr('Tasks unavailable') : tr('Loading tasks…')}</span>
+                          <span>{p.deadline ? tr('Due {{value}}', { value: fmtDate(p.deadline) }) : tr('No deadline')}</span>
                         </div>
                         <Progress value={progress.value} hue={p.hue} />
                         {(canEdit || canDelete) && (
                           <div className="flex justify-end gap-1">
-                            {canEdit && <Button size="sm" variant="ghost" className="relative z-10" icon={<Pencil size={14} />} aria-label={`Edit “${p.name}”`} title="Edit project" onClick={() => setEditing(p)} />}
-                            {canDelete && <Button size="sm" variant="ghost" className="relative z-10" icon={<Trash2 size={14} />} aria-label={`Delete “${p.name}”`} title="Delete project"
+                            {canEdit && <Button size="sm" variant="ghost" className="relative z-10" icon={<Pencil size={14} />} aria-label={tr('Edit “{{name}}”', { name: p.name })} title={tr('Edit project')} onClick={() => setEditing(p)} />}
+                            {canDelete && <Button size="sm" variant="ghost" className="relative z-10" icon={<Trash2 size={14} />} aria-label={tr('Delete “{{name}}”', { name: p.name })} title={tr('Delete project')}
                               disabled={remove.isPending} onClick={async () => {
-                                if (await confirm({ title: 'Delete project?', message: deleteProjectMessage(p.name), confirmLabel: 'Delete project', danger: true })) remove.mutate(p.id)
+                                if (await confirm({ title: tr('Delete project?'), message: deleteProjectMessage(p.name), confirmLabel: tr('Delete project'), danger: true })) remove.mutate(p.id)
                               }} />}
                           </div>
                         )}

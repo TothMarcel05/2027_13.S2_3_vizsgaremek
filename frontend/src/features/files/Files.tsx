@@ -10,6 +10,7 @@ import { MOTION } from '../../lib/motion'
 import { Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, Segmented, Skeleton, SkeletonGrid } from '../../components/ui/core'
 import { Modal, Popover, useConfirm, useToast } from '../../components/ui/overlay'
 import { FilePreviewModal, previewItemOf } from '../../components/FilePreviewModal'
+import { tr, useLanguage } from '../../i18n'
 
 function kindOf(f: FileNode) {
   if (f.kind === 'folder') return { Icon: Folder, tone: 'amber' }
@@ -26,8 +27,8 @@ const NO_ACCESS: StorageAccess = { read: false, write: false, remove: false, sha
 /** Names go into the database and, for files, onto disk, so they are checked before sending. */
 function checkName(value: string, what: string) {
   const name = value.trim()
-  if (!name) throw new Error(`Name the ${what}.`)
-  if (name.length > MAX_NAME_LENGTH) throw new Error(`Keep the name under ${MAX_NAME_LENGTH} characters.`)
+  if (!name) throw new Error(what === 'folder' ? tr('Name the folder.') : tr('Name the file.'))
+  if (name.length > MAX_NAME_LENGTH) throw new Error(tr('Keep the name under {{MAX_NAME_LENGTH}} characters.', { MAX_NAME_LENGTH }))
   return name
 }
 
@@ -35,10 +36,11 @@ const usedBytes = (n: number) => (n ? fmtBytes(n) : '0 B')
 
 /** Usage against the workspace's quota. */
 function QuotaBar({ used, limit }: { used: number; limit: number }) {
+  useLanguage()
   const percent = limit ? Math.min(100, (used / limit) * 100) : 0
   return (
-    <div role="progressbar" aria-label="Storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}
-      aria-valuetext={`${usedBytes(used)} of ${fmtBytes(limit)}`} className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
+    <div role="progressbar" aria-label={tr('Storage used')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}
+      aria-valuetext={tr('{{value}} of {{value2}}', { value: usedBytes(used), value2: fmtBytes(limit) })} className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
       <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${used ? Math.max(percent, 0.5) : 0}%`, background: percent >= 90 ? 'var(--danger)' : 'var(--accent)' }} />
     </div>
   )
@@ -53,19 +55,20 @@ interface RolesState {
 
 /** Pick any number of roles. Nothing picked leaves the item visible to every member with file access. */
 function RoleField({ state, value, onChange, projectDefault }: { state: RolesState; value: string[]; onChange: (next: string[]) => void; projectDefault?: boolean }) {
+  useLanguage()
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])
   const none = projectDefault
-    ? 'No roles selected: only the project’s members can see it.'
-    : 'No roles selected: every member with file access can see it.'
+    ? tr('No roles selected: only the project’s members can see it.')
+    : tr('No roles selected: every member with file access can see it.')
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1 text-sm font-medium">Visible to roles</legend>
-      <p className="mb-2 text-xs text-muted">{value.length ? 'Only people with these roles, plus workspace admins and owners, can see it. Items inside follow.' : none}</p>
+      <legend className="mb-1 text-sm font-medium">{tr('Visible to roles')}</legend>
+      <p className="mb-2 text-xs text-muted">{value.length ? tr('Only people with these roles, plus workspace admins and owners, can see it. Items inside follow.') : none}</p>
       {state.loading ? <Skeleton className="h-7" />
-        : state.failed ? <p className="text-xs text-danger" role="alert">Couldn’t load the roles. <button type="button" className="link" onClick={state.retry}>Try again</button></p>
-        : !state.roles.length ? <p className="text-xs text-muted">There are no roles to choose from.</p>
+        : state.failed ? <p className="text-xs text-danger" role="alert">{tr('Couldn’t load the roles.')}{' '}<button type="button" className="link" onClick={state.retry}>{tr('Try again')}</button></p>
+        : !state.roles.length ? <p className="text-xs text-muted">{tr('There are no roles to choose from.')}</p>
         : (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Roles that can see this item">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('Roles that can see this item')}>
             {state.roles.map((r) => <button key={r.id} type="button" aria-pressed={value.includes(r.id)} title={r.name} className={cn('tag-chip', value.includes(r.id) && 'tag-on')} onClick={() => toggle(r.id)}>{r.name}</button>)}
           </div>
         )}
@@ -75,9 +78,10 @@ function RoleField({ state, value, onChange, projectDefault }: { state: RolesSta
 
 /** Who can see an item, when that is narrower than every member. */
 function AccessBadges({ node, roleName }: { node: FileNode; roleName: (id: string) => string | undefined }) {
-  if (!node.roleIds.length) return node.projectId ? <Badge tone="accent"><Lock size={10} /> Project members</Badge> : null
+  useLanguage()
+  if (!node.roleIds.length) return node.projectId ? <Badge tone="accent"><Lock size={10} />{' '}{tr('Project members')}</Badge> : null
   const names = node.roleIds.map(roleName).filter((n): n is string => !!n)
-  if (!names.length) return <Badge><Lock size={10} /> Restricted</Badge>
+  if (!names.length) return <Badge><Lock size={10} />{' '}{tr('Restricted')}</Badge>
   const shown = names.slice(0, 2)
   const extra = node.roleIds.length - shown.length
   return (
@@ -98,6 +102,7 @@ interface FileBrowserProps {
 }
 
 export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserProps) {
+  useLanguage()
   const { workspace } = useWorkspace()
   const people = usePeople()
   const toast = useToast()
@@ -158,10 +163,10 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
 
   const createFolder = useAction(
     async () => storageService.createFolder(workspace.id, checkName(folderDraft?.name ?? '', 'folder'), current, access.share ? folderDraft?.roleIds ?? [] : []),
-    { success: 'Folder created', silentError: true, onSuccess: () => setFolderDraft(null) })
-  const rename = useAction(async () => storageService.rename(workspace.id, renaming!.id, checkName(renaming!.value, renaming!.kind)), { success: 'Renamed', silentError: true, onSuccess: () => setRenaming(null) })
-  const remove = useAction((id: string) => storageService.remove(workspace.id, id), { success: 'Moved to trash' })
-  const saveRoles = useAction(() => storageService.setRoles(workspace.id, managing!.id, managing!.roleIds), { success: 'Access updated', silentError: true, onSuccess: () => setManaging(null) })
+    { success: tr('Folder created'), silentError: true, onSuccess: () => setFolderDraft(null) })
+  const rename = useAction(async () => storageService.rename(workspace.id, renaming!.id, checkName(renaming!.value, renaming!.kind)), { success: tr('Renamed'), silentError: true, onSuccess: () => setRenaming(null) })
+  const remove = useAction((id: string) => storageService.remove(workspace.id, id), { success: tr('Moved to trash') })
+  const saveRoles = useAction(() => storageService.setRoles(workspace.id, managing!.id, managing!.roleIds), { success: tr('Access updated'), silentError: true, onSuccess: () => setManaging(null) })
 
   const uploadFiles = async (files: File[], roleIds: string[]) => {
     const target = current
@@ -173,7 +178,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
       setUploads((u) => u.filter((x) => x.key !== queued[i]?.key))
       await client.invalidateQueries()
     }
-    if (ok) toast(`${ok} ${ok === 1 ? 'file' : 'files'} uploaded`)
+    if (ok) toast(tr('{{count}} files uploaded', { count: ok }))
   }
   /** People who can set access choose it first; everyone else uploads straight away. */
   const choose = (list: FileList | null) => {
@@ -189,7 +194,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
     if (f.kind === 'folder') { setFolderId(f.id); setSearch('') } else setPreviewId(f.id)
   }
   const trash = async (f: FileNode) => {
-    if (await confirm({ title: `Move ${f.kind} to trash?`, message: `“${f.name}”${f.kind === 'folder' ? ' and everything inside it' : ''} can be restored for 30 days.${f.kind === 'folder' && !storageFeatures.purge ? ' Files inside it still count towards storage.' : ''}`, confirmLabel: 'Move to trash', danger: true })) remove.mutate(f.id)
+    if (await confirm({ title: f.kind === 'folder' ? tr('Move folder to trash?') : tr('Move file to trash?'), message: `${f.kind === 'folder' ? tr('“{{name}}” and everything inside it can be restored for 30 days.', { name: f.name }) : tr('“{{name}}” can be restored for 30 days.', { name: f.name })}${f.kind === 'folder' && !storageFeatures.purge ? ` ${tr('Files inside it still count towards storage.')}` : ''}`, confirmLabel: tr('Move to trash'), danger: true })) remove.mutate(f.id)
   }
 
   const menu = (f: FileNode) => {
@@ -200,13 +205,13 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
     if (f.kind === 'folder' && !canRename && !canRemove && !canManage) return null
     return (
       <Popover align="right" className="w-52 p-1.5"
-        trigger={({ open, toggle }) => <button type="button" className="icon-btn !size-7" aria-expanded={open} aria-label={`Actions for ${f.name}`} onClick={toggle}><MoreHorizontal size={16} /></button>}>
+        trigger={({ open, toggle }) => <button type="button" className="icon-btn !size-7" aria-expanded={open} aria-label={tr('Actions for {{name}}', { name: f.name })} onClick={toggle}><MoreHorizontal size={16} /></button>}>
         {(close) => (<>
-          {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); setPreviewId(f.id) }}><Eye size={15} /> Preview</button>}
-          {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); void download(f) }}><Download size={15} /> Download</button>}
-          {canRename && <button type="button" className="menu-item" onClick={() => { close(); rename.reset(); setRenaming({ id: f.id, value: f.name, kind: f.kind }) }}><Pencil size={15} /> Rename</button>}
-          {canManage && <button type="button" className="menu-item" onClick={() => { close(); saveRoles.reset(); setManaging({ id: f.id, roleIds: f.roleIds }) }}><ShieldCheck size={15} /> Manage access / roles</button>}
-          {canRemove && <button type="button" className="menu-item text-danger" onClick={() => { close(); void trash(f) }}><Trash2 size={15} /> Move to trash</button>}
+          {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); setPreviewId(f.id) }}><Eye size={15} />{' '}{tr('Preview')}</button>}
+          {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); void download(f) }}><Download size={15} />{' '}{tr('Download')}</button>}
+          {canRename && <button type="button" className="menu-item" onClick={() => { close(); rename.reset(); setRenaming({ id: f.id, value: f.name, kind: f.kind }) }}><Pencil size={15} />{' '}{tr('Rename')}</button>}
+          {canManage && <button type="button" className="menu-item" onClick={() => { close(); saveRoles.reset(); setManaging({ id: f.id, roleIds: f.roleIds }) }}><ShieldCheck size={15} />{' '}{tr('Manage access / roles')}</button>}
+          {canRemove && <button type="button" className="menu-item text-danger" onClick={() => { close(); void trash(f) }}><Trash2 size={15} />{' '}{tr('Move to trash')}</button>}
         </>)}
       </Popover>
     )
@@ -214,31 +219,31 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   const meta = (f: FileNode) => {
     if (f.kind === 'file') return fmtBytes(f.size)
     const n = all.filter((x) => x.parentId === f.id).length
-    return `${n} ${n === 1 ? 'item' : 'items'}`
+    return tr('{{count}} items', { count: n })
   }
 
   const actions = access.write ? (
     <>
-      <Button variant="outline" icon={<FolderPlus size={15} />} onClick={() => { createFolder.reset(); setFolderDraft({ name: '', roleIds: [] }) }}>New folder</Button>
-      <Button variant="primary" icon={<UploadCloud size={15} />} onClick={() => input.current?.click()}>Upload</Button>
-      <input ref={input} type="file" multiple hidden aria-label="Choose files to upload" onChange={(e) => { choose(e.target.files); e.target.value = '' }} />
+      <Button variant="outline" icon={<FolderPlus size={15} />} onClick={() => { createFolder.reset(); setFolderDraft({ name: '', roleIds: [] }) }}>{tr('New folder')}</Button>
+      <Button variant="primary" icon={<UploadCloud size={15} />} onClick={() => input.current?.click()}>{tr('Upload')}</Button>
+      <input ref={input} type="file" multiple hidden aria-label={tr('Choose files to upload')} onChange={(e) => { choose(e.target.files); e.target.value = '' }} />
     </>
   ) : undefined
   const header = embedded
     ? (actions ? <div className="mb-3 flex flex-wrap items-center justify-end gap-2">{actions}</div> : null)
     : (
       <>
-        <PageHeader eyebrow={quota ? `${usedBytes(quota.used)} of ${fmtBytes(quota.limit)} used` : workspace.name} title="Files" description="Your team’s shared drive." actions={actions} />
+        <PageHeader eyebrow={quota ? tr('{{value}} of {{value2}} used', { value: usedBytes(quota.used), value2: fmtBytes(quota.limit) }) : workspace.name} title={tr('Files')} description={tr('Your team’s shared drive.')} actions={actions} />
         {quota && <QuotaBar used={quota.used} limit={quota.limit} />}
       </>
     )
 
   if (accessQuery.isError) return <>{header}<ErrorState error={accessQuery.error} retry={() => accessQuery.refetch()} /></>
   if (accessQuery.data && !access.read) {
-    return <>{header}<div className="card"><EmptyState icon={<Lock size={20} />} title="No access to files">Your role in this workspace can’t view its drive.</EmptyState></div></>
+    return <>{header}<div className="card"><EmptyState icon={<Lock size={20} />} title={tr('No access to files')}>{tr('Your role in this workspace can’t view its drive.')}</EmptyState></div></>
   }
 
-  const uploadTarget = trail.at(-1)?.name ?? (rootId ? 'this folder' : 'All files')
+  const uploadTarget = trail.at(-1)?.name ?? (rootId ? tr('this folder') : tr('All files'))
   const pendingNames = pending?.files.map((f) => f.name) ?? []
 
   return (
@@ -250,23 +255,23 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
       {access.write && (
         <motion.button type="button" onClick={() => input.current?.click()} className={cn('dropzone', over && 'dropzone-over')} animate={{ scale: over ? 1.012 : 1 }}>
           <motion.span animate={{ y: over ? -4 : 0 }}><UploadCloud size={22} /></motion.span>
-          <span className="min-w-0 break-words"><strong>{over ? 'Release to upload' : 'Drag files here'}</strong> <span className="text-muted">or click to browse · uploads go to {uploadTarget}</span></span>
+          <span className="min-w-0 break-words"><strong>{over ? tr('Release to upload') : tr('Drag files here')}</strong> <span className="text-muted">{tr('or click to browse · uploads go to {{uploadTarget}}', { uploadTarget })}</span></span>
         </motion.button>
       )}
       <AnimatePresence>
         {uploads.map((u) => (
           <motion.div key={u.key} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="mb-2">
-            <div className="row-card overflow-hidden px-3 py-2 text-sm">Uploading {u.name}…<div className="loading-line !relative mt-1.5" /></div>
+            <div className="row-card overflow-hidden px-3 py-2 text-sm">{tr('Uploading {{name}}…', { name: u.name })}<div className="loading-line !relative mt-1.5" /></div>
           </motion.div>
         ))}
       </AnimatePresence>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <nav aria-label="Folder path" className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+        <nav aria-label={tr('Folder path')} className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
           {rootId ? (
             rootPath && <span className="flex min-w-0 items-center gap-1 text-muted"><span className="truncate">{rootPath}</span><ChevronRight size={13} className="shrink-0" /></span>
           ) : (
-            <button type="button" className={cn('crumb', !current && 'crumb-on')} onClick={() => setFolderId(null)}>All files</button>
+            <button type="button" className={cn('crumb', !current && 'crumb-on')} onClick={() => setFolderId(null)}>{tr('All files')}</button>
           )}
           {trail.map((f, i) => (
             <span key={f.id} className="flex min-w-0 items-center gap-1">
@@ -275,16 +280,16 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
             </span>
           ))}
         </nav>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="search-box"><Search size={15} /><input aria-label="Search files" placeholder="Search files" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-          <Segmented label="Layout" value={view} onChange={setView} options={[{ value: 'grid', label: <><LayoutGrid size={14} /><span className="sr-only">Grid</span></> }, { value: 'list', label: <><List size={14} /><span className="sr-only">List</span></> }]} />
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <label className="search-box"><Search size={15} /><input aria-label={tr('Search files')} placeholder={tr('Search files')} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+          <Segmented label={tr('Layout')} value={view} onChange={setView} options={[{ value: 'grid', label: <><LayoutGrid size={14} /><span className="sr-only">{tr('Grid')}</span></> }, { value: 'list', label: <><List size={14} /><span className="sr-only">{tr('List')}</span></> }]} />
         </div>
       </div>
-      {filtering && <div className="mb-4"><button type="button" className="link text-xs" onClick={() => setSearch('')}>Clear search</button></div>}
+      {filtering && <div className="mb-4"><button type="button" className="link text-xs" onClick={() => setSearch('')}>{tr('Clear search')}</button></div>}
 
       {query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} />
         : accessQuery.isPending || query.isPending ? <SkeletonGrid count={8} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" />
-        : !shown.length ? <div className="card"><EmptyState icon={<Folder size={20} />} title={filtering ? 'No matching files' : 'This folder is empty'}>{filtering ? 'Try another search.' : access.write ? 'Drop files anywhere on this page.' : 'Nothing has been added here yet.'}</EmptyState></div>
+        : !shown.length ? <div className="card"><EmptyState icon={<Folder size={20} />} title={filtering ? tr('No matching files') : tr('This folder is empty')}>{filtering ? tr('Try another search.') : access.write ? tr('Drop files anywhere on this page.') : tr('Nothing has been added here yet.')}</EmptyState></div>
         : (
           <AnimatePresence mode="wait">
             <motion.div key={`${view}-${current}`} initial="hidden" animate="show" exit="exit" variants={MOTION.page}>
@@ -294,7 +299,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
                     const { Icon, tone } = kindOf(f)
                     return (
                       <motion.div key={f.id} className="card card-hover relative flex flex-col items-stretch" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}>
-                        <button type="button" className="flex min-w-0 flex-1 flex-col items-stretch justify-start p-3 text-left" onClick={() => openNode(f)} title={f.kind === 'folder' ? `Open ${f.name}` : `Preview ${f.name}`}>
+                        <button type="button" className="flex min-w-0 flex-1 flex-col items-stretch justify-start p-3 text-start" onClick={() => openNode(f)} title={f.kind === 'folder' ? tr('Open {{name}}', { name: f.name }) : tr('Preview {{name}}', { name: f.name })}>
                           <span className={`file-art w-full shrink-0 tone-${tone}`}><Icon size={30} strokeWidth={1.5} /></span>
                           <span className="mt-2.5 block truncate text-sm font-medium">{f.name}</span>
                           <span className="block truncate text-xs text-muted">{meta(f)} · {fmtDate(f.updatedAt)}</span>
@@ -314,11 +319,11 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
                     return (
                       <div key={f.id} className="list-row px-3">
                         <span className={`file-mini shrink-0 tone-${tone}`}><Icon size={16} /></span>
-                        <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium" title={f.name} onClick={() => openNode(f)}>{f.name}</button>
+                        <button type="button" className="min-w-0 flex-1 truncate text-start text-sm font-medium" title={f.name} onClick={() => openNode(f)}>{f.name}</button>
                         <span className="hidden w-44 shrink-0 gap-1 overflow-hidden lg:flex"><AccessBadges node={f} roleName={roleName} /></span>
                         {f.ownerId && <span className="hidden w-32 shrink-0 truncate text-xs text-muted md:block" title={people.get(f.ownerId)?.name}>{people.get(f.ownerId)?.name}</span>}
-                        <span className="w-16 shrink-0 text-right text-xs text-muted">{meta(f)}</span>
-                        <span className="hidden w-16 shrink-0 text-right text-xs text-muted sm:block">{fmtDate(f.updatedAt)}</span>
+                        <span className="w-16 shrink-0 text-end text-xs text-muted">{meta(f)}</span>
+                        <span className="hidden w-16 shrink-0 text-end text-xs text-muted sm:block">{fmtDate(f.updatedAt)}</span>
                         {menu(f)}
                       </div>
                     )
@@ -333,30 +338,30 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
         <FilePreviewModal workspaceId={workspace.id} items={previewItems} index={previewIndex}
           onIndexChange={(i) => setPreviewId(previewItems[i]?.id ?? null)} onClose={() => setPreviewId(null)} />
       )}
-      <Modal open={folderDraft !== null} onClose={() => setFolderDraft(null)} onSubmit={() => createFolder.mutate()} title="New folder"
-        footer={<><Button variant="ghost" onClick={() => setFolderDraft(null)}>Cancel</Button><Button type="submit" variant="primary" loading={createFolder.isPending}>Create folder</Button></>}>
-        <Input label="Folder name" value={folderDraft?.name ?? ''} onChange={(e) => setFolderDraft({ name: e.target.value, roleIds: folderDraft?.roleIds ?? [] })} data-autofocus />
+      <Modal open={folderDraft !== null} onClose={() => setFolderDraft(null)} onSubmit={() => createFolder.mutate()} title={tr('New folder')}
+        footer={<><Button variant="ghost" onClick={() => setFolderDraft(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={createFolder.isPending}>{tr('Create folder')}</Button></>}>
+        <Input label={tr('Folder name')} value={folderDraft?.name ?? ''} onChange={(e) => setFolderDraft({ name: e.target.value, roleIds: folderDraft?.roleIds ?? [] })} data-autofocus />
         {access.share && <RoleField state={rolesState} value={folderDraft?.roleIds ?? []} onChange={(roleIds) => setFolderDraft({ name: folderDraft?.name ?? '', roleIds })} />}
         <FormError error={createFolder.error} />
       </Modal>
       <Modal open={!!pending} onClose={() => setPending(null)} onSubmit={() => { if (pending) { const { files, roleIds } = pending; setPending(null); void uploadFiles(files, roleIds) } }}
-        title={`Upload ${pendingNames.length === 1 ? 'file' : `${pendingNames.length} files`}`} description={`To ${uploadTarget}.`}
-        footer={<><Button variant="ghost" onClick={() => setPending(null)}>Cancel</Button><Button type="submit" variant="primary" icon={<UploadCloud size={15} />}>Upload</Button></>}>
+        title={tr('Upload {{count}} files', { count: pendingNames.length })} description={tr('To {{uploadTarget}}.', { uploadTarget })}
+        footer={<><Button variant="ghost" onClick={() => setPending(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" icon={<UploadCloud size={15} />}>{tr('Upload')}</Button></>}>
         <ul className="max-h-32 space-y-0.5 overflow-y-auto text-sm">
           {pendingNames.slice(0, 5).map((n, i) => <li key={`${n}-${i}`} className="truncate" title={n}>{n}</li>)}
-          {pendingNames.length > 5 && <li className="text-muted">and {pendingNames.length - 5} more</li>}
+          {pendingNames.length > 5 && <li className="text-muted">{tr('and')}{' '}{pendingNames.length - 5}{' '}{tr('more')}</li>}
         </ul>
         <RoleField state={rolesState} value={pending?.roleIds ?? []} onChange={(roleIds) => setPending({ files: pending?.files ?? [], roleIds })} />
       </Modal>
-      <Modal open={!!managing} onClose={() => setManaging(null)} onSubmit={() => saveRoles.mutate()} title="Manage access / roles"
-        description={managed ? `Who can see “${managed.name}”.` : undefined}
-        footer={<><Button variant="ghost" onClick={() => setManaging(null)}>Cancel</Button><Button type="submit" variant="primary" loading={saveRoles.isPending}>Save access</Button></>}>
+      <Modal open={!!managing} onClose={() => setManaging(null)} onSubmit={() => saveRoles.mutate()} title={tr('Manage access / roles')}
+        description={managed ? tr('Who can see “{{name}}”.', { name: managed.name }) : undefined}
+        footer={<><Button variant="ghost" onClick={() => setManaging(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={saveRoles.isPending}>{tr('Save access')}</Button></>}>
         <RoleField state={rolesState} value={managing?.roleIds ?? []} projectDefault={!!managed?.projectId} onChange={(roleIds) => setManaging({ id: managing?.id ?? '', roleIds })} />
         <FormError error={saveRoles.error} />
       </Modal>
-      <Modal open={!!renaming} onClose={() => setRenaming(null)} onSubmit={() => rename.mutate()} title={`Rename ${renaming?.kind ?? 'item'}`}
-        footer={<><Button variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button><Button type="submit" variant="primary" loading={rename.isPending}>Save name</Button></>}>
-        <Input label="Name" value={renaming?.value ?? ''} onChange={(e) => setRenaming({ ...renaming!, value: e.target.value })} data-autofocus />
+      <Modal open={!!renaming} onClose={() => setRenaming(null)} onSubmit={() => rename.mutate()} title={renaming?.kind === 'folder' ? tr('Rename folder') : tr('Rename file')}
+        footer={<><Button variant="ghost" onClick={() => setRenaming(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={rename.isPending}>{tr('Save name')}</Button></>}>
+        <Input label={tr('Name')} value={renaming?.value ?? ''} onChange={(e) => setRenaming({ ...renaming!, value: e.target.value })} data-autofocus />
         <FormError error={rename.error} />
       </Modal>
     </div>
@@ -364,5 +369,6 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
 }
 
 export function Files() {
+  useLanguage()
   return <FileBrowser />
 }

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { chatApi, MESSAGE_PAGE_SIZE } from '../../api/services'
 import type { ChatMessage, ID } from '../../api/types'
+import { tr, useLanguage } from '../../i18n'
 
 const POLL_MS = 5_000
 
@@ -36,6 +37,7 @@ function reconcile(current: ChatMessage[], page: ChatMessage[], known: ReadonlyS
 }
 
 export function useRoomMessages(roomId: ID, live: boolean) {
+  useLanguage()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [status, setStatus] = useState<'pending' | 'ready' | 'error'>('pending')
   const [error, setError] = useState<Error | null>(null)
@@ -60,7 +62,7 @@ export function useRoomMessages(roomId: ID, live: boolean) {
       setError(null)
       setStatus('ready')
     } catch (e) {
-      setError(e instanceof Error ? e : new Error('Messages couldn’t be loaded.'))
+      setError(e instanceof Error ? e : new Error(tr('Messages couldn’t be loaded.')))
       // A failed background refresh keeps the history on screen.
       if (!loaded.current) setStatus('error')
     } finally {
@@ -84,7 +86,7 @@ export function useRoomMessages(roomId: ID, live: boolean) {
       setMessages((rows) => merge(rows, page, removed.current))
       setHasOlder(page.length === MESSAGE_PAGE_SIZE)
     } catch (e) {
-      setOlderError(e instanceof Error ? e : new Error('Older messages couldn’t be loaded.'))
+      setOlderError(e instanceof Error ? e : new Error(tr('Older messages couldn’t be loaded.')))
     } finally {
       setLoadingOlder(false)
     }

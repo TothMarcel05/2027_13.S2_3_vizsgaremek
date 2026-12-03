@@ -5,12 +5,14 @@ import { X, CheckCircle2, AlertCircle } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Button } from './core'
+import { tr, useLanguage } from '../../i18n'
 
 /* Only the topmost layer reacts to Escape and traps focus. */
 const stack: symbol[] = []
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
 function useLayer(open: boolean, onClose: () => void, ref: RefObject<HTMLElement | null>) {
+  useLanguage()
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
@@ -55,6 +57,7 @@ interface PanelProps {
 }
 
 export function Modal({ open, onClose, title, description, children, footer, wide, onSubmit }: PanelProps & { wide?: boolean; onSubmit?: () => void }) {
+  useLanguage()
   const ref = useRef<HTMLFormElement>(null)
   const titleId = useId()
   useLayer(open, onClose, ref)
@@ -75,7 +78,7 @@ export function Modal({ open, onClose, title, description, children, footer, wid
                 <h2 id={titleId} className="section-title break-words text-lg">{title}</h2>
                 {description && <p className="mt-1 break-words text-sm text-muted">{description}</p>}
               </div>
-              <span className="shrink-0"><Button variant="ghost" size="sm" icon={<X size={16} />} aria-label="Close" onClick={onClose} /></span>
+              <span className="shrink-0"><Button variant="ghost" size="sm" icon={<X size={16} />} aria-label={tr('Close')} onClick={onClose} /></span>
             </div>
             <div className="flex min-w-0 flex-col gap-4 overflow-y-auto px-5 py-4">{children}</div>
             {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3.5">{footer}</div>}
@@ -88,10 +91,12 @@ export function Modal({ open, onClose, title, description, children, footer, wid
 }
 
 export function Drawer({ open, onClose, title, children, footer, side = 'right' }: PanelProps & { side?: 'right' | 'left' }) {
+  useLanguage()
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
   useLayer(open, onClose, ref)
-  const off = side === 'right' ? '105%' : '-105%'
+  // `side` is logical (right = the reading end), so the slide direction flips in right-to-left languages.
+  const off = (side === 'right') !== (document.documentElement.dir === 'rtl') ? '105%' : '-105%'
   return createPortal(
     <AnimatePresence>
       {open && (
@@ -104,7 +109,7 @@ export function Drawer({ open, onClose, title, children, footer, side = 'right' 
           >
             <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
               <div id={titleId} className="section-title min-w-0 flex-1 truncate">{title}</div>
-              <Button variant="ghost" size="sm" icon={<X size={16} />} aria-label="Close panel" onClick={onClose} />
+              <Button variant="ghost" size="sm" icon={<X size={16} />} aria-label={tr('Close panel')} onClick={onClose} />
             </div>
             <div className="min-w-0 flex-1 overflow-y-auto px-5 py-5">{children}</div>
             {footer && <div className="flex items-center gap-2 border-t border-line px-5 py-3.5">{footer}</div>}
@@ -122,6 +127,7 @@ export function Popover({ trigger, children, align = 'left', placement = 'bottom
   /** `side` grows upward from the trigger's bottom edge, `side-start` downward from its top edge. */
   align?: 'left' | 'right'; placement?: 'bottom' | 'top' | 'side' | 'side-start'; className?: string; wrapClass?: string
 }) {
+  useLanguage()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -133,10 +139,10 @@ export function Popover({ trigger, children, align = 'left', placement = 'bottom
     return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key) }
   }, [open])
   const position = placement === 'side'
-    ? 'left-full bottom-0 ml-3'
+    ? 'start-full bottom-0 ms-3'
     : placement === 'side-start'
-      ? 'left-full top-0 ml-3'
-      : cn(placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2', align === 'right' ? 'right-0' : 'left-0')
+      ? 'start-full top-0 ms-3'
+      : cn(placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2', align === 'right' ? 'end-0' : 'start-0')
   return (
     <div ref={root} className={cn('relative', wrapClass)}>
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
@@ -164,6 +170,7 @@ export const useToast = () => useContext(ToastContext)
 export const useConfirm = () => useContext(ConfirmContext)
 
 export function OverlayProvider({ children }: { children: ReactNode }) {
+  useLanguage()
   const [toasts, setToasts] = useState<{ id: number; message: string; kind: ToastKind }[]>([])
   const [ask, setAsk] = useState<(ConfirmOptions & { resolve: (v: boolean) => void }) | null>(null)
   const last = useRef<ConfirmOptions | null>(null)
@@ -183,14 +190,14 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
         <Modal
           open={!!ask} onClose={() => answer(false)} title={shown?.title ?? ''}
           footer={<>
-            <Button variant="ghost" onClick={() => answer(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => answer(false)}>{tr('Cancel')}</Button>
             <Button variant={shown?.danger ? 'danger' : 'primary'} data-autofocus onClick={() => answer(true)}>{shown?.confirmLabel}</Button>
           </>}
         >
           <p className="break-words text-sm text-muted">{shown?.message}</p>
         </Modal>
         {createPortal(
-          <div className="pointer-events-none fixed inset-x-4 bottom-20 z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-5 sm:items-end" aria-live="polite">
+          <div className="pointer-events-none fixed inset-x-4 bottom-20 z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:end-5 sm:items-end" aria-live="polite">
             <AnimatePresence>
               {toasts.map((t) => (
                 <motion.div key={t.id} layout className="toast" initial={{ opacity: 0, y: 16, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 30 }}>
