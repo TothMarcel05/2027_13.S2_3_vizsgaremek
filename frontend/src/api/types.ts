@@ -555,3 +555,6 @@ export interface LogView {
   truncated: boolean
   entries: LogEntry[]
 }
+
+/** One global role with its permission codes (`GET /api/roles`). */
+export interface GlobalRoleRow { id: ID; name: string; permissions: string[] }

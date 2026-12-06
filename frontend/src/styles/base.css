@@ -279,11 +279,19 @@ html.dark {
   .data-table td { border-bottom: 1px solid var(--line); padding: .6rem .85rem; vertical-align: middle; }
   .data-table tbody tr:last-child td { border-bottom: 0; }
   .data-table tbody tr:hover { background: var(--bg); }
-  .matrix-group td { background: var(--sand); padding-block: .35rem; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-  .matrix-cell { display: inline-grid; width: 1.7rem; height: 1.7rem; place-items: center; border-radius: 8px; border: 1.5px solid var(--sand-2); background: var(--surface); transition: background-color .18s, border-color .18s; }
-  .matrix-on { border-color: var(--switch-on); background: var(--switch-on); color: #fff; }
-  .matrix-cell:disabled { opacity: .55; cursor: not-allowed; }
-  .matrix-changed { box-shadow: 0 0 0 3px var(--changed-ring); }
+  .role-heading { display: flex; align-items: center; gap: .35rem; margin: 0 0 .35rem; padding: 0 .25rem; font-size: .68rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .role-item { display: flex; max-width: 100%; align-items: center; gap: .45rem; border-radius: var(--r-ctl); border: 1px solid transparent; padding: .4rem .6rem; font-size: .85rem; transition: background-color .18s, border-color .18s; }
+  .role-item:hover { background: var(--sand); }
+  .role-item-on, .role-item-on:hover { border-color: var(--accent); background: var(--sand); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+  .role-count { flex-shrink: 0; border-radius: 99px; background: var(--sand-2); padding: .05rem .5rem; font-size: .68rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .role-banner { display: flex; gap: .5rem; border-radius: var(--r-ctl); background: var(--sand); padding: .55rem .75rem; font-size: .8rem; color: var(--muted); }
+  .perm-card { display: flex; flex-direction: column; }
+  .perm-card > ul { flex: 1; }
+  .perm-card-head { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--line); background: var(--sand); padding: .55rem .9rem; }
+  .perm-row { display: flex; align-items: center; gap: .75rem; border-bottom: 1px solid var(--line); padding: .65rem .9rem; transition: background-color .18s; }
+  .perm-row:last-child { border-bottom: 0; }
+  .perm-row-changed { background: color-mix(in srgb, var(--changed-ring) 30%, transparent); }
+  .perm-key { display: inline-block; margin-top: .25rem; border-radius: 6px; background: var(--sand); padding: .05rem .4rem; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .68rem; color: var(--muted); }
   .save-bar { position: sticky; bottom: 5.5rem; z-index: 20; display: flex; width: fit-content; max-width: 100%; align-items: center; gap: .75rem; margin: 1rem auto 0; border-radius: var(--r-pop); background: var(--toast-bg); padding: .55rem .6rem .55rem 1rem; color: var(--toast-ink); box-shadow: var(--shadow-lift); }
   .save-bar .btn-ghost:hover:not(:disabled) { background: rgb(255 255 255 / .1); }
   .code-chip { border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); padding: .5rem; text-align: center; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .85rem; letter-spacing: .05em; user-select: all; }
@@ -333,26 +341,9 @@ html.dark {
 .preview-doc td, .preview-doc th { border: 1px solid var(--line); padding: .3rem .6rem; }
 .preview-doc img { max-width: 100%; height: auto; }
 
-/* ---------- Right-to-left ---------- */
-/* Icons that point along the reading direction. */
-[dir="rtl"] :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-chevron-left, .lucide-chevron-right, .lucide-panel-left-close, .lucide-panel-left-open, .lucide-corner-up-left, .lucide-send, .lucide-send-horizontal, .lucide-log-out) { scale: -1 1; }
-[dir="rtl"] .select { background-position: left .65rem center; }
-[dir="rtl"] .note-unread { box-shadow: inset -3px 0 0 var(--accent); }
-/* Letter spacing would break the joins of Arabic script. */
-[lang="ar"] * { letter-spacing: normal !important; }
-/* Addresses, codes and file text read left to right in every language. */
-[dir="rtl"] :is(input[type="email"], input[type="url"], input[type="password"], code, pre) { direction: ltr; text-align: end; }
-
 /* ---------- Long strings ---------- */
 .btn { min-width: 0; max-width: 100%; overflow: hidden; }
 .menu-item, .side-link, .tab { min-width: 0; }
 .tab { max-width: 16rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-html:is([lang="bin"], [lang="la"], [lang="egy"]) body { overflow-wrap: anywhere; }
-html:is([lang="bin"], [lang="la"]) .btn:not(.btn-icon) { flex-shrink: 1; max-width: min(100%, 14rem); }
-html:is([lang="bin"], [lang="la"]) .data-table th { max-width: 12rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-html[lang="bin"] :is(.tab, .badge) { max-width: 9rem; }
 
-/* ---------- Egyptian hieroglyphs (the font is loaded when the language is chosen) ---------- */
-html[lang="egy"] { --font-sans: "Inter Variable", "Noto Sans Egyptian Hieroglyphs", system-ui, sans-serif; --display: "Fraunces Variable", "Noto Sans Egyptian Hieroglyphs", Georgia, serif; }
-html[lang="egy"] body { font-family: "Inter Variable", "Noto Sans Egyptian Hieroglyphs", system-ui, sans-serif; }
