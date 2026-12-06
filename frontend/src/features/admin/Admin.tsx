@@ -1,7 +1,7 @@
-import { useDeferredValue, useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BarChart3, ChevronLeft, ChevronRight, MonitorSmartphone, ScrollText, Search, ShieldCheck, Users } from 'lucide-react'
+import { BarChart3, ChevronLeft, ChevronRight, KeyRound, MonitorSmartphone, ScrollText, Search, ShieldCheck, Users } from 'lucide-react'
 import { ADMIN_AVAILABLE, adminApi } from '../../api/services'
 import type { Role, SystemRole, User } from '../../api/types'
 import { useAction, useMe } from '../../lib/data'
@@ -10,6 +10,7 @@ import { MOTION } from '../../lib/motion'
 import { Avatar, Badge, Button, EmptyState, ErrorState, PageHeader, Segmented, Select, SkeletonGrid, Switch } from '../../components/ui/core'
 import { useConfirm } from '../../components/ui/overlay'
 import { UserLink } from '../../components/userProfileContext'
+import { RoleMatrix } from '../../components/RoleMatrix'
 import { AdminLogs } from './AdminLogs'
 import { AdminSessions } from './AdminSessions'
 import { AdminStats } from './AdminStats'
@@ -87,7 +88,23 @@ function UserTable({ roles }: { roles: Role[] }) {
   )
 }
 
-type Tab = 'users' | 'stats' | 'sessions' | 'logs'
+/** Global roles: every role here is a default role that all workspaces share. */
+function AdminRoles() {
+  const language = useLanguage()
+  const query = useQuery({ queryKey: ['admin-roles'], queryFn: adminApi.roles })
+  // A stable reference, so the editor keeps unsaved toggles across unrelated re-renders.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const roles = useMemo(() => query.data?.roles.map((r) => ({ ...r, isDefault: true })), [query.data, language])
+  if (query.isError) return <ErrorState error={query.error} retry={() => query.refetch()} />
+  if (!query.data || !roles) return <SkeletonGrid count={6} className="space-y-2" item="h-12" />
+  return (
+    <RoleMatrix roles={roles} permissions={query.data.permissions} withDescription={false}
+      onSave={(draft) => adminApi.saveRoles(draft)}
+      onCreate={(name) => adminApi.createRole(name)} />
+  )
+}
+
+type Tab = 'users' | 'roles' | 'stats' | 'sessions' | 'logs'
 
 export function Admin() {
   useLanguage()
@@ -105,6 +122,7 @@ export function Admin() {
           <div className="mb-4">
             <Segmented label={tr('Admin section')} value={tab} onChange={setTab} options={[
               { value: 'users', label: <><Users size={14} />{' '}{tr('Users')}</> },
+              { value: 'roles', label: <><KeyRound size={14} />{' '}{tr('Roles & permissions')}</> },
               { value: 'stats', label: <><BarChart3 size={14} />{' '}{tr('Statistics')}</> },
               { value: 'sessions', label: <><MonitorSmartphone size={14} />{' '}{tr('Sessions')}</> },
               { value: 'logs', label: <><ScrollText size={14} />{' '}{tr('Backend logs')}</> },
@@ -113,6 +131,7 @@ export function Admin() {
           <AnimatePresence mode="wait">
             <motion.div key={tab} initial="hidden" animate="show" exit="exit" variants={MOTION.page}>
               {tab === 'users' ? <UserTable roles={systemRoles} />
+                : tab === 'roles' ? <AdminRoles />
                 : tab === 'stats' ? <AdminStats />
                 : tab === 'sessions' ? <AdminSessions />
                 : <AdminLogs />}

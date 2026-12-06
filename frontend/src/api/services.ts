@@ -308,6 +308,26 @@ export const adminApi = {
     // The backend only toggles, so the caller's `active` is the state it wants after the toggle.
     if (data.active !== undefined) await request<void>({ method: 'PATCH', path: `/admin/users/${id}/status` })
   },
+  /** The global roles and their permissions (AdminController `roles`). */
+  roles: async (): Promise<{ roles: T.GlobalRoleRow[]; permissions: { key: string; label: string; group: string }[] }> => {
+    const rows = await request<{ roleId: string; roleName: string; permissions: string[] }[]>({ method: 'GET', path: '/roles' })
+    const roles = rows.map((r) => ({ id: r.roleId, name: r.roleName, permissions: r.permissions }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    const keys = [...new Set(roles.flatMap((r) => r.permissions))].sort()
+    return { roles, permissions: keys.map((key) => ({ key, label: key, group: key.split('.')[0] ?? key })) }
+  },
+  createRole: async (name: string): Promise<void> => {
+    await request<unknown>({ method: 'POST', path: '/roles', body: { name: name.trim(), permissions: [] } })
+  },
+  saveRoles: async (draft: T.GlobalRoleRow[]): Promise<void> => {
+    const saved = (await adminApi.roles()).roles
+    const same = (a: string[], b: string[]) => [...a].sort().join('|') === [...b].sort().join('|')
+    for (const r of draft) {
+      const before = saved.find((s) => s.id === r.id)
+      if (!before || same(before.permissions, r.permissions)) continue
+      await request<unknown>({ method: 'PUT', path: `/roles/${r.id}/permissions`, body: { permissions: r.permissions } })
+    }
+  },
   /** The roles a user's system role can be set to. */
   systemRoles: (): T.Role[] => SYSTEM_ROLES,
 
