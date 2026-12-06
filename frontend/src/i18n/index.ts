@@ -1,21 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { binaryFrom } from './binary'
 import { LANGUAGES, type Language } from './languages'
-import ar from './locales/ar.json'
-import egy from './locales/egy.json'
 import en from './locales/en.json'
-import eo from './locales/eo.json'
-import es from './locales/es.json'
 import hu from './locales/hu.json'
-import la from './locales/la.json'
-import zh from './locales/zh.json'
 
+export { Flag } from './Flag'
 export { LANGUAGES, type Language } from './languages'
 
 const STORAGE_KEY = 'okligon-lang'
-const HIEROGLYPH_FONT = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Egyptian+Hieroglyphs&display=swap'
 
 const find = (code: string | null | undefined): Language =>
   LANGUAGES.find((language) => language.code === code) ?? LANGUAGES[0]!
@@ -24,17 +17,12 @@ function stored() {
   try { return localStorage.getItem(STORAGE_KEY) } catch { return null }
 }
 
-/** Mirrors the language onto the document and loads the font only the hieroglyphs need. */
+/** Mirrors the language onto the document for assistive technology and spell checking. */
 function applyToDocument(code: string) {
-  const { dir } = find(code)
   document.documentElement.lang = code
-  document.documentElement.dir = dir
-  if (code === 'egy' && !document.getElementById('font-egy')) {
-    document.head.append(Object.assign(document.createElement('link'), { id: 'font-egy', rel: 'stylesheet', href: HIEROGLYPH_FONT }))
-  }
 }
 
-const dictionaries: Record<string, Record<string, string>> = { en, hu, es, zh, ar, bin: binaryFrom(en), eo, la, egy }
+const dictionaries: Record<Language['code'], Record<string, string>> = { en, hu }
 
 i18n.on('languageChanged', applyToDocument)
 

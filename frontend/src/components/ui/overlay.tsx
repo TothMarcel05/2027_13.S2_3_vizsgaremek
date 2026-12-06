@@ -95,8 +95,7 @@ export function Drawer({ open, onClose, title, children, footer, side = 'right' 
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
   useLayer(open, onClose, ref)
-  // `side` is logical (right = the reading end), so the slide direction flips in right-to-left languages.
-  const off = (side === 'right') !== (document.documentElement.dir === 'rtl') ? '105%' : '-105%'
+  const off = side === 'right' ? '105%' : '-105%'
   return createPortal(
     <AnimatePresence>
       {open && (
