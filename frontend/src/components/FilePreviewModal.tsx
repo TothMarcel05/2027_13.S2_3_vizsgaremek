@@ -52,7 +52,7 @@ function InfoCard({ item, onDownload, note }: { item: PreviewItem; onDownload: (
   ]
   return (
     <div data-backdrop className="grid size-full place-items-center p-4">
-      <div className="card w-full max-w-sm p-6 text-center">
+      <div className="card w-full max-w-sm p-6 text-center text-ink">
         <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-sand text-accent"><Icon size={28} strokeWidth={1.5} /></span>
         <h3 className="mt-3 break-words text-base font-semibold">{item.name}</h3>
         <p className="mt-1 text-sm text-muted">{note ?? tr('There’s no preview for this type of file.')}</p>
@@ -122,7 +122,7 @@ export function FilePreviewModal({ workspaceId, items, index, onIndexChange, onC
   else if (guarded) {
     stage = (
       <div data-backdrop className="grid size-full place-items-center p-4">
-        <div className="card w-full max-w-sm p-6 text-center">
+        <div className="card w-full max-w-sm p-6 text-center text-ink">
           <h3 className="text-base font-semibold">{tr('Large file')}</h3>
           <p className="mt-1 text-sm text-muted">{tr('This file is large ({{value}}). Load preview anyway or download?', { value: fmtBytes(item.size) })}</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">

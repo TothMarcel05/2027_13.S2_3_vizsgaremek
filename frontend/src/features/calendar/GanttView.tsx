@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, CheckSquare, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { CalendarEvent, ID, Project, Task, TaskStatus } from '../../api/types'
 import { cn, fmtDate, sameDay, startOfDay } from '../../lib/utils'
@@ -50,7 +50,17 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
   const idx = Math.min(win.key === key ? win.idx : 0, pages - 1)
   const days = useMemo(() => (pages === 1 ? allDays : allDays.slice(idx * WINDOW_DAYS, (idx + 1) * WINDOW_DAYS)), [allDays, pages, idx])
   const first = startOfDay(days[0])
-  const colPx = days.length > 120 ? 18 : days.length > 60 ? 26 : 36
+  // Short ranges stretch their day columns to fill the card instead of leaving an empty band on the right.
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
+  const [boxW, setBoxW] = useState(0)
+  useEffect(() => {
+    if (!box) return
+    const ro = new ResizeObserver(([entry]) => { if (entry) setBoxW(entry.contentRect.width) })
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [box])
+  const baseColPx = days.length > 120 ? 18 : days.length > 60 ? 26 : 36
+  const colPx = Math.max(baseColPx, Math.floor((boxW - LEFT_PX) / Math.max(1, days.length)))
   const width = days.length * colPx
   const today = new Date()
   const todayIdx = dayIndex(today, first)
@@ -127,7 +137,7 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
   return (
     <div className="min-w-0">
     {stepBar}
-    <div className="max-w-full overflow-x-auto" dir="ltr">
+    <div ref={setBox} className="max-w-full overflow-x-auto" dir="ltr">
       <div className="relative" style={{ width: LEFT_PX + width }}>
         {/* header */}
         <div className="sticky top-0 z-20 flex border-b border-line bg-surface">
