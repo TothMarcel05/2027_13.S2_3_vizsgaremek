@@ -241,7 +241,7 @@ export function CalendarView() {
                             const top = (s.getHours() - startHour + s.getMinutes() / 60) * HOUR_PX
                             const height = Math.max(24, Math.min((Date.parse(e.end) - s.getTime()) / 3_600_000 * HOUR_PX, hours.length * HOUR_PX - top) - 3)
                             return (
-                              <motion.button key={e.id} type="button" className="week-event" style={{ ...hueStyle(hue(e)), top, height, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }} onClick={() => open(draftOf(e))} title={e.title} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} whileHover={{ scale: 1.02 }}>
+                              <motion.button key={e.id} type="button" className="week-event" style={{ ...hueStyle(hue(e)), top, height, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }} onClick={() => open(draftOf(e))} title={e.title} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
                                 <strong className="block truncate">{e.title}</strong><span className="opacity-70">{fmtTime(e.start)}</span>
                               </motion.button>
                             )

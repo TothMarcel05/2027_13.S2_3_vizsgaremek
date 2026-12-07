@@ -1,5 +1,5 @@
-import { forwardRef, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, type PointerEvent } from 'react'
-import { motion, useMotionValue, useReducedMotion, useSpring, type HTMLMotionProps } from 'framer-motion'
+import { forwardRef, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { motion, type HTMLMotionProps } from 'framer-motion'
 import { Loader2, AlertCircle } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
@@ -13,36 +13,22 @@ type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onDrag' | 'onD
   loading?: boolean
 }
 
-/** Spring press everywhere; primary buttons also lean toward the pointer. */
+/** Steady button: hover/press only shift colour and shadow, never position or size. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'soft', size = 'md', icon, loading, className, children, disabled, type = 'button', ...rest }, ref,
 ) {
   useLanguage()
-  const reduce = useReducedMotion()
-  const x = useMotionValue(0), y = useMotionValue(0)
-  const sx = useSpring(x, { stiffness: 260, damping: 18 }), sy = useSpring(y, { stiffness: 260, damping: 18 })
-  const magnetic = variant === 'primary' && !reduce && MOTION.magnet > 0
-  const move = (e: PointerEvent<HTMLButtonElement>) => {
-    if (!magnetic || e.pointerType !== 'mouse') return
-    const r = e.currentTarget.getBoundingClientRect()
-    x.set((e.clientX - r.left - r.width / 2) * MOTION.magnet)
-    y.set((e.clientY - r.top - r.height / 2) * MOTION.magnet)
-  }
   return (
-    <motion.button
+    <button
       ref={ref}
       type={type}
-      style={{ x: sx, y: sy }}
-      whileTap={disabled || reduce ? undefined : { scale: MOTION.press }}
-      onPointerMove={move}
-      onPointerLeave={() => { x.set(0); y.set(0) }}
       disabled={disabled || loading}
       className={cn('btn', `btn-${variant}`, `btn-${size}`, !children && 'btn-icon', className)}
       {...rest}
     >
       {loading ? <Loader2 size={15} className="animate-spin" /> : icon}
       {typeof children === 'string' ? <span className="min-w-0 truncate" title={children}>{children}</span> : children}
-    </motion.button>
+    </button>
   )
 })
 
