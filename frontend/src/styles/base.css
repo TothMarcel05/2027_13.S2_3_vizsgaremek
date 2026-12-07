@@ -99,6 +99,8 @@ html.dark {
   .btn-soft:hover:not(:disabled) { background: var(--sand-2); }
   .btn-outline { background: var(--surface); border-color: var(--sand-2); }
   .btn-outline:hover:not(:disabled) { background: var(--bg); border-color: var(--line-strong); }
+  /* A selected outline button (e.g. the language picker) keeps its highlight instead of losing it to .btn-outline. */
+  .btn-outline.selected-card, .btn-outline.selected-card:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
   .btn-ghost:hover:not(:disabled) { background: var(--sand); }
   .btn-danger { background: var(--danger); color: #fff; }
   .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
