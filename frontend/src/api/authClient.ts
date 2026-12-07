@@ -44,7 +44,9 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof AxiosError) {
     const status = error.response?.status ?? 0
     const body = parseErrorBody(error.response?.data)
-    return new ApiError(status, body?.message ?? fallbackMessage(status), body?.code)
+    // A 5xx body only carries the backend's generic (Hungarian) crash text, so show the localized message instead.
+    const message = status >= 500 ? fallbackMessage(status) : (body?.message ?? fallbackMessage(status))
+    return new ApiError(status, message, body?.code)
   }
   return new ApiError(0, error instanceof Error ? error.message : fallbackMessage(0))
 }
