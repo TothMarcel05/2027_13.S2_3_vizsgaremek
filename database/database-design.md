@@ -1,3 +1,5 @@
+<!-- Szinkronban: database/adatbázis.sql (2026-12-08) — 26 tábla, 51 idegen kulcs kapcsolat. A Phase 2-ben megszűnt címketáblák (project_label, project_task_label, storage_node_label) már nem részei a sémának. -->
+
 ```mermaid
 
 erDiagram
@@ -24,19 +26,35 @@ erDiagram
         datetime created_at "Létrehozás ideje"
         datetime updated_at "Utolsó módosítás ideje"
         int global_role "1 = User, 2 = SystemAdmin"
+        boolean is_active "Fiók állapota: TRUE = aktív, FALSE = felfüggesztett"
         datetime deleted_at "Soft delete: a törlés ideje, NULL = aktív felhasználó"
         boolean is_2fa_enabled "Be van-e kapcsolva a kétfaktoros hitelesítés"
         int two_factor_type "0 = None, 1 = Authenticator, 2 = Email"
         string two_factor_secret "2FA titkos kulcs (Authenticator)"
         text two_factor_recovery_codes "2FA helyreállító kódok"
+        int failed_login_count "Egymást követő sikertelen bejelentkezések száma (INT, NN, DEFAULT 0)"
+        datetime lockout_until "Zárolás vége, NULL = nincs zárolva (10 hiba után 15 perc) (TIMESTAMP, NULL)"
     }
+
+    password_reset_token {
+        string id PK "Azonosító (UUID)"
+        string user_id FK "Felhasználó"
+        string token_hash UK "Token hash"
+        datetime expires_at "Lejárat ideje"
+        boolean is_used "Felhasználták-e"
+        datetime created_at "Létrehozás ideje"
+    }
+
+    app_user ||--o{ password_reset_token : "user"
 
     workspace {
         string id PK "Workspace azonosító (UUID)"
         string name "Workspace neve"
+        text description "Workspace leírása"
         string owner_id FK "Tulajdonos felhasználó"
         bigint storage_quota_bytes "Tárhelykvóta bájtban (alapértelmezett: 25 GB)"
         datetime created_at "Létrehozás ideje"
+        datetime deleted_at "Soft delete: a törlés ideje, NULL = aktív workspace"
     }
 
     app_user ||--o{ workspace : "owner"
@@ -54,7 +72,8 @@ erDiagram
 
     app_role {
         string id PK "Szerepkör azonosító (UUID)"
-        string name UK "Szerepkör neve (globálisan egyedi)"
+        string workspace_id FK, UK "NULL = globális alapértelmezett szerepkör, egyébként a munkaterület egyedi szerepköre (CHAR(36), NULL, ON DELETE CASCADE)"
+        string name UK "Szerepkör neve (VARCHAR(100), NN; munkaterületen belül egyedi, a globális nevekkel nem ütközhet). Összetett egyedi kulcs: uq_app_role_ws_name (workspace_id, name); index: idx_app_role_name (name)"
         text description "Leírás"
         boolean is_system "Beépített szerepkör (nem törölhető)"
         datetime created_at "Létrehozás ideje"
@@ -65,6 +84,7 @@ erDiagram
         string permission_id PK, FK "Jogosultság"
     }
 
+    workspace |o--o{ app_role : "workspace"
     app_role ||--o{ role_permission : "role"
     permission ||--o{ role_permission : "permission"
 
@@ -85,12 +105,15 @@ erDiagram
         string id PK "Projekt azonosító (UUID)"
         string workspace_id FK "Workspace, amelyhez a projekt tartozik"
         string name "Projekt neve"
+        string code "5 karakteres vizuális azonosító (A-Z, 0-9)"
+        string color "Az azonosítóhoz tartozó szín (#RRGGBB)"
         text description "Projekt leírása"
         int status "1 = planned, 2 = active, 3 = on_hold, 4 = completed, 5 = archived"
         date deadline "Határidő"
         string owner_id FK "Projekt felelőse"
         datetime created_at "Létrehozás ideje"
         datetime updated_at "Utolsó módosítás ideje"
+        datetime deleted_at "Soft delete: a törlés ideje, NULL = aktív projekt"
     }
 
     workspace ||--o{ project : "workspace"
@@ -144,6 +167,7 @@ erDiagram
         date due_date "Határidő"
         datetime created_at "Létrehozás ideje"
         datetime updated_at "Utolsó módosítás ideje"
+        datetime deleted_at "Soft delete: a törlés ideje, NULL = aktív task"
     }
 
     project ||--o{ project_task : "project"
@@ -157,30 +181,15 @@ erDiagram
         string user_id FK "Szerző"
         text content "Szöveg"
         datetime created_at "Létrehozás ideje"
+        datetime deleted_at "Soft delete: a törlés ideje, NULL = aktív komment"
     }
 
     project_task ||--o{ project_comment : "task"
     app_user ||--o{ project_comment : "user"
 
-    project_label {
-        string id PK "Címke azonosító (UUID)"
-        string project_id FK "Projekt"
-        string name "Címke neve"
-        string color "Szín hex kódja"
-    }
-
-    project ||--o{ project_label : "project"
-
-    project_task_label {
-        string task_id PK, FK "Task"
-        string label_id PK, FK "Címke"
-    }
-
-    project_task ||--o{ project_task_label : "task"
-    project_label ||--o{ project_task_label : "label"
-
     project_activity_log {
         string id PK "Naplóbejegyzés azonosító (UUID)"
+        string project_id FK "Érintett projekt, projektszintű eseményeknél is (CHAR(36), NULL, ON DELETE CASCADE)"
         string task_id FK "Érintett task"
         string user_id FK "Műveletet végző felhasználó"
         string action "Művelet kódja"
@@ -188,12 +197,15 @@ erDiagram
         datetime created_at "Művelet ideje"
     }
 
+    project |o--o{ project_activity_log : "project"
     project_task |o--o{ project_activity_log : "task"
     app_user |o--o{ project_activity_log : "user"
 
     user_notification {
         string id PK "Értesítés azonosító (UUID)"
         string user_id FK "Címzett felhasználó"
+        string type "Értesítés típusa (pl. task_assigned, invitation, comment)"
+        string reference_id "Kapcsolódó entitás azonosítója"
         string content "Szöveg"
         boolean is_read "Elolvasta-e"
         datetime created_at "Létrehozás ideje"
@@ -234,15 +246,6 @@ erDiagram
     storage_node ||--o{ storage_node_role : "node"
     app_role ||--o{ storage_node_role : "role"
 
-    storage_node_label {
-        string id PK "Címke azonosító (UUID)"
-        string node_id FK "Kapcsolódó fájl vagy mappa"
-        string label "Címke felirata"
-        datetime created_at "Létrehozás ideje"
-    }
-
-    storage_node ||--o{ storage_node_label : "node"
-
     %% ===== 6. CHAT MODUL =====
 
     chat_room {
@@ -277,6 +280,7 @@ erDiagram
         string parent_id FK "Szülő üzenet"
         text message_text "Üzenet szövege"
         datetime created_at "Küldés ideje"
+        datetime deleted_at "Soft delete: a törlés ideje, NULL = aktív üzenet"
     }
 
     chat_room ||--o{ chat_message : "room"
@@ -298,7 +302,8 @@ erDiagram
 
     calendar_event {
         string id PK "Esemény azonosító (UUID)"
-        string project_id FK "Projekt"
+        string workspace_id FK "Workspace (munkaterületi szintű eseményekhez)"
+        string project_id FK "Projekt (projektszintű eseményekhez)"
         string title "Esemény címe"
         text description "Leírás"
         string location "Helyszín"
@@ -308,6 +313,7 @@ erDiagram
         string created_by FK "Létrehozó"
     }
 
+    workspace |o--o{ calendar_event : "workspace"
     project |o--o{ calendar_event : "project"
     app_user |o--o{ calendar_event : "created_by"
 
@@ -317,6 +323,7 @@ erDiagram
         string id PK "Munkamenet azonosító (UUID)"
         string user_id FK "Felhasználó"
         string refresh_token_hash UK "Refresh token hash"
+        string previous_token_hash "A rotáció előtti refresh token hash, újrahasználat-észleléshez (VARCHAR(64), NULL)"
         string replaced_by_session_id FK "Rotációs felváltó session"
         string device_id "Eszköz azonosító"
         string device_info "Böngésző / OS infó"
@@ -352,5 +359,11 @@ erDiagram
     }
 
     app_user ||--o{ jwt_blacklisted_token : "user"
+
+    data_protection_keys {
+        int id PK "Elsődleges kulcs"
+        string friendly_name "Opcionális barátságos név"
+        string xml "A titkosító főkulcs XML formátumban"
+    }
 
 ```
