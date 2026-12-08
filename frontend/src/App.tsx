@@ -33,6 +33,13 @@ const Loading = () => (
   </div>
 )
 
+/** Before it was per account, one shared key held the last workspace for whoever signed in. */
+const LEGACY_WORKSPACE_KEY = 'ws.current'
+const lastWorkspaceKey = (userId: ID) => `okligon-workspace-${userId}`
+const readStorage = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
+const writeStorage = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* storage unavailable */ } }
+const removeStorage = (key: string) => { try { localStorage.removeItem(key) } catch { /* storage unavailable */ } }
+
 /** For an account with no workspace yet, such as one that has just registered. */
 function NoWorkspace({ onCreated, signOut }: { onCreated: (id: ID) => void; signOut: () => void }) {
   useLanguage()
@@ -54,15 +61,24 @@ function Workspace({ signOut }: { signOut: () => void }) {
   useLanguage()
   const location = useLocation()
   const navigate = useNavigate()
-  const [selected, setSelected] = useState<ID | null>(() => localStorage.getItem('ws.current'))
   const workspaces = useQuery({ queryKey: workspaceKeys.list, queryFn: workspaceService.list })
   const me = useMeQuery()
   const list = workspaces.data
+  // The last-used workspace is remembered per account, so another account signing in on this browser starts fresh.
+  const userId = me.data?.id
+  const storageKey = userId ? lastWorkspaceKey(userId) : null
+  const [selected, setSelected] = useState<{ userId: ID; id: ID } | null>(null)
+  const preferred = selected && selected.userId === userId ? selected.id : storageKey ? readStorage(storageKey) : null
   // The saved choice, unless it was deleted or this account can't see it.
-  const workspace = list?.find((w) => w.id === selected) ?? list?.[0]
-  const setWorkspace = (id: ID) => { localStorage.setItem('ws.current', id); setSelected(id) }
+  const workspace = list?.find((w) => w.id === preferred) ?? list?.[0]
+  const setWorkspace = (id: ID) => {
+    if (!userId) return
+    writeStorage(lastWorkspaceKey(userId), id)
+    setSelected({ userId, id })
+  }
   const currentId = workspace?.id
-  useEffect(() => { if (currentId) localStorage.setItem('ws.current', currentId) }, [currentId])
+  useEffect(() => { if (currentId && storageKey) writeStorage(storageKey, currentId) }, [currentId, storageKey])
+  useEffect(() => { removeStorage(LEGACY_WORKSPACE_KEY) }, [])
 
   const failed = (error: Error, retry: () => void) => (
     <div className="flex min-h-dvh flex-col items-center justify-center">

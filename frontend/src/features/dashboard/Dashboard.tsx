@@ -6,13 +6,18 @@ import { ArrowRight, CalendarDays, CheckCircle2, Cloud, FolderKanban, MapPin } f
 import { dashboardService } from '../../api/planner'
 import type { CalendarEvent, DashboardData, Project, Task } from '../../api/types'
 import { useMe, useWorkspace } from '../../lib/data'
-import { daysUntil, dueLabel, fmtBytes, fmtDate, fmtTime } from '../../lib/utils'
+import { daysUntil, dueLabel, fmtBytes, fmtDate, fmtTime, extractGivenName } from '../../lib/utils'
 import { Button, Card, EmptyState, ErrorState, Item, PageHeader, PriorityBadge, Progress, SectionTitle, Skeleton, SkeletonGrid, Stagger, TASK_STATUS, hueStyle } from '../../components/ui/core'
 import { progressOf, useProjectAccess, useProjects, useTasksByProject } from '../projects/hooks'
 import { TaskDrawer } from '../projects/TaskDrawer'
 import { tr, useLanguage } from '../../i18n'
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? tr('Good morning') : h < 18 ? tr('Good afternoon') : tr('Good evening') }
+/** Greeting with the user's given name in either language ("Jó reggelt, Eszter" / "Good morning, Eszter"). */
+const greetingTitle = (name: string | undefined) => {
+  const given = extractGivenName(name ?? '')
+  return given ? `${greeting()}, ${given}` : greeting()
+}
 const STORAGE_TONES = ['#c87d55', '#7f9a7b', '#d3a965', '#b9ac98']
 
 /** Share of the quota in use; an unset quota counts as empty. */
@@ -155,7 +160,7 @@ export function Dashboard() {
 
   return (
     <>
-      <PageHeader eyebrow={workspace.name} title={`${greeting()}, ${me?.name.split(' ')[0] ?? ''}`} description={tr('Here’s what needs your attention today.')}
+      <PageHeader eyebrow={workspace.name} title={greetingTitle(me?.name)} description={tr('Here’s what needs your attention today.')}
         actions={<Button variant="primary" icon={<FolderKanban size={15} />} disabled={!access.can('project.create')} onClick={() => navigate('/projects?new=1')}>{tr('New project')}</Button>} />
       <Stagger className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-3 lg:grid-cols-4">
