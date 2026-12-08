@@ -6,5 +6,6 @@ namespace PROTOTYPE_backend.Services.Email
     {
         Task SendPasswordResetEmailAsync(string toEmail, string resetToken);
         Task SendTwoFactorCodeEmailAsync(string email, string code);
+        Task SendInvitationEmailAsync(string toEmail, string inviterName, string targetName, string inviteLink);
     }
 }

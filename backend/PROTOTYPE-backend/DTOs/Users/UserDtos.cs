@@ -22,7 +22,8 @@ namespace PROTOTYPE_backend.DTOs.Users
         [StringLength(100, MinimumLength = 2)]
         string Name,
 
-        [Url]
+        // Csak https:// cím vagy a saját feltöltött kép útvonala (/api/users/{id}/avatar) fogadható el; a szerviz ellenőrzi.
+        [StringLength(500)]
         string? AvatarURL,
 
         // null = változatlan, üres szöveg = törlés
@@ -57,11 +58,30 @@ namespace PROTOTYPE_backend.DTOs.Users
     );
 
     // 6. Csapattagok altal lathato nyilvanos profil (pl. feladatokhoz, naptarhoz)
+    // Az e-mail cím csak közös munkaterület esetén (vagy rendszeradminnak) látszik, egyébként null.
     public record UserPublicDto(
         Guid UserId,
         string Name,
-        string Email,
+        string? Email,
         string? AvatarUrl,
         string? Bio = null
+    );
+
+    // 7. Fióktörlés megerősítése: jelszó, és bekapcsolt 2FA esetén a második faktor kódja
+    public record DeleteAccountRequestDto(
+        [Required(ErrorMessage = "A jelszó megadása kötelező.")]
+        string Password,
+        string? Code = null
+    );
+
+    // 8. Saját aktív munkamenetek ("Aktív eszközök")
+    public record MySessionDto(
+        Guid SessionId,
+        string? DeviceInfo,
+        string? IpAddress,
+        DateTime? CreatedAt,
+        DateTime? LastActiveAt,
+        DateTime ExpiresAt,
+        bool IsCurrent
     );
 }

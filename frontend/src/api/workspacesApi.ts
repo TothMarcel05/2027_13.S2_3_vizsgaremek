@@ -116,6 +116,12 @@ export const apiWorkspaceService: WorkspaceService = {
 
   removeMember: (id, userId) => scoped<void>(id, { method: 'DELETE', path: `/workspaces/${id}/members/${userId}` }),
 
+  leave: (id) => request<void>({ method: 'POST', path: `/workspaces/${id}/leave` }),
+
+  async transferOwnership(id, userId) {
+    await scoped(id, { method: 'PUT', path: `/workspaces/${id}/owner`, body: { newOwnerId: userId } })
+  },
+
   async invitations(id) {
     const rows = await scoped<D.InvitationResponseDto[]>(id, {
       method: 'GET', path: `/invitations/target/${id}`, query: { type: D.INVITATION_TYPE.workspace },

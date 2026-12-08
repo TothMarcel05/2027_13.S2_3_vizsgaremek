@@ -49,9 +49,17 @@ interface InvitationResponseDto {
   status: number
   token: string
   createdAt: string
+  /** Filled in by `/invitations/my`. */
+  targetName?: string | null
+  invitedByName?: string | null
+  roleName?: string | null
 }
 
-interface InvitationDetailDto { targetName: string; invitedByName: string }
+/** The public preview behind an invitation link (`GET /invitations/token/{token}`). */
+interface InvitationDetailDto {
+  id: ID; type: number; targetId: ID; targetName: string; invitedEmail: string; invitedByName: string
+  expiresAt: string; status: number
+}
 
 const INVITATION_PENDING = 1
 const INVITATION_WORKSPACE = 1
@@ -219,7 +227,6 @@ export interface IncomingInvitation {
   kind: 'workspace' | 'project'
   targetName: string
   invitedBy: string
-  /** Only the demo mock names the role. */
   role: string | null
   sentAt: string
 }
@@ -233,13 +240,9 @@ const apiInvitationInbox: InvitationInboxService = {
   async list() {
     const rows = (await request<InvitationResponseDto[]>({ method: 'GET', path: '/invitations/my' }))
       .filter((i) => i.status === INVITATION_PENDING)
-    // The list names no workspace or sender; the public preview by token does.
-    return Promise.all(rows.map(async (i): Promise<IncomingInvitation> => {
-      const detail = await request<InvitationDetailDto>({ method: 'GET', path: `/invitations/token/${i.token}`, anonymous: true })
-      return {
-        id: i.id, token: i.token, kind: i.type === INVITATION_WORKSPACE ? 'workspace' : 'project',
-        targetName: detail.targetName, invitedBy: detail.invitedByName, role: null, sentAt: utc(i.createdAt),
-      }
+    return rows.map((i): IncomingInvitation => ({
+      id: i.id, token: i.token, kind: i.type === INVITATION_WORKSPACE ? 'workspace' : 'project',
+      targetName: i.targetName ?? tr('Unknown'), invitedBy: i.invitedByName ?? tr('Unknown'), role: i.roleName ?? null, sentAt: utc(i.createdAt),
     }))
   },
   async respond(invitation, accept) {
@@ -258,6 +261,58 @@ const mockInvitationInbox: InvitationInboxService = {
 }
 
 export const invitationInbox: InvitationInboxService = USE_MOCK ? mockInvitationInbox : apiInvitationInbox
+
+/* ---------- Invitation links (/invite/:token, from the invitation email) ---------- */
+
+export type InvitationState = 'pending' | 'accepted' | 'refused' | 'expired'
+const INVITATION_STATE: Record<number, InvitationState> = { 1: 'pending', 2: 'accepted', 3: 'refused', 4: 'expired' }
+
+export interface InvitationPreview {
+  kind: 'workspace' | 'project'
+  targetName: string
+  invitedEmail: string
+  invitedBy: string
+  expiresAt: string
+  state: InvitationState
+}
+
+export interface InvitationLinkService {
+  /** Public: works signed out. Rejects with 404 for an unknown token. */
+  preview: (token: string) => Promise<InvitationPreview>
+  /** Only the account with the invited email can answer (403 otherwise). */
+  respond: (token: string, accept: boolean) => Promise<void>
+}
+
+const apiInvitationLink: InvitationLinkService = {
+  async preview(token) {
+    const d = await request<InvitationDetailDto>({ method: 'GET', path: `/invitations/token/${encodeURIComponent(token)}`, anonymous: true })
+    const expiresAt = utc(d.expiresAt)
+    const state = INVITATION_STATE[d.status] ?? 'expired'
+    return {
+      kind: d.type === INVITATION_WORKSPACE ? 'workspace' : 'project', targetName: d.targetName, invitedEmail: d.invitedEmail,
+      invitedBy: d.invitedByName, expiresAt, state: state === 'pending' && Date.parse(expiresAt) < Date.now() ? 'expired' : state,
+    }
+  },
+  async respond(token, accept) {
+    await request({ method: 'POST', path: `/invitations/${accept ? 'accept' : 'refuse'}/${encodeURIComponent(token)}` })
+  },
+}
+
+/** In the demo the link token is the invitation's id, and every incoming invitation is for the demo user. */
+const mockInvitationLink: InvitationLinkService = {
+  async preview(token) {
+    const [rows, me] = await Promise.all([workspaceApi.myInvitations(), request<{ email: string }>({ method: 'GET', path: '/users/me' })])
+    const i = rows.find((x: Invitation) => x.id === token)
+    if (!i) throw new ApiError(404, tr('This invitation doesn’t exist or was withdrawn.'))
+    return {
+      kind: i.kind, targetName: i.targetName, invitedEmail: me.email, invitedBy: i.invitedBy,
+      expiresAt: new Date(Date.parse(i.sentAt) + 7 * 86_400_000).toISOString(), state: 'pending',
+    }
+  },
+  respond: (token, accept) => workspaceApi.respondInvitation(token, accept),
+}
+
+export const invitationLink: InvitationLinkService = USE_MOCK ? mockInvitationLink : apiInvitationLink
 
 /* ---------- Dashboard ---------- */
 

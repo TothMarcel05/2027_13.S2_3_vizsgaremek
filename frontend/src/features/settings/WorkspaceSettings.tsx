@@ -40,7 +40,7 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
   if (members.isError) return <ErrorState error={members.error} retry={() => members.refetch()} />
 
   const roleControl = (m: MemberRow) => {
-    // The server doesn't stop the owner being demoted or removed, so the screen must.
+    // The server refuses to demote or remove the owner (409); the screen shows the owner without controls.
     if (m.userId === workspace.ownerId) return <Badge tone="accent"><Crown size={11} />{' '}{tr('Owner')}</Badge>
     if (access.isPending || (roles.isFetching && !roles.data)) return <span className="text-xs text-muted">{tr('Loading role…')}</span>
     if (!roles.data) return <Badge>{tr('Role hidden')}</Badge>

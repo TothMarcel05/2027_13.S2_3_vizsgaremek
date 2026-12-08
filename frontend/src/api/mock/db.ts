@@ -271,9 +271,18 @@ const sessions: T.Session[] = [
   { id: 's3', device: 'Firefox on macOS', location: 'Vienna, AT', lastActive: ago(6), current: false },
 ]
 
+/** A task comment, stored in the backend's DTO shape. */
+export interface MockComment { id: T.ID; taskId: T.ID; userId: T.ID; content: string; createdAt: string }
+/** A project activity entry; `details` is JSON text, as the backend stores it. */
+export interface MockActivity { id: T.ID; projectId: T.ID; taskId: T.ID | null; taskTitle: string | null; userId: T.ID; action: string; details: string; createdAt: string }
+
 export function seed() {
   return structuredClone({
     users, workspaces, members, projects, tasks, events, files, fileRoles, notifications, invitations, trash, permissions, roles, workspaceRoles, sessions,
+    /** Project roles per `${projectId}|${userId}`; a project member without an entry has their workspace role. */
+    projectRoles: {} as Record<string, T.ID[]>,
+    comments: [] as MockComment[],
+    activity: [] as MockActivity[],
   })
 }
 export type Db = ReturnType<typeof seed>

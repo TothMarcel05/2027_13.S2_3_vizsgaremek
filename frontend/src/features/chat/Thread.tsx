@@ -154,7 +154,7 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
         </div>
         <button type="button" className="icon-btn" onClick={() => setShowMembers(true)} aria-label={tr('Show members')} title={tr('Members')}><Users size={18} /></button>
       </header>
-      <RoomMembers room={room} open={showMembers} onClose={() => setShowMembers(false)} />
+      <RoomMembers room={room} open={showMembers} onClose={() => setShowMembers(false)} onChanged={onChanged} />
 
       <div ref={scroller} className={cn('flex-1 overflow-y-auto px-4 pt-4', files.length ? 'pb-56' : replying ? 'pb-40' : 'pb-28')} role="log"
         onScroll={(e) => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM }}>

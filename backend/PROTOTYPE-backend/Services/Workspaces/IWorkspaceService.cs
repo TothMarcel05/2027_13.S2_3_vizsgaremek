@@ -16,7 +16,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
         Task<List<WorkspaceProjectResponseDto>> GetWorkspaceProjectsAsync(Guid workspaceId, int page = 1, int limit = 20, sbyte? status = null);
         Task<List<WorkspaceMemberResponseDto>> GetWorkspaceMembersAsync(Guid workspaceId, int page = 1, int limit = 50, Guid? role = null);
         Task<WorkspaceProjectResponseDto> CreateProjectAsync(Guid workspaceId, CreateProjectDto dto);
-        Task<string> SwitchWorkspaceAsync(Guid userId, Guid workspaceId);
+        Task<string> SwitchWorkspaceAsync(Guid userId, Guid workspaceId, Guid? sessionId = null);
         Task<bool> DeleteWorkspaceAsync(Guid workspaceId);
         Task<WorkspaceStorageUsageResponseDto?> GetWorkspaceStorageAsync(Guid workspaceId);
         Task<WorkspaceDataChangeResponseDto?> UpdateWorkspaceAsync(Guid workspaceId, WorkspaceDataChangeDto dto);

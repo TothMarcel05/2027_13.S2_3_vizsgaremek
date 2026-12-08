@@ -8,6 +8,7 @@ using OtpNet;
 using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.DTOs.Auth;
 using PROTOTYPE_backend.DTOs.Workspace;
+using PROTOTYPE_backend.Exceptions;
 using PROTOTYPE_backend.Models;
 using PROTOTYPE_backend.Services.Email;
 using PROTOTYPE_backend.Services.Token;
@@ -104,15 +105,52 @@ namespace PROTOTYPE_backend.Services.Auth
             return new UserDto(newUser.Id, newUser.Name, newUser.Email, newUser.CreatedAt);
         }
 
+        private int LockoutThreshold => _config.GetValue("Security:LockoutThreshold", 10);
+        private int LockoutMinutes => _config.GetValue("Security:LockoutMinutes", 15);
+
+        /// <summary>Zárolt fióknál a jelszót sem ellenőrizzük, így a zárolás alatt nem lehet tovább próbálkozni.</summary>
+        private void EnsureNotLockedOut(AppUser user)
+        {
+            if (user.LockoutUntil is { } until && until > DateTime.UtcNow)
+            {
+                var minutes = Math.Max(1, (int)Math.Ceiling((until - DateTime.UtcNow).TotalMinutes));
+                _logger.LogWarning("Zárolt fiók bejelentkezési kísérlete. UserId: {UserId}, IP: {IpAddress}", user.Id, GetClientIpAddress());
+                throw new AccountLockedException($"Túl sok sikertelen próbálkozás miatt a fiók zárolva van. Próbáld újra {minutes} perc múlva!");
+            }
+        }
+
+        /// <summary>Sikertelen jelszó- vagy 2FA-ellenőrzés: a küszöb elérésekor a fiókot ideiglenesen zároljuk.</summary>
+        private async Task RegisterFailedAttemptAsync(AppUser user)
+        {
+            user.FailedLoginCount++;
+            if (user.FailedLoginCount >= LockoutThreshold)
+            {
+                user.LockoutUntil = DateTime.UtcNow.AddMinutes(LockoutMinutes);
+                user.FailedLoginCount = 0;
+                _logger.LogWarning("Fiók ideiglenesen zárolva {Minutes} percre sikertelen próbálkozások miatt. UserId: {UserId}, IP: {IpAddress}",
+                    LockoutMinutes, user.Id, GetClientIpAddress());
+            }
+            await _context.SaveChangesAsync();
+        }
+
+        private static void ClearFailedAttempts(AppUser user)
+        {
+            user.FailedLoginCount = 0;
+            user.LockoutUntil = null;
+        }
+
         public async Task<LoginResultDto> LoginAsync(LoginDto loginDto)
         {
             var ip = GetClientIpAddress();
             var user = await _context.AppUsers
                 .FirstOrDefaultAsync(u => u.Email == loginDto.Email && u.DeletedAt == null);
 
+            if (user != null) EnsureNotLockedOut(user);
+
             if (user == null || !BCrypt.Net.BCrypt.EnhancedVerify(loginDto.Password, user.PasswordHash))
             {
                 _logger.LogWarning("Sikertelen bejelentkezési kísérlet. UserId: {UserId}, IP: {IpAddress}", user?.Id, ip);
+                if (user != null) await RegisterFailedAttemptAsync(user);
                 throw new UnauthorizedAccessException("Érvénytelen e-mail cím vagy jelszó!");
             }
 
@@ -124,6 +162,7 @@ namespace PROTOTYPE_backend.Services.Auth
 
             if (user.Is2faEnabled)
             {
+                // A számláló csak a sikeres 2FA után nullázódik, így a 2FA-kódok sem próbálgathatók korlátlanul.
                 if (user.TwoFactorType == 2) await SendEmailCodeAsync(user);
                 _logger.LogInformation("Sikeres jelszó-ellenőrzés, 2FA lépés szükséges. UserId: {UserId}, TwoFactorType: {TwoFactorType}, IP: {IpAddress}",
                     user.Id, user.TwoFactorType, ip);
@@ -131,7 +170,8 @@ namespace PROTOTYPE_backend.Services.Auth
             }
 
             _logger.LogInformation("Sikeres bejelentkezés (2FA nélkül). UserId: {UserId}, IP: {IpAddress}", user.Id, ip);
-            return new LoginResultDto(false, null, null, await IssueTokensAsync(user));
+            ClearFailedAttempts(user);
+            return new LoginResultDto(false, null, null, await IssueTokensAsync(user, loginDto.DeviceId));
         }
 
         public async Task<AuthResponseDto> VerifyTwoFactorAsync(TwoFactorLoginDto dto)
@@ -152,6 +192,8 @@ namespace PROTOTYPE_backend.Services.Auth
                 throw new UnauthorizedAccessException("Érvénytelen felhasználó!");
             }
 
+            EnsureNotLockedOut(user);
+
             bool ok = user.TwoFactorType switch
             {
                 1 => VerifyTotp(user, dto.Code),
@@ -163,11 +205,13 @@ namespace PROTOTYPE_backend.Services.Auth
             {
                 _logger.LogWarning("Sikertelen 2FA kód ellenőrzés! UserId: {UserId}, TwoFactorType: {TwoFactorType}, IP: {IpAddress}",
                     user.Id, user.TwoFactorType, ip);
+                await RegisterFailedAttemptAsync(user);
                 throw new UnauthorizedAccessException("Érvénytelen kód!");
             }
 
             _logger.LogInformation("Sikeres 2FA hitelesítés. UserId: {UserId}, IP: {IpAddress}", user.Id, ip);
-            return await IssueTokensAsync(user);
+            ClearFailedAttempts(user);
+            return await IssueTokensAsync(user, dto.DeviceId);
         }
 
         private bool VerifyTotp(AppUser user, string code)
@@ -181,53 +225,90 @@ namespace PROTOTYPE_backend.Services.Auth
             return totp.VerifyTotp(code.Trim(), out _, new VerificationWindow(previous: 1, future: 1));
         }
 
-        public async Task<AuthResponseDto> IssueTokensAsync(AppUser user)
+        /// <summary>
+        /// Minden bejelentkezés új munkamenetet nyit. Ha a kliens eszközazonosítót (DeviceId) küld,
+        /// az ugyanarról az eszközről nyitott korábbi aktív munkamenet lezárul (újra-bejelentkezés),
+        /// más eszközök (akár azonos böngészőtípussal) nem érintettek.
+        /// </summary>
+        public async Task<AuthResponseDto> IssueTokensAsync(AppUser user, string? deviceId = null)
         {
-            string globalToken = _tokenService.GenerateGlobalToken(user);
             string refreshToken = _tokenService.GenerateRefreshToken();
-            string refreshTokenHash = HashToken(refreshToken);
-
             string clientIpAddress = GetClientIpAddress();
-            string clientDeviceInfo = GetClientDeviceInfo();
+            string clientDeviceInfo = Truncate(GetClientDeviceInfo(), 255)!;
+            deviceId = Truncate(string.IsNullOrWhiteSpace(deviceId) ? null : deviceId.Trim(), 255);
             var now = DateTime.UtcNow;
 
-            var userSession = await _context.UserSessions
-                .FirstOrDefaultAsync(s => s.UserId == user.Id
-                                       && s.DeviceInfo == clientDeviceInfo
-                                       && !s.IsRevoked
-                                       && s.ExpiresAt > now);
-
-            if (userSession != null)
+            if (deviceId != null)
             {
-                userSession.RefreshTokenHash = refreshTokenHash;
-                userSession.ExpiresAt = now.AddDays(7);
-                userSession.IpAddress = clientIpAddress;
-                userSession.UpdatedAt = now;
-                _logger.LogDebug("Meglévő munkamenet frissítve. SessionId: {SessionId}, UserId: {UserId}", userSession.Id, user.Id);
-            }
-            else
-            {
-                userSession = new UserSession
+                var previous = await _context.UserSessions
+                    .Where(s => s.UserId == user.Id && s.DeviceId == deviceId && !s.IsRevoked)
+                    .ToListAsync();
+                foreach (var old in previous)
                 {
-                    UserId = user.Id,
-                    RefreshTokenHash = refreshTokenHash,
-                    ExpiresAt = now.AddDays(7),
-                    IsRevoked = false,
-                    CreatedAt = now,
-                    IpAddress = clientIpAddress,
-                    DeviceInfo = clientDeviceInfo,
-                };
-                await _context.UserSessions.AddAsync(userSession);
-                _logger.LogInformation("Új munkamenet létrehozva. UserId: {UserId}, IP: {IpAddress}", user.Id, clientIpAddress);
+                    old.IsRevoked = true;
+                    old.UpdatedAt = now;
+                }
             }
 
+            var userSession = new UserSession
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                RefreshTokenHash = HashToken(refreshToken),
+                ExpiresAt = now.AddDays(7),
+                IsRevoked = false,
+                CreatedAt = now,
+                UpdatedAt = now,
+                IpAddress = clientIpAddress,
+                DeviceId = deviceId,
+                DeviceInfo = clientDeviceInfo,
+            };
+            await _context.UserSessions.AddAsync(userSession);
             await _context.SaveChangesAsync();
+            _logger.LogInformation("Új munkamenet létrehozva. UserId: {UserId}, SessionId: {SessionId}, IP: {IpAddress}", user.Id, userSession.Id, clientIpAddress);
 
             return new AuthResponseDto(
-                globalToken,
+                _tokenService.GenerateGlobalToken(user, userSession.Id),
                 refreshToken,
                 new UserDto(user.Id, user.Name, user.Email, user.CreatedAt)
             );
+        }
+
+        private static string? Truncate(string? value, int max) =>
+            value == null || value.Length <= max ? value : value[..max];
+
+        /// <summary>
+        /// Érzékeny saját-fiók műveletek (pl. fióktörlés) megerősítése: jelszó, és bekapcsolt 2FA esetén
+        /// a második faktor (TOTP / e-mailes kód / helyreállító kód) ellenőrzése.
+        /// </summary>
+        public async Task<bool> VerifyPasswordAndSecondFactorAsync(Guid userId, string password, string? code)
+        {
+            var user = await _context.AppUsers
+                .FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null && u.IsActive == true);
+            if (user == null || string.IsNullOrEmpty(password) || !BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
+                return false;
+
+            if (!user.Is2faEnabled) return true;
+            if (string.IsNullOrWhiteSpace(code)) return false;
+
+            bool ok = user.TwoFactorType switch
+            {
+                1 => VerifyTotp(user, code),
+                2 => await VerifyEmailCodeAsync(user, code),
+                _ => false
+            };
+            return ok || await TryUseRecoveryCodeAsync(user, code);
+        }
+
+        /// <summary>E-mailes 2FA esetén megerősítő kód küldése a bejelentkezett felhasználónak (pl. fióktörléshez).</summary>
+        public async Task SendSecondFactorCodeAsync(Guid userId)
+        {
+            var user = await _context.AppUsers
+                .FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null && u.IsActive == true)
+                ?? throw new KeyNotFoundException("A felhasználó nem található.");
+            if (!user.Is2faEnabled || user.TwoFactorType != 2)
+                throw new ArgumentException("Megerősítő kód csak e-mailes kétfaktoros hitelesítésnél küldhető.");
+            await SendEmailCodeAsync(user);
         }
 
         private static string HashToken(string token)
@@ -530,15 +611,33 @@ namespace PROTOTYPE_backend.Services.Auth
 
             var session = await _context.UserSessions
                 .Include(s => s.User)
-                .FirstOrDefaultAsync(s => s.RefreshTokenHash == hash && !s.IsRevoked && s.ExpiresAt > now);
+                .FirstOrDefaultAsync(s => s.RefreshTokenHash == hash);
 
-            if (session == null || session.User.DeletedAt != null || session.User.IsActive == false)
+            if (session == null)
+            {
+                // Újrahasználat-észlelés: egy már lecserélt (rotált) refresh token újbóli bemutatása
+                // arra utal, hogy a token kiszivárgott. Az érintett munkamenetet azonnal lezárjuk.
+                var reused = await _context.UserSessions
+                    .FirstOrDefaultAsync(s => s.PreviousTokenHash == hash && !s.IsRevoked);
+                if (reused != null)
+                {
+                    reused.IsRevoked = true;
+                    reused.UpdatedAt = now;
+                    await _context.SaveChangesAsync();
+                    _logger.LogWarning("Refresh token újrahasználat észlelve, a munkamenet visszavonva! UserId: {UserId}, SessionId: {SessionId}, IP: {IpAddress}",
+                        reused.UserId, reused.Id, GetClientIpAddress());
+                }
+            }
+
+            if (session == null || session.IsRevoked || session.ExpiresAt <= now
+                || session.User.DeletedAt != null || session.User.IsActive == false)
             {
                 _logger.LogWarning("Sikertelen token frissítés: érvénytelen, felfüggesztett vagy visszavont munkamenet. IP: {IpAddress}", GetClientIpAddress());
                 throw new UnauthorizedAccessException("Érvénytelen munkamenet!");
             }
 
             var newRefresh = _tokenService.GenerateRefreshToken();
+            session.PreviousTokenHash = session.RefreshTokenHash;
             session.RefreshTokenHash = HashToken(newRefresh);
             session.ExpiresAt = now.AddDays(7);
             session.UpdatedAt = now;
@@ -548,7 +647,7 @@ namespace PROTOTYPE_backend.Services.Auth
 
             var user = session.User;
             return new AuthResponseDto(
-                _tokenService.GenerateGlobalToken(user),
+                _tokenService.GenerateGlobalToken(user, session.Id),
                 newRefresh,
                 new UserDto(user.Id, user.Name, user.Email, user.CreatedAt));
         }
@@ -709,15 +808,22 @@ namespace PROTOTYPE_backend.Services.Auth
             return true;
         }
 
-        public async Task<bool> CloseSessionsAsync()
+        /// <summary>
+        /// Egy felhasználó összes aktív munkamenetének lezárása. A korábbi, az egész rendszerre
+        /// kiterjedő "mindent lezár" viselkedés megszűnt: mindig meg kell adni a felhasználót.
+        /// </summary>
+        public async Task<bool> CloseSessionsAsync(Guid userId)
         {
+            if (!await _context.AppUsers.AnyAsync(u => u.Id == userId))
+                throw new KeyNotFoundException("A megadott felhasználó nem található.");
+
             var affected = await _context.UserSessions
-                .Where(s => !s.IsRevoked)
+                .Where(s => s.UserId == userId && !s.IsRevoked)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.IsRevoked, true)
                     .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
 
-            _logger.LogWarning("Minden aktív munkamenet globálisan visszavonva! Lezárt munkamenetek száma: {Count}", affected);
+            _logger.LogWarning("Felhasználó összes munkamenete visszavonva. UserId: {UserId}, Lezárt munkamenetek száma: {Count}", userId, affected);
 
             return true;
         }
@@ -726,6 +832,8 @@ namespace PROTOTYPE_backend.Services.Auth
         {
             return await _context.UserSessions
                 .AsNoTracking()
+                .OrderByDescending(us => us.UpdatedAt ?? us.CreatedAt)
+                .ThenBy(us => us.Id)
                 .Skip((page - 1) * limit)
                 .Take(limit)
                 .Select(us => new UserSessionsResponseDto(us.Id, us.UserId, us.DeviceId, us.DeviceInfo, us.IpAddress, us.IsRevoked, us.ExpiresAt, us.UpdatedAt, us.CreatedAt))
@@ -736,11 +844,11 @@ namespace PROTOTYPE_backend.Services.Auth
         {
             var ip = GetClientIpAddress();
             var user = await _context.AppUsers
-                .FirstOrDefaultAsync(u => u.Email == email);
+                .FirstOrDefaultAsync(u => u.Email == email && u.DeletedAt == null);
 
             if (user == null)
             {
-                _logger.LogDebug("Jelszó-visszaállítási kérelem nem létező e-mail címre. IP: {IpAddress}", ip);
+                _logger.LogDebug("Jelszó-visszaállítási kérelem nem létező vagy törölt fiók e-mail címére. IP: {IpAddress}", ip);
                 return;
             }
 
@@ -788,11 +896,11 @@ namespace PROTOTYPE_backend.Services.Auth
         {
             var ip = GetClientIpAddress();
             var user = await _context.AppUsers
-                .FirstOrDefaultAsync(u => u.Email == email);
+                .FirstOrDefaultAsync(u => u.Email == email && u.DeletedAt == null);
 
             if (user == null)
             {
-                _logger.LogWarning("Jelszó-visszaállítás sikertelen: nem létező felhasználó. IP: {IpAddress}", ip);
+                _logger.LogWarning("Jelszó-visszaállítás sikertelen: nem létező vagy törölt felhasználó. IP: {IpAddress}", ip);
                 return false;
             }
 
@@ -813,9 +921,18 @@ namespace PROTOTYPE_backend.Services.Auth
                 return false;
             }
 
-            user.UpdatedAt = DateTime.UtcNow;
+            var now = DateTime.UtcNow;
+            user.UpdatedAt = now;
             user.PasswordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(dto.newPwd, 13);
+            ClearFailedAttempts(user);
             validToken.IsUsed = true;
+
+            // Jelszó-visszaállítás után minden korábbi munkamenet érvénytelen (a kérő nincs bejelentkezve).
+            foreach (var s in await _context.UserSessions.Where(s => s.UserId == user.Id && !s.IsRevoked).ToListAsync())
+            {
+                s.IsRevoked = true;
+                s.UpdatedAt = now;
+            }
 
             await _context.SaveChangesAsync();
 

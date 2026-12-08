@@ -17,6 +17,11 @@ namespace PROTOTYPE_backend.DTOs.Chat
         List<Guid>? MemberUserIds = null
     );
 
+    // Tagok hozzáadása egy meglévő (nem direct) szobához
+    public record AddRoomMembersDto(
+        [Required] List<Guid> UserIds
+    );
+
     // Szoba adatai
     public record ChatRoomDto(
         Guid Id,

@@ -14,6 +14,10 @@ function load(): Db {
       const saved: Db = JSON.parse(raw)
       // Absent in data saved before workspace roles existed.
       saved.workspaceRoles ??= seed().workspaceRoles
+      // Absent in data saved before project members, comments and the activity log existed.
+      saved.projectRoles ??= {}
+      saved.comments ??= []
+      saved.activity ??= []
       return saved
     }
   } catch { /* storage unavailable: fall back to a fresh seed */ }
@@ -55,6 +59,7 @@ registerAuthRoutes(
   (method, pattern, handler) => on(method, pattern, ({ p, q, body }) => handler({ params: p, query: q, body })),
   me,
   (email) => db.users.some((u) => u.email === email && u.id !== ME),
+  () => db.workspaces.filter((w) => w.ownerId === ME).map((w) => w.name),
 )
 
 on('GET', '/users/:id', ({ p }) => {
@@ -135,7 +140,15 @@ on('DELETE', '/workspaces/:ws/roles/:id', ({ p }) => {
 on('DELETE', '/workspaces/:ws/members/:user', ({ p }) => {
   db.members = db.members.filter((m) => !(m.workspaceId === p[0] && m.userId === p[1] && m.role !== 'owner'))
 })
+on('POST', '/workspaces/:ws/leave', ({ p }) => {
+  const m = db.members.find((x) => x.workspaceId === p[0] && x.userId === ME)
+  if (!m) fail('You’re not a member of this workspace.', 404)
+  else if (m.role === 'owner') fail('The owner can’t leave the workspace. Transfer ownership first.', 409)
+  db.members = db.members.filter((x) => x !== m)
+  db.projects.filter((x) => x.workspaceId === p[0]).forEach((x) => { x.memberIds = x.memberIds.filter((id) => id !== ME) })
+})
 on('POST', '/workspaces/:ws/transfer-ownership', ({ p, body }) => {
+  if (!db.members.some((m) => m.workspaceId === p[0] && m.userId === body.userId)) fail('The new owner must be a member of the workspace.')
   db.members.filter((m) => m.workspaceId === p[0]).forEach((m) => {
     if (m.role === 'owner') m.role = 'admin'
     if (m.userId === body.userId) m.role = 'owner'
@@ -220,12 +233,72 @@ on('GET', '/projects/:id/roles', ({ p }) => {
   const { memberIds } = find(db.projects, p[0])
   return TASK_ROLES.map(({ id, name, holderIds }) => ({ id, name, memberCount: holderIds.filter((u) => memberIds.includes(u)).length }))
 })
+/** As the backend's ProjectActivityLog: newest first, with the details as JSON text. */
+function logActivity(projectId: string, task: { id: string; title: string } | null, action: string, details: Record<string, unknown> = {}) {
+  db.activity.unshift({ id: uid('a'), projectId, taskId: task?.id ?? null, taskTitle: task?.title ?? null, userId: ME, action, details: JSON.stringify(details), createdAt: now() })
+}
+const memberRoleIds = (project: Db['projects'][number], userId: string) =>
+  db.projectRoles[`${project.id}|${userId}`]
+    ?? [db.members.find((m) => m.workspaceId === project.workspaceId && m.userId === userId)?.role ?? 'member']
+const toProjectMember = (project: Db['projects'][number], userId: string) => {
+  const u = db.users.find((x) => x.id === userId)
+  return {
+    userId, name: u?.name ?? 'Unknown', email: u?.email ?? null, avatarUrl: u?.avatarUrl ?? null, assignedAt: null,
+    roles: memberRoleIds(project, userId).map((id) => ({ roleId: id, roleName: db.workspaceRoles.find((r) => r.id === id)?.name ?? id })),
+  }
+}
+on('GET', '/projects/:id/members', ({ p }) => {
+  const project = find(db.projects, p[0])
+  return project.memberIds.map((id) => toProjectMember(project, id)).sort((a, b) => a.name.localeCompare(b.name))
+})
+on('PUT', '/projects/:id/members/:user', ({ p, body }) => {
+  const project = find(db.projects, p[0])
+  const roleIds = [...new Set<string>(body.roleIds ?? [])]
+  if (!roleIds.length) fail('Choose at least one role. To take someone off the project, remove them.')
+  if (!db.members.some((m) => m.workspaceId === project.workspaceId && m.userId === p[1])) fail('Only members of the workspace can join its projects.')
+  if (roleIds.some((id) => id === 'owner' || !usableRole(project.workspaceId, id))) fail('That role doesn’t exist.')
+  const added = !project.memberIds.includes(p[1])
+  if (added) project.memberIds.push(p[1])
+  db.projectRoles[`${project.id}|${p[1]}`] = roleIds
+  logActivity(project.id, null, added ? 'member_added' : 'member_roles_changed', { user_id: p[1], new_roles: roleIds })
+  return toProjectMember(project, p[1])
+})
+on('DELETE', '/projects/:id/members/:user', ({ p }) => {
+  const project = find(db.projects, p[0])
+  if (!project.memberIds.includes(p[1])) fail('That person isn’t on this project.', 404)
+  project.memberIds = project.memberIds.filter((id) => id !== p[1])
+  delete db.projectRoles[`${project.id}|${p[1]}`]
+  logActivity(project.id, null, p[1] === ME ? 'member_left' : 'member_removed', { user_id: p[1] })
+})
+on('GET', '/projects/:id/activity', ({ p, q }) => {
+  const page = Number(q.get('page') ?? 1), limit = Number(q.get('limit') ?? 30)
+  const rows = db.activity.filter((a) => a.projectId === p[0])
+  const items = rows.slice((page - 1) * limit, page * limit).map((a) => ({ ...a, userName: db.users.find((u) => u.id === a.userId)?.name ?? null }))
+  return { items, totalCount: rows.length, page, pageSize: limit, hasNextPage: page * limit < rows.length }
+})
+const toCommentDto = (c: Db['comments'][number]) => {
+  const u = db.users.find((x) => x.id === c.userId)
+  return { ...c, authorName: u?.name ?? 'Unknown', authorAvatarUrl: u?.avatarUrl ?? null }
+}
+on('GET', '/projects/tasks/:id/comments', ({ p }) => db.comments.filter((c) => c.taskId === p[0]).map(toCommentDto))
+on('POST', '/projects/tasks/:id/comments', ({ p, body }) => {
+  const task = find(db.tasks, p[0])
+  const content = String(body.content ?? '').trim()
+  if (!content) fail('Write a comment first.')
+  if (content.length > 4000) fail('A comment can be at most 4000 characters.')
+  const comment = { id: uid('c'), taskId: task.id, userId: ME, content, createdAt: now() }
+  db.comments.push(comment)
+  logActivity(task.projectId, task, 'comment_added', { comment_id: comment.id })
+  return toCommentDto(comment)
+})
+on('DELETE', '/projects/tasks/comments/:id', ({ p }) => { find(db.comments, p[0]); db.comments = without(db.comments, p[0]) })
 on('GET', '/projects/:id/tasks', ({ p }) => db.tasks.filter((t) => t.projectId === p[0]))
 on('POST', '/projects/:id/tasks', ({ p, body }) => {
   if (!body.title?.trim()) fail('Give the task a title.')
   checkTaskRole(p[0], body.assigneeRoleId, body.assigneeId)
   const t: MockTask = { assigneeRoleId: body.assigneeRoleId || null, id: uid('t'), projectId: p[0], workspaceId: find(db.projects, p[0]).workspaceId, title: body.title.trim(), description: body.description ?? '', status: body.status ?? 'todo', priority: body.priority ?? 'medium', dueDate: body.dueDate || null, assigneeId: body.assigneeId || null, reservedById: null, tags: body.tags ?? [] }
   db.tasks.push(t)
+  logActivity(t.projectId, t, 'task_created', { title: t.title })
   return t
 })
 on('PATCH', '/tasks/:id', ({ p, body }) => {
@@ -234,6 +307,9 @@ on('PATCH', '/tasks/:id', ({ p, body }) => {
   const assigneeId = body.assigneeId !== undefined ? body.assigneeId : t.reservedById ?? t.assigneeId
   const changed = roleId !== t.assigneeRoleId || assigneeId !== (t.reservedById ?? t.assigneeId)
   if (changed) checkTaskRole(t.projectId, roleId, assigneeId)
+  const statusOnly = Object.keys(body).length === 1 && body.status !== undefined
+  if (statusOnly) logActivity(t.projectId, t, 'status_changed', { from: t.status, to: body.status })
+  else logActivity(t.projectId, t, 'task_updated', {})
   return Object.assign(t, body)
 })
 on('POST', '/tasks/:id/reserve', ({ p }) => {
@@ -242,13 +318,22 @@ on('POST', '/tasks/:id/reserve', ({ p }) => {
   if (t.assigneeId && t.assigneeId !== ME) fail('This task is assigned to a teammate.', 409)
   if (t.assigneeRoleId && !holdsRole(t.projectId, t.assigneeRoleId, ME)) fail('You don’t have the role this task is for.', 403)
   if (t.status === 'done') fail('A finished task can’t be reserved.', 409)
+  logActivity(t.projectId, t, 'task_reserved', {})
   return Object.assign(t, { reservedById: ME, assigneeId: ME })
 })
-on('POST', '/tasks/:id/unreserve', ({ p }) => Object.assign(find(db.tasks, p[0]), { reservedById: null, assigneeId: null }))
+on('POST', '/tasks/:id/unreserve', ({ p }) => {
+  const t = find(db.tasks, p[0])
+  logActivity(t.projectId, t, 'task_unreserved', {})
+  return Object.assign(t, { reservedById: null, assigneeId: null })
+})
 on('DELETE', '/tasks/:id', ({ p }) => {
   const t = find(db.tasks, p[0])
   toTrash(t.workspaceId, 'task', t.title, { tasks: [t] })
   db.tasks = without(db.tasks, p[0])
+  // As in the backend, the history stays but no longer points at the task.
+  db.activity.forEach((a) => { if (a.taskId === t.id) a.taskId = null })
+  db.comments = db.comments.filter((c) => c.taskId !== t.id)
+  logActivity(t.projectId, null, 'task_deleted', { task_id: t.id, title: t.title })
 })
 
 /* calendar */

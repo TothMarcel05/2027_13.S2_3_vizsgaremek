@@ -44,15 +44,11 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<ProjectComment> ProjectComments { get; set; }
 
-    public virtual DbSet<ProjectLabel> ProjectLabels { get; set; }
-
     public virtual DbSet<ProjectMember> ProjectMembers { get; set; }
 
     public virtual DbSet<ProjectTask> ProjectTasks { get; set; }
 
     public virtual DbSet<StorageNode> StorageNodes { get; set; }
-
-    public virtual DbSet<StorageNodeLabel> StorageNodeLabels { get; set; }
 
     public virtual DbSet<User2faCode> User2faCodes { get; set; }
 
@@ -225,6 +221,13 @@ public partial class AppDbContext : DbContext
                 .HasMaxLength(500)
                 .HasComment("Rövid bemutatkozás")
                 .HasColumnName("bio");
+            entity.Property(e => e.FailedLoginCount)
+                .HasComment("Egymást követő sikertelen bejelentkezések száma")
+                .HasColumnName("failed_login_count");
+            entity.Property(e => e.LockoutUntil)
+                .HasComment("Zárolás vége, NULL = nincs zárolva")
+                .HasColumnType("timestamp")
+                .HasColumnName("lockout_until");
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasComment("Létrehozás ideje")
@@ -755,6 +758,8 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.TaskId, "fk_act_task");
 
+            entity.HasIndex(e => new { e.ProjectId, e.CreatedAt }, "idx_activity_project_time");
+
             entity.HasIndex(e => e.UserId, "fk_act_user");
 
             entity.Property(e => e.Id)
@@ -773,6 +778,9 @@ public partial class AppDbContext : DbContext
                 .HasComment("Részletek")
                 .HasColumnType("json")
                 .HasColumnName("details");
+            entity.Property(e => e.ProjectId)
+                .HasComment("Érintett projekt (projektszintű eseményeknél is)")
+                .HasColumnName("project_id");
             entity.Property(e => e.TaskId)
                 .HasComment("Érintett task")
                 .HasColumnName("task_id");
@@ -780,9 +788,14 @@ public partial class AppDbContext : DbContext
                 .HasComment("Műveletet végző felhasználó")
                 .HasColumnName("user_id");
 
+            entity.HasOne(d => d.Project).WithMany(p => p.ProjectActivityLogs)
+                .HasForeignKey(d => d.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_act_project");
+
             entity.HasOne(d => d.Task).WithMany(p => p.ProjectActivityLogs)
                 .HasForeignKey(d => d.TaskId)
-                .OnDelete(DeleteBehavior.Cascade)
+                .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("fk_act_task");
 
             entity.HasOne(d => d.User).WithMany(p => p.ProjectActivityLogs)
@@ -831,35 +844,6 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.User).WithMany(p => p.ProjectComments)
                 .HasForeignKey(d => d.UserId)
                 .HasConstraintName("fk_comment_user");
-        });
-
-        modelBuilder.Entity<ProjectLabel>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.ToTable("project_label", tb => tb.HasComment("Projekt címkék"));
-
-            entity.HasIndex(e => new { e.ProjectId, e.Name }, "uq_project_label_name").IsUnique();
-
-            entity.Property(e => e.Id)
-                .HasComment("Címke azonosító (UUID)")
-                .HasColumnName("id");
-            entity.Property(e => e.Color)
-                .HasMaxLength(7)
-                .HasDefaultValueSql("'#888888'")
-                .HasComment("Szín hex kódja")
-                .HasColumnName("color");
-            entity.Property(e => e.Name)
-                .HasMaxLength(100)
-                .HasComment("Címke neve")
-                .HasColumnName("name");
-            entity.Property(e => e.ProjectId)
-                .HasComment("Projekt")
-                .HasColumnName("project_id");
-
-            entity.HasOne(d => d.Project).WithMany(p => p.ProjectLabels)
-                .HasForeignKey(d => d.ProjectId)
-                .HasConstraintName("fk_label_project");
         });
 
         modelBuilder.Entity<ProjectMember>(entity =>
@@ -1003,30 +987,6 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.Project).WithMany(p => p.ProjectTasks)
                 .HasForeignKey(d => d.ProjectId)
                 .HasConstraintName("fk_task_project");
-
-            entity.HasMany(d => d.Labels).WithMany(p => p.Tasks)
-                .UsingEntity<Dictionary<string, object>>(
-                    "ProjectTaskLabel",
-                    r => r.HasOne<ProjectLabel>().WithMany()
-                        .HasForeignKey("LabelId")
-                        .HasConstraintName("fk_ptl_label"),
-                    l => l.HasOne<ProjectTask>().WithMany()
-                        .HasForeignKey("TaskId")
-                        .HasConstraintName("fk_ptl_task"),
-                    j =>
-                    {
-                        j.HasKey("TaskId", "LabelId")
-                            .HasName("PRIMARY")
-                            .HasAnnotation("MySql:IndexPrefixLength", new[] { 0, 0 });
-                        j.ToTable("project_task_label", tb => tb.HasComment("Taskok és címkék kapcsolata"));
-                        j.HasIndex(new[] { "LabelId" }, "fk_ptl_label");
-                        j.IndexerProperty<Guid>("TaskId")
-                            .HasComment("Task")
-                            .HasColumnName("task_id");
-                        j.IndexerProperty<Guid>("LabelId")
-                            .HasComment("Címke")
-                            .HasColumnName("label_id");
-                    });
         });
 
         modelBuilder.Entity<StorageNode>(entity =>
@@ -1146,37 +1106,6 @@ public partial class AppDbContext : DbContext
                             .HasComment("Szerepkör hozzáférés")
                             .HasColumnName("role_id");
                     });
-        });
-
-        modelBuilder.Entity<StorageNodeLabel>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PRIMARY");
-
-            entity.ToTable("storage_node_label", tb => tb.HasComment("Fájlok és mappák egyedi címkéi"));
-
-            entity.HasIndex(e => e.Label, "idx_snl_label");
-
-            entity.HasIndex(e => new { e.NodeId, e.Label }, "uq_snl_node_label").IsUnique();
-
-            entity.Property(e => e.Id)
-                .HasComment("Címke azonosító (UUID)")
-                .HasColumnName("id");
-            entity.Property(e => e.CreatedAt)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
-                .HasComment("Létrehozás ideje")
-                .HasColumnType("timestamp")
-                .HasColumnName("created_at");
-            entity.Property(e => e.Label)
-                .HasMaxLength(100)
-                .HasComment("Címke felirata")
-                .HasColumnName("label");
-            entity.Property(e => e.NodeId)
-                .HasComment("Kapcsolódó fájl vagy mappa")
-                .HasColumnName("node_id");
-
-            entity.HasOne(d => d.Node).WithMany(p => p.StorageNodeLabels)
-                .HasForeignKey(d => d.NodeId)
-                .HasConstraintName("fk_snl_node");
         });
 
         modelBuilder.Entity<User2faCode>(entity =>
@@ -1304,6 +1233,10 @@ public partial class AppDbContext : DbContext
                 .HasMaxLength(64)
                 .HasComment("Refresh token hash")
                 .HasColumnName("refresh_token_hash");
+            entity.Property(e => e.PreviousTokenHash)
+                .HasMaxLength(64)
+                .HasComment("Az utolsó rotáció előtti refresh token hash (újrahasználat-észleléshez)")
+                .HasColumnName("previous_token_hash");
             entity.Property(e => e.ReplacedBySessionId)
                 .HasComment("Rotációs felváltó session")
                 .HasColumnName("replaced_by_session_id");

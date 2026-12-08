@@ -1,6 +1,7 @@
 /** StorageController, plus the two quota reads on WorkspaceController. */
 import { request, type RequestOptions } from './client'
 import { ApiError } from './errors'
+import { assertUploadSize } from './uploadLimit'
 import { getWorkspaceToken, workspaceRequest } from './workspaceToken'
 import { utc } from '../lib/utils'
 import * as D from './storageTypes'
@@ -69,6 +70,7 @@ export const apiStorageService: StorageService = {
 
   async upload(workspaceId, file, parentId, roleIds) {
     if (!file.size) throw new ApiError(0, tr('“{{name}}” is empty, so it can’t be uploaded.', { name: file.name }))
+    assertUploadSize(file)
     if (file.size > MAX_UPLOAD_BYTES) throw new ApiError(0, tr('“{{name}}” is too large. The limit is about 29 MB.', { name: file.name }))
     const body = new FormData()
     body.append('WorkspaceId', workspaceId)
