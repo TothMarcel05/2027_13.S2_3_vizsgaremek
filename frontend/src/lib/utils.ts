@@ -4,7 +4,15 @@ import { dateLocale, tr, useLanguage } from '../i18n'
 export const cn = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
 
 /** A steady avatar or tile colour for records the backend gives no colour. */
-export const hueFrom = (id: string) => [...id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 360, 7)
+/**
+ * A person's given name. Names are stored Hungarian-style, family name first ("Tóth Eszter"),
+ * so the given name is the last word; a one-word name is returned as is.
+ */
+export const extractGivenName = (name: string) => {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  return parts[parts.length - 1] ?? ''
+}
+export const hueFrom =(id: string) => [...id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 360, 7)
 
 const DAY = 86_400_000
 /** A bare `yyyy-mm-dd` means that calendar day here; `new Date` alone would read it as UTC midnight. */
