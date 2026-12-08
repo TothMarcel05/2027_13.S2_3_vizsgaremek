@@ -112,17 +112,6 @@ export function ProfileBio({ bio, className }: { bio: string | null | undefined;
   return <p aria-label={tr('Bio')} className={cn('whitespace-pre-wrap break-words rounded-[var(--r-ctl)] border border-line bg-sand px-3 py-2 text-start text-sm', className)}>{text}</p>
 }
 
-export function AvatarStack({ users, max = 4 }: { users: (User | undefined)[]; max?: number }) {
-  useLanguage()
-  const list = users.filter(Boolean) as User[]
-  return (
-    <span className="flex items-center">
-      {list.slice(0, max).map((u) => <Avatar key={u.id} user={u} size={26} className="-ms-1.5 first:ms-0 ring-2 ring-surface" />)}
-      {list.length > max && <span className="ms-1.5 text-xs text-muted">+{list.length - max}</span>}
-    </span>
-  )
-}
-
 export type Tone = 'neutral' | 'accent' | 'sage' | 'amber' | 'red' | 'blue'
 export function Badge({ tone = 'neutral', dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
   useLanguage()

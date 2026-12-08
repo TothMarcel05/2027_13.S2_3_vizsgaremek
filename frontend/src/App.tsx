@@ -10,6 +10,7 @@ import { WorkspaceContext, useMeQuery } from './lib/data'
 import { MOTION } from './lib/motion'
 import { Button, EmptyState, ErrorState, Skeleton, SkeletonGrid } from './components/ui/core'
 import { Shell } from './components/layout/Shells'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { UserProfileProvider } from './components/userProfileContext'
 import { CreateWorkspaceModal } from './components/layout/CreateWorkspaceModal'
 import { useToast } from './components/ui/overlay'
@@ -101,6 +102,7 @@ function Workspace({ signOut }: { signOut: () => void }) {
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={`${workspace.id}:${section}`} initial="hidden" animate="show" exit="exit" variants={MOTION.page}
             onAnimationStart={(definition) => { if (definition === 'show') window.scrollTo(0, 0) }}>
+            <ErrorBoundary key={location.pathname} scope="route">
             <Routes location={location}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/projects" element={<Projects />} />
@@ -114,6 +116,7 @@ function Workspace({ signOut }: { signOut: () => void }) {
               <Route path="/admin" element={me.data.systemRole === 'super_admin' ? <Admin /> : <Navigate to="/" replace />} />
               <Route path="*" element={<EmptyState icon={<Compass size={20} />} title={tr('Page not found')} action={<Button variant="primary" onClick={() => navigate('/')}>{tr('Back to overview')}</Button>} />} />
             </Routes>
+            </ErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </Shell>
@@ -135,8 +138,8 @@ export function App() {
     navigate('/login')
   }
   // Reached from an emailed link, signed in or not. Handled first so it stays mounted if the session ends.
-  if (pathname === '/reset-password') return <ResetPassword />
-  if (pathname.startsWith('/invite/')) return <Routes><Route path="/invite/:token" element={<InvitePage />} /></Routes>
+  if (pathname === '/reset-password') return <ErrorBoundary scope="root"><ResetPassword /></ErrorBoundary>
+  if (pathname.startsWith('/invite/')) return <ErrorBoundary scope="root"><Routes><Route path="/invite/:token" element={<InvitePage />} /></Routes></ErrorBoundary>
   if (session) {
     // Back from signing in or registering via an invitation link.
     const invite = pendingInvite.get()
@@ -146,6 +149,7 @@ export function App() {
     return <Workspace signOut={signOut} />
   }
   return (
+    <ErrorBoundary key={pathname} scope="root">
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
@@ -153,5 +157,6 @@ export function App() {
       <Route path="/two-factor" element={<TwoFactor />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
+    </ErrorBoundary>
   )
 }

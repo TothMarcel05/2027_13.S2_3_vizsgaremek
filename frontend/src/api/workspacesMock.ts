@@ -1,12 +1,12 @@
 /** Demo-mode stand-in for Module 2, built on the in-browser mock's routes. Roles are fixed here. */
 import { http } from './client'
-import { workspaceApi } from './services'
-import type { Invitation, Workspace, WorkspaceRole } from './types'
+import type { ID, Invitation, Member, Workspace, WorkspaceRole } from './types'
 import { WORKSPACE_PERMISSIONS } from './mock/db'
 import type { WorkspaceService } from './workspaces'
 
 interface RoleDto { roleId: string; roleName: string; permissions: string[]; isDefault: boolean }
 const asRole = (id: string) => id as WorkspaceRole
+const sampleMembers = (id: ID) => http.get<Member[]>(`/workspaces/${id}/members`)
 
 export const mockWorkspaceService: WorkspaceService = {
   list: () => http.get<Workspace[]>('/workspaces'),
@@ -15,7 +15,7 @@ export const mockWorkspaceService: WorkspaceService = {
   remove: (id) => http.delete<void>(`/workspaces/${id}`),
 
   async access(id) {
-    const [members, me] = await Promise.all([workspaceApi.members(id), http.get<{ userId: string }>('/users/me')])
+    const [members, me] = await Promise.all([sampleMembers(id), http.get<{ userId: string }>('/users/me')])
     const role = members.find((m) => m.userId === me.userId)?.role
     const owner = role === 'owner'
     const manager = owner || role === 'admin'
@@ -23,7 +23,7 @@ export const mockWorkspaceService: WorkspaceService = {
   },
 
   async members(id) {
-    const rows = await workspaceApi.members(id)
+    const rows = await sampleMembers(id)
     return rows.map((m) => ({
       userId: m.userId, name: m.user.name, email: m.user.email, roleId: m.role, joinedAt: m.joinedAt, hue: m.user.hue, avatarUrl: m.user.avatarUrl ?? null, bio: m.user.bio || null,
     }))

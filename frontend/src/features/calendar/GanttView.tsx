@@ -7,6 +7,8 @@ import { dateLocale, tr, useLanguage } from '../../i18n'
 
 const DAY_MS = 86_400_000
 const LEFT_PX = 248
+/** The name column on a phone, so the timeline keeps most of the width. */
+const LEFT_PX_NARROW = 150
 /** Columns rendered at once; longer ranges are paged so the DOM stays small. */
 const WINDOW_DAYS = 60
 export type GanttFilter = 'all' | 'tasks' | 'events'
@@ -59,10 +61,12 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
     ro.observe(box)
     return () => ro.disconnect()
   }, [box])
+  const leftPx = boxW > 0 && boxW < 560 ? LEFT_PX_NARROW : LEFT_PX
   const baseColPx = days.length > 120 ? 18 : days.length > 60 ? 26 : 36
-  const colPx = Math.max(baseColPx, Math.floor((boxW - LEFT_PX) / Math.max(1, days.length)))
+  const colPx = Math.max(baseColPx, Math.floor((boxW - leftPx) / Math.max(1, days.length)))
   const width = days.length * colPx
-  const today = new Date()
+  // Read once per mount: rendering stays pure, and the view is rebuilt on every visit.
+  const [today] = useState(() => new Date())
   const todayIdx = dayIndex(today, first)
 
   const groups = useMemo(() => {
@@ -138,10 +142,10 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
     <div className="min-w-0">
     {stepBar}
     <div ref={setBox} className="max-w-full overflow-x-auto" dir="ltr">
-      <div className="relative" style={{ width: LEFT_PX + width }}>
+      <div className="relative" style={{ width: leftPx + width }}>
         {/* header */}
         <div className="sticky top-0 z-20 flex border-b border-line bg-surface">
-          <div className="sticky left-0 z-30 flex shrink-0 items-end border-r border-line bg-surface px-3 pb-2" style={{ width: LEFT_PX }}>
+          <div className="sticky left-0 z-30 flex shrink-0 items-end border-r border-line bg-surface px-3 pb-2" style={{ width: leftPx }}>
             <span className="eyebrow !mb-0">{tr('Task / event')}</span>
           </div>
           <div style={{ width }}>
@@ -156,7 +160,7 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
 
         {/* body */}
         <div className="relative">
-          <div className="pointer-events-none absolute inset-y-0 z-0" style={{ left: LEFT_PX, width }} aria-hidden>
+          <div className="pointer-events-none absolute inset-y-0 z-0" style={{ left: leftPx, width }} aria-hidden>
             {days.map((d, i) => weekend(d) && <div key={i} className="absolute inset-y-0 bg-sand/40" style={{ left: i * colPx, width: colPx }} />)}
             {todayIdx >= 0 && todayIdx < days.length && <div className="absolute inset-y-0 w-px" style={{ left: todayIdx * colPx + colPx / 2, background: 'var(--danger)' }} />}
           </div>
@@ -166,7 +170,7 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
               <div key={g.id}>
                 <div className="relative z-10 flex border-b border-line">
                   <button type="button" onClick={() => toggle(g.id)} aria-expanded={!shut}
-                    className="sticky left-0 z-10 flex min-w-0 shrink-0 items-center gap-2 border-r border-line bg-bg px-3 py-2 text-left text-sm font-semibold" style={{ width: LEFT_PX, ...hueStyle(g.hue) }}>
+                    className="sticky left-0 z-10 flex min-w-0 shrink-0 items-center gap-2 border-r border-line bg-bg px-3 py-2 text-left text-sm font-semibold" style={{ width: leftPx, ...hueStyle(g.hue) }}>
                     {shut ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
                     <span className="size-2.5 shrink-0 rounded-full" style={{ background: `hsl(${g.hue} 45% 52%)` }} />
                     <span className="truncate" title={g.name}>{g.name}</span>
@@ -183,7 +187,7 @@ export function GanttView({ days: allDays, projects, tasksByProject, events, fil
                   return (
                     <div key={it.key} className="relative z-10 flex border-b border-line/60">
                       <button type="button" onClick={it.open} title={it.tip}
-                        className="sticky left-0 z-10 flex shrink-0 items-center gap-2 border-r border-line bg-surface px-3 py-1.5 text-left hover:bg-bg" style={{ width: LEFT_PX }}>
+                        className="sticky left-0 z-10 flex shrink-0 items-center gap-2 border-r border-line bg-surface px-3 py-1.5 text-left hover:bg-bg" style={{ width: leftPx }}>
                         <span className="size-2 shrink-0 rounded-full" style={{ background: it.dot }} />
                         {it.kind === 'task' ? <CheckSquare size={13} className="shrink-0 text-muted" /> : <CalendarDays size={13} className="shrink-0 text-muted" />}
                         <span className="min-w-0 flex-1 truncate text-[0.8rem]">{it.title}</span>

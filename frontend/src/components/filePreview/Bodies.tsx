@@ -36,6 +36,8 @@ function useObjectUrl(blob: Blob) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     const next = URL.createObjectURL(blob)
+    // An object URL is an outside resource that must be released, so it is made and revoked in the effect.
+    // oxlint-disable-next-line react/set-state-in-effect
     setUrl(next)
     return () => { setUrl(null); URL.revokeObjectURL(next) }
   }, [blob])
@@ -244,7 +246,7 @@ function SheetBody({ source }: { source: Source }) {
       <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-surface px-3 py-1.5" role="tablist" aria-label={tr('Sheets')}>
         {data.map((s, i) => (
           <button key={s.name} type="button" role="tab" aria-selected={i === active} title={s.name} onClick={() => setActive(i)}
-            className={cn('max-w-48 shrink-0 truncate rounded-md px-3 py-1 text-sm', i === active ? 'bg-accent-soft font-semibold text-accent-strong' : 'text-muted hover:bg-sand')}>{s.name}</button>
+            className={cn('max-w-48 shrink-0 truncate rounded-md px-3 py-1 text-sm', i === active ? 'bg-accent-soft font-semibold text-accent-ink' : 'text-muted hover:bg-sand')}>{s.name}</button>
         ))}
       </div>
       <div className="min-h-0 flex-1">{sheet ? <DataTable rows={sheet.rows} /> : <Quiet>{tr('This workbook has no sheets.')}</Quiet>}</div>

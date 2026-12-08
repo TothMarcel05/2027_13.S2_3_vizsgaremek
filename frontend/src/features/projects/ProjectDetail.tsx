@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type Announcements, type DragEndEvent } from '@dnd-kit/core'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { Activity, ArrowLeft, Bookmark, CalendarDays, FolderOpen, GripVertical, Columns3, List, Pencil, Plus, Trash2, ListFilter, Users } from 'lucide-react'
 import { ApiError } from '../../api/errors'
@@ -188,6 +188,23 @@ export function ProjectDetail() {
     if (task && target && task.status !== target) move.mutate({ id: task.id, status: target })
   }
 
+  // Spoken by screen readers while a card moves: task titles and column names, never ids.
+  const titleOf = (id: string | number) => tasks.data?.find((t) => t.id === id)?.title ?? tr('Task')
+  const columnOf = (id: string | number | undefined) => COLUMNS.find((c) => c === id)
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => tr('Picked up “{{title}}”. Use the left and right arrows to change column, Space to drop, Escape to cancel.', { title: titleOf(active.id) }),
+    onDragOver: ({ active, over }) => {
+      const c = columnOf(over?.id)
+      return c ? tr('“{{title}}” is over {{column}}.', { title: titleOf(active.id), column: TASK_STATUS[c].label }) : tr('“{{title}}” is not over a column.', { title: titleOf(active.id) })
+    },
+    onDragEnd: ({ active, over }) => {
+      const c = columnOf(over?.id)
+      return c ? tr('“{{title}}” dropped in {{column}}.', { title: titleOf(active.id), column: TASK_STATUS[c].label }) : tr('“{{title}}” was dropped outside the board.', { title: titleOf(active.id) })
+    },
+    onDragCancel: ({ active }) => tr('Moving “{{title}}” was cancelled.', { title: titleOf(active.id) }),
+  }
+  const screenReaderInstructions = { draggable: tr('To move a task, focus its grip and press Space. Use the left and right arrows to change column, Space to drop, Escape to cancel.') }
+
   const back = <Link to="/projects" className="link mb-3 inline-flex items-center gap-1.5 text-sm"><ArrowLeft size={14} />{' '}{tr('All projects')}</Link>
   // A failed refresh keeps what is on screen, unless the project is gone or no longer visible to this user.
   const lost = project.error instanceof ApiError && (project.error.status === 403 || project.error.status === 404)
@@ -262,7 +279,7 @@ export function ProjectDetail() {
           <AnimatePresence mode="wait">
             <motion.div key={view} initial="hidden" animate="show" exit="exit" variants={MOTION.page}>
               {view === 'board' ? (
-                <DndContext sensors={sensors} onDragStart={(e) => setDragId(String(e.active.id))} onDragEnd={dragEnd} onDragCancel={() => setDragId(null)}>
+                <DndContext sensors={sensors} accessibility={{ announcements, screenReaderInstructions }} onDragStart={(e) => setDragId(String(e.active.id))} onDragEnd={dragEnd} onDragCancel={() => setDragId(null)}>
                   <LayoutGroup>
                     <div className="kanban">
                       {COLUMNS.map((c) => <Column key={c} status={c} tasks={visible.filter((t) => t.status === c)} canMove={canEditTask} onOpen={setOpenId} onAdd={addTo(c)} />)}

@@ -14,7 +14,7 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:n
 function useLayer(open: boolean, onClose: () => void, ref: RefObject<HTMLElement | null>) {
   useLanguage()
   const close = useRef(onClose)
-  close.current = onClose
+  useEffect(() => { close.current = onClose })
   useEffect(() => {
     if (!open) return
     const token = Symbol()
@@ -56,10 +56,15 @@ interface PanelProps {
   footer?: ReactNode
 }
 
-export function Modal({ open, onClose, title, description, children, footer, wide, onSubmit }: PanelProps & { wide?: boolean; onSubmit?: () => void }) {
+export function Modal({ open, onClose, title, description, children, footer, wide, onSubmit, alert }: PanelProps & {
+  wide?: boolean; onSubmit?: () => void
+  /** A confirmation that interrupts the user: announced as an alert dialog. */
+  alert?: boolean
+}) {
   useLanguage()
   const ref = useRef<HTMLFormElement>(null)
   const titleId = useId()
+  const descriptionId = useId()
   useLayer(open, onClose, ref)
   const submit = (e: FormEvent) => { e.preventDefault(); onSubmit?.() }
   return createPortal(
@@ -68,7 +73,8 @@ export function Modal({ open, onClose, title, description, children, footer, wid
         <div className="fixed inset-0 z-50 grid place-items-end sm:place-items-center sm:p-4">
           <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.form
-            ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={submit} noValidate
+            ref={ref} tabIndex={-1} role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby={titleId}
+            aria-describedby={description ? descriptionId : undefined} onSubmit={submit} noValidate
             className={cn('modal', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
             initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98, transition: { duration: 0.15 } }}
             transition={MOTION.spring}
@@ -76,7 +82,7 @@ export function Modal({ open, onClose, title, description, children, footer, wid
             <div className="flex items-start justify-between gap-4 px-5 pt-5">
               <div className="min-w-0">
                 <h2 id={titleId} className="section-title break-words text-lg">{title}</h2>
-                {description && <p className="mt-1 break-words text-sm text-muted">{description}</p>}
+                {description && <p id={descriptionId} className="mt-1 break-words text-sm text-muted">{description}</p>}
               </div>
               <span className="shrink-0"><Button variant="ghost" size="sm" icon={<X size={16} />} aria-label={tr('Close')} onClick={onClose} /></span>
             </div>
@@ -162,7 +168,28 @@ export function Popover({ trigger, children, align = 'left', placement = 'bottom
 
 /* ---------- toasts & confirm ---------- */
 type ToastKind = 'success' | 'error'
-interface ConfirmOptions { title: string; message: ReactNode; confirmLabel: string; danger?: boolean }
+export interface ConfirmOptions { title: string; message: ReactNode; confirmLabel: string; danger?: boolean }
+
+/**
+ * The app's one yes/no confirmation. Ask through `useConfirm()`; actions that need typed input as well
+ * (deleting a workspace or the account) use a `Modal` with the same footer: Cancel, then the danger button.
+ * For a destructive action Cancel takes the focus, so a stray Enter never confirms it.
+ */
+export function ConfirmDialog({ open, options, onAnswer }: { open: boolean; options: ConfirmOptions | null; onAnswer: (ok: boolean) => void }) {
+  useLanguage()
+  const danger = !!options?.danger
+  return (
+    <Modal
+      alert open={open} onClose={() => onAnswer(false)} title={options?.title ?? ''} onSubmit={() => onAnswer(true)}
+      footer={<>
+        <Button variant="ghost" data-autofocus={danger || undefined} onClick={() => onAnswer(false)}>{tr('Cancel')}</Button>
+        <Button type="submit" variant={danger ? 'danger' : 'primary'} data-autofocus={!danger || undefined}>{options?.confirmLabel}</Button>
+      </>}
+    >
+      <p className="break-words text-sm text-muted">{options?.message}</p>
+    </Modal>
+  )
+}
 const ToastContext = createContext<(message: string, kind?: ToastKind) => void>(() => {})
 const ConfirmContext = createContext<(o: ConfirmOptions) => Promise<boolean>>(async () => false)
 export const useToast = () => useContext(ToastContext)
@@ -172,29 +199,20 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
   useLanguage()
   const [toasts, setToasts] = useState<{ id: number; message: string; kind: ToastKind }[]>([])
   const [ask, setAsk] = useState<(ConfirmOptions & { resolve: (v: boolean) => void }) | null>(null)
-  const last = useRef<ConfirmOptions | null>(null)
-  if (ask) last.current = ask
+  // Kept after answering, so the dialog's text stays put while it animates out.
+  const [shown, setShown] = useState<ConfirmOptions | null>(null)
   const toast = useCallback((message: string, kind: ToastKind = 'success') => {
     const id = Date.now() + Math.random()
     setToasts((t) => [...t.slice(-2), { id, message, kind }])
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600)
   }, [])
-  const confirm = useCallback((o: ConfirmOptions) => new Promise<boolean>((resolve) => setAsk({ ...o, resolve })), [])
+  const confirm = useCallback((o: ConfirmOptions) => new Promise<boolean>((resolve) => { setShown(o); setAsk({ ...o, resolve }) }), [])
   const answer = (v: boolean) => { ask?.resolve(v); setAsk(null) }
-  const shown = ask ?? last.current
   return (
     <ToastContext.Provider value={toast}>
       <ConfirmContext.Provider value={confirm}>
         {children}
-        <Modal
-          open={!!ask} onClose={() => answer(false)} title={shown?.title ?? ''}
-          footer={<>
-            <Button variant="ghost" onClick={() => answer(false)}>{tr('Cancel')}</Button>
-            <Button variant={shown?.danger ? 'danger' : 'primary'} data-autofocus onClick={() => answer(true)}>{shown?.confirmLabel}</Button>
-          </>}
-        >
-          <p className="break-words text-sm text-muted">{shown?.message}</p>
-        </Modal>
+        <ConfirmDialog open={!!ask} options={shown} onAnswer={answer} />
         {createPortal(
           <div className="pointer-events-none fixed inset-x-4 bottom-20 z-[60] flex flex-col items-center gap-2 sm:inset-x-auto sm:end-5 sm:items-end" aria-live="polite">
             <AnimatePresence>
