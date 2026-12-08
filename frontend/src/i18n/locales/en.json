@@ -1114,5 +1114,15 @@
   "Add": "Add",
   "Remove {{name}} from the room": "Remove {{name}} from the room",
   "Remove from room": "Remove from room",
-  "You’re added automatically. You can add or remove members later from the member list.": "You’re added automatically. You can add or remove members later from the member list."
+  "You’re added automatically. You can add or remove members later from the member list.": "You’re added automatically. You can add or remove members later from the member list.",
+  "This page ran into a problem": "This page ran into a problem",
+  "Reloading usually fixes it. Anything you already saved is kept.": "Reloading usually fixes it. Anything you already saved is kept.",
+  "Reload": "Reload",
+  "Picked up “{{title}}”. Use the left and right arrows to change column, Space to drop, Escape to cancel.": "Picked up “{{title}}”. Use the left and right arrows to change column, Space to drop, Escape to cancel.",
+  "“{{title}}” is over {{column}}.": "“{{title}}” is over {{column}}.",
+  "“{{title}}” is not over a column.": "“{{title}}” is not over a column.",
+  "“{{title}}” dropped in {{column}}.": "“{{title}}” dropped in {{column}}.",
+  "“{{title}}” was dropped outside the board.": "“{{title}}” was dropped outside the board.",
+  "Moving “{{title}}” was cancelled.": "Moving “{{title}}” was cancelled.",
+  "To move a task, focus its grip and press Space. Use the left and right arrows to change column, Space to drop, Escape to cancel.": "To move a task, focus its grip and press Space. Use the left and right arrows to change column, Space to drop, Escape to cancel."
 }

@@ -1,25 +1,15 @@
 /**
  * Module 3 (projects and tasks) follows ProjectController and WorkspaceController; with
  * VITE_USE_MOCK=true `projectsMock.ts` stands in. Module 5 (chat) follows ChatController and has no
- * mock. Module 6 (calendar, notifications, dashboard) lives in `planner.ts`. Every other service here isn't connected yet:
- * `http` answers it from the mock in both modes, and its paths and shapes are assumptions to replace
- * when it is connected. Module 2 lives in `workspaces.ts` and Module 4 in `storage.ts`.
+ * mock. Module 6 (calendar, notifications, dashboard) lives in `planner.ts`, Module 2 in `workspaces.ts`
+ * and Module 4 in `storage.ts`. Module 7 (admin) below has no mock.
  */
-import { http, request, USE_MOCK, type Query, type RequestOptions } from './client'
+import { request, USE_MOCK, type Query, type RequestOptions } from './client'
 import { getWorkspaceToken, workspaceRequest } from './workspaceToken'
 import { mockProjectService, mockTaskService } from './projectsMock'
 import { hueFrom, utc } from '../lib/utils'
 import type * as T from './types'
 import { tr } from '../i18n'
-
-/** Sample data only. `members` feeds the names and avatars on the sample screens. */
-export const workspaceApi = {
-  dashboard: (id: T.ID) => http.get<T.DashboardData>(`/workspaces/${id}/dashboard`),
-  members: (id: T.ID) => http.get<T.Member[]>(`/workspaces/${id}/members`),
-  myInvitations: () => http.get<T.Invitation[]>('/invitations/pending'),
-  respondInvitation: (invId: T.ID, accept: boolean) =>
-    http.post<void>(`/invitations/${invId}/${accept ? 'accept' : 'decline'}`),
-}
 
 /* ---------- Module 3: projects & tasks ---------- */
 

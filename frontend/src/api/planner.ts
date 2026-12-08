@@ -3,10 +3,10 @@
  * see one shape; the `api*` services talk to the .NET backend (CalendarController,
  * NotificationsController, InvitationController) and the `mock*` ones to the demo mock.
  */
-import { request, USE_MOCK } from './client'
+import { http, request, USE_MOCK } from './client'
 import { ApiError } from './errors'
 import { getWorkspaceToken, workspaceRequest } from './workspaceToken'
-import { projectApi, workspaceApi } from './services'
+import { projectApi } from './services'
 import { storageService } from './storage'
 import { utc } from '../lib/utils'
 import type { CalendarEvent, DashboardData, ID, Invitation, Notification } from './types'
@@ -250,14 +250,20 @@ const apiInvitationInbox: InvitationInboxService = {
   },
 }
 
+/** The demo mock's own invitation routes. */
+const sampleInvitations = {
+  mine: () => http.get<Invitation[]>('/invitations/pending'),
+  respond: (id: ID, accept: boolean) => http.post<void>(`/invitations/${id}/${accept ? 'accept' : 'decline'}`),
+}
+
 const mockInvitationInbox: InvitationInboxService = {
   async list() {
-    const rows = await workspaceApi.myInvitations()
+    const rows = await sampleInvitations.mine()
     return rows.map((i: Invitation) => ({
       id: i.id, token: i.id, kind: i.kind, targetName: i.targetName, invitedBy: i.invitedBy, role: i.role, sentAt: i.sentAt,
     }))
   },
-  respond: (invitation, accept) => workspaceApi.respondInvitation(invitation.id, accept),
+  respond: (invitation, accept) => sampleInvitations.respond(invitation.id, accept),
 }
 
 export const invitationInbox: InvitationInboxService = USE_MOCK ? mockInvitationInbox : apiInvitationInbox
@@ -301,7 +307,7 @@ const apiInvitationLink: InvitationLinkService = {
 /** In the demo the link token is the invitation's id, and every incoming invitation is for the demo user. */
 const mockInvitationLink: InvitationLinkService = {
   async preview(token) {
-    const [rows, me] = await Promise.all([workspaceApi.myInvitations(), request<{ email: string }>({ method: 'GET', path: '/users/me' })])
+    const [rows, me] = await Promise.all([sampleInvitations.mine(), request<{ email: string }>({ method: 'GET', path: '/users/me' })])
     const i = rows.find((x: Invitation) => x.id === token)
     if (!i) throw new ApiError(404, tr('This invitation doesn’t exist or was withdrawn.'))
     return {
@@ -309,7 +315,7 @@ const mockInvitationLink: InvitationLinkService = {
       expiresAt: new Date(Date.parse(i.sentAt) + 7 * 86_400_000).toISOString(), state: 'pending',
     }
   },
-  respond: (token, accept) => workspaceApi.respondInvitation(token, accept),
+  respond: (token, accept) => sampleInvitations.respond(token, accept),
 }
 
 export const invitationLink: InvitationLinkService = USE_MOCK ? mockInvitationLink : apiInvitationLink
@@ -352,4 +358,6 @@ const apiDashboardService: DashboardService = {
   },
 }
 
-export const dashboardService: DashboardService = USE_MOCK ? { get: workspaceApi.dashboard } : apiDashboardService
+export const dashboardService: DashboardService = USE_MOCK
+  ? { get: (id) => http.get<DashboardData>(`/workspaces/${id}/dashboard`) }
+  : apiDashboardService

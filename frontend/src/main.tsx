@@ -9,6 +9,7 @@ import '@fontsource-variable/fraunces'
 import '@fontsource-variable/fraunces/wght-italic.css'
 import './styles/base.css'
 import { App } from './App'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { OverlayProvider } from './components/ui/overlay'
 import { sessionStore } from './api/client'
 import { ThemeProvider } from './lib/theme'
@@ -29,7 +30,7 @@ createRoot(document.getElementById('root')!).render(
       <ThemeProvider>
       <MotionConfig reducedMotion="user">
         <BrowserRouter>
-          <OverlayProvider><App /></OverlayProvider>
+          <ErrorBoundary scope="root"><OverlayProvider><App /></OverlayProvider></ErrorBoundary>
         </BrowserRouter>
       </MotionConfig>
       </ThemeProvider>
