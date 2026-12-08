@@ -93,10 +93,21 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
   const [form, setForm] = useState({ name: '', description: '' })
   const [selectedId, setSelectedId] = useState<string | undefined>(roles[0]?.id)
   const [query, setQuery] = useState('')
+  // A role just created: its name and the ids that existed before, so it can be selected once the list refreshes.
+  const [created, setCreated] = useState<{ name: string; before: Set<string> } | null>(null)
   useEffect(() => {
     // Keep unsaved toggles when the server list changes (for example after adding a role).
     setDraft((current) => roles.map((r) => current.find((c) => c.id === r.id) ?? r))
   }, [roles])
+  useEffect(() => {
+    if (!created) return
+    const fresh = roles.filter((r) => !created.before.has(r.id))
+    const match = fresh.find((r) => r.name.trim().toLowerCase() === created.name) ?? fresh[0]
+    if (!match) return
+    setSelectedId(match.id)
+    setQuery('')
+    setCreated(null)
+  }, [roles, created])
 
   const key = (r: R) => [...r.permissions].sort().join('|')
   const changes = draft.reduce((n, r) => {
@@ -104,7 +115,14 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
     return n + permissions.filter((p) => saved.has(p.key) !== r.permissions.includes(p.key)).length
   }, 0)
   const save = useAction(() => onSave(draft), { success: tr('Permissions saved') })
-  const add = useAction(() => onCreate!(form.name, form.description), { success: tr('Role created'), silentError: true, onSuccess: () => { setAdding(false); setForm({ name: '', description: '' }) } })
+  const add = useAction(async () => {
+    // Taken before the request, so the new role is the one id missing from this set.
+    const before = new Set(roles.map((r) => r.id))
+    const name = form.name.trim().toLowerCase()
+    const result = await onCreate!(form.name, form.description)
+    setCreated({ name, before })
+    return result
+  }, { success: tr('Role created'), silentError: true, onSuccess: () => { setAdding(false); setForm({ name: '', description: '' }) } })
   const remove = useAction((r: R) => onDelete!(r), { success: tr('Role deleted') })
   const set = (roleId: string, keys: string[], on: boolean) =>
     setDraft((d) => d.map((r) => (r.id !== roleId ? r : { ...r, permissions: on ? [...new Set([...r.permissions, ...keys])] : r.permissions.filter((p) => !keys.includes(p)) })))
