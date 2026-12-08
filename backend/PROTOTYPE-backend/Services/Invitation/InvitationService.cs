@@ -4,6 +4,8 @@ using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.DTOs.Invitations;
 using PROTOTYPE_backend.Models;
+using PROTOTYPE_backend.Services.Email;
+using PROTOTYPE_backend.Services.Notification;
 using System.Security.Cryptography;
 
 namespace PROTOTYPE_backend.Services.Invitations
@@ -12,11 +14,18 @@ namespace PROTOTYPE_backend.Services.Invitations
     {
         private readonly AppDbContext _context;
         private readonly ILogger<InvitationService> _logger;
+        private readonly IEmailService _emailService;
+        private readonly INotificationPublisher _notifications;
+        private readonly IConfiguration _config;
 
-        public InvitationService(AppDbContext context, ILogger<InvitationService> logger)
+        public InvitationService(AppDbContext context, ILogger<InvitationService> logger,
+            IEmailService emailService, INotificationPublisher notifications, IConfiguration config)
         {
             _context = context;
             _logger = logger;
+            _emailService = emailService;
+            _notifications = notifications;
+            _config = config;
         }
 
         // 1. MEGHÍVÓ LÉTREHOZÁSA
@@ -50,7 +59,47 @@ namespace PROTOTYPE_backend.Services.Invitations
                 "Új meghívó létrehozva. InvitationId: {InvitationId}, Type: {InvitationType}, TargetId: {TargetId}, RoleId: {RoleId}, InvitedBy: {UserId}, Meghívott: {MaskedEmail}, LétezőFelhasználó: {IsExistingUser}",
                 invitation.Id, invitation.Type, invitation.TargetId, invitation.RoleId, currentUserId, MaskEmail(normalizedEmail), invitedUser != null);
 
+            await DeliverInvitationAsync(invitation, invitedUser?.Id);
+
             return MapToResponseDto(invitation);
+        }
+
+        /// <summary>
+        /// E-mail a /invite/{token} linkkel (bejelentkezve és kijelentkezve is működik), valamint értesítés,
+        /// ha a meghívott már regisztrált. A kézbesítési hiba nem akadályozza a meghívó létrehozását.
+        /// </summary>
+        private async Task DeliverInvitationAsync(AppInvitation invitation, Guid? invitedUserId)
+        {
+            var inviterName = await _context.AppUsers.AsNoTracking()
+                .Where(u => u.Id == invitation.InvitedBy).Select(u => u.Name).FirstOrDefaultAsync() ?? "Valaki";
+            var targetName = await GetTargetNameAsync(invitation.Type, invitation.TargetId);
+
+            if (invitedUserId.HasValue)
+            {
+                await _notifications.NotifyAsync(new[] { invitedUserId.Value }, "invitation", invitation.Id,
+                    $"{inviterName} meghívott ide: {targetName}");
+            }
+
+            var link = $"{(_config["FrontendUrl"] ?? "").TrimEnd('/')}/invite/{invitation.Token}";
+            try
+            {
+                await _emailService.SendInvitationEmailAsync(invitation.InvitedEmail, inviterName, targetName, link);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "A meghívó e-mail nem küldhető el. InvitationId: {InvitationId}", invitation.Id);
+            }
+        }
+
+        private async Task<string> GetTargetNameAsync(sbyte type, Guid targetId)
+        {
+            string? name = type switch
+            {
+                1 => await _context.Workspaces.AsNoTracking().Where(w => w.Id == targetId && w.DeletedAt == null).Select(w => w.Name).FirstOrDefaultAsync(),
+                2 => await _context.Projects.AsNoTracking().Where(p => p.Id == targetId && p.DeletedAt == null).Select(p => p.Name).FirstOrDefaultAsync(),
+                _ => null
+            };
+            return name ?? "Ismeretlen";
         }
 
         // 2. BEJELENTKEZETT FELHASZNÁLÓ MEGHÍVÓINAK LEKÉRÉSE
@@ -82,12 +131,26 @@ namespace PROTOTYPE_backend.Services.Invitations
                     expiredInvitations.Count, currentUserId);
             }
 
-            return await _context.AppInvitations
+            var rows = await _context.AppInvitations
                 .AsNoTracking()
                 .Where(i => i.InvitedUserId == currentUserId || i.InvitedEmail == user.Email)
                 .OrderByDescending(i => i.CreatedAt)
-                .Select(i => MapToResponseDto(i))
+                .Select(i => new
+                {
+                    Invitation = i,
+                    InvitedByName = i.InvitedByNavigation.Name,
+                    RoleName = _context.AppRoles.Where(r => r.Id == i.RoleId).Select(r => r.Name).FirstOrDefault(),
+                    WorkspaceName = i.Type == 1 ? _context.Workspaces.Where(w => w.Id == i.TargetId && w.DeletedAt == null).Select(w => w.Name).FirstOrDefault() : null,
+                    ProjectName = i.Type == 2 ? _context.Projects.Where(p => p.Id == i.TargetId && p.DeletedAt == null).Select(p => p.Name).FirstOrDefault() : null,
+                })
                 .ToListAsync();
+
+            return rows.Select(r => MapToResponseDto(r.Invitation) with
+            {
+                TargetName = r.WorkspaceName ?? r.ProjectName ?? "Ismeretlen",
+                InvitedByName = r.InvitedByName,
+                RoleName = r.RoleName,
+            }).ToList();
         }
 
         // 3. TARGET (WORKSPACE / PROJECT) FÜGGŐBEN LÉVŐ MEGHÍVÓI
@@ -96,6 +159,7 @@ namespace PROTOTYPE_backend.Services.Invitations
             return await _context.AppInvitations
                 .AsNoTracking()
                 .Where(i => i.TargetId == targetId && i.Type == type && i.Status == 1 && i.ExpiresAt > DateTime.UtcNow)
+                .OrderByDescending(i => i.CreatedAt).ThenBy(i => i.Id)
                 .Select(i => MapToResponseDto(i))
                 .ToListAsync();
         }

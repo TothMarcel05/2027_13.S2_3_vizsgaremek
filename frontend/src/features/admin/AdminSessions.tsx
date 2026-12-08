@@ -4,22 +4,12 @@ import { ChevronLeft, ChevronRight, LogOut, MonitorSmartphone } from 'lucide-rea
 import { adminApi } from '../../api/services'
 import type { AdminSession } from '../../api/types'
 import { useAction } from '../../lib/data'
-import { fmtDate, timeAgo, utc } from '../../lib/utils'
+import { describeDevice, fmtDate, timeAgo, utc } from '../../lib/utils'
 import { Badge, Button, EmptyState, ErrorState, SkeletonGrid, Switch } from '../../components/ui/core'
 import { useConfirm } from '../../components/ui/overlay'
 import { tr, useLanguage } from '../../i18n'
 
 const PAGE_SIZE = 15
-
-/** Shortens a raw User-Agent to "Browser on OS". Falls back to the raw text. */
-function describeDevice(ua: string | null): string {
-  if (!ua) return tr('Unknown device')
-  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox'
-    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null
-  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS'
-    : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : null
-  return browser && os ? tr('{{browser}} on {{os}}', { browser, os }) : browser ?? os ?? ua
-}
 
 function statusOf(s: AdminSession) {
   if (s.isRevoked) return <Badge tone="red">{tr('Revoked')}</Badge>

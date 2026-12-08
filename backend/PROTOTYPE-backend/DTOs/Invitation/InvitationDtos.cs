@@ -30,7 +30,11 @@ namespace PROTOTYPE_backend.DTOs.Invitations
         string Token,
         DateTime ExpiresAt,
         DateTime CreatedAt,
-        DateTime? RespondedAt
+        DateTime? RespondedAt,
+        // Részletek a /invitations/my listához (így a kliensnek nem kell meghívónként külön lekérnie őket)
+        string? TargetName = null,
+        string? InvitedByName = null,
+        string? RoleName = null
     );
 
     // Token alapján történő publikus ellenőrzés

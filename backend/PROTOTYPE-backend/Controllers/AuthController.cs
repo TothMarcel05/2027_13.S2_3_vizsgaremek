@@ -1,6 +1,8 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using PROTOTYPE_backend.Security;
 using Microsoft.Extensions.Logging;
 using PROTOTYPE_backend.DTOs.Auth;
 using PROTOTYPE_backend.Extensions;
@@ -25,6 +27,7 @@ namespace PROTOTYPE_backend.Controllers
         // 1. REGISZTRÁCIÓ
         [AllowAnonymous]
         [HttpPost("register")]
+        [EnableRateLimiting(AuthRateLimit.Policy)]
         [ProducesResponseType(StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -39,6 +42,7 @@ namespace PROTOTYPE_backend.Controllers
         // 2. BEJELENTKEZÉS
         [AllowAnonymous]
         [HttpPost("login")]
+        [EnableRateLimiting(AuthRateLimit.Policy)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -98,6 +102,7 @@ namespace PROTOTYPE_backend.Controllers
         // 5. 2FA BEJELENTKEZÉS IGAZOLÁSA
         [AllowAnonymous]
         [HttpPost("2fa/verify")]
+        [EnableRateLimiting(AuthRateLimit.Policy)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -117,6 +122,7 @@ namespace PROTOTYPE_backend.Controllers
         // E-mailes 2FA kód újraküldése
         [AllowAnonymous]
         [HttpPost("2fa/resend-email")]
+        [EnableRateLimiting(AuthRateLimit.Policy)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -350,18 +356,25 @@ namespace PROTOTYPE_backend.Controllers
             
         }
 
-        // 19. ÖSSZES MUNKAMENET LEZÁRÁSA
+        // 19. EGY FELHASZNÁLÓ ÖSSZES MUNKAMENETÉNEK LEZÁRÁSA (?userId=...)
+        // Korábban az egész rendszer minden munkamenetét lezárta; ez a lábon lövés lehetősége megszűnt.
+        // Megjegyzés: ugyanezt teszi a DELETE /api/admin/users/{id}/sessions is (a Végpontok.docx miatt maradt meg).
         [HttpDelete("sessions")]
         [Authorize(Policy = "system.users.manage")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
-        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> CloseSessions()
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> CloseSessions([FromQuery] Guid? userId)
         {
-            await _authService.CloseSessionsAsync();
+            if (userId == null || userId == Guid.Empty)
+            {
+                return BadRequest(new { error = new { message = "A felhasználó azonosítójának (userId) megadása kötelező.", code = "ERVENYTELEN_KERES" } });
+            }
+
+            await _authService.CloseSessionsAsync(userId.Value);
             return NoContent();
-            
         }
 
         // 20. MUNKAMENETEK LISTÁZÁSA
@@ -386,6 +399,7 @@ namespace PROTOTYPE_backend.Controllers
         // 21. JELSZÓ-VISSZAÁLLÍTÁS KÉRÉSE
         [AllowAnonymous]
         [HttpPost("password-reset")]
+        [EnableRateLimiting(AuthRateLimit.Policy)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -404,6 +418,7 @@ namespace PROTOTYPE_backend.Controllers
         // 22. JELSZÓ-VISSZAÁLLÍTÁS VÉGREHAJTÁSA
         [AllowAnonymous]
         [HttpPut("password-reset")]
+        [EnableRateLimiting(AuthRateLimit.Policy)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]

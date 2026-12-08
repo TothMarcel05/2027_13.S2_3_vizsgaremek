@@ -1,4 +1,7 @@
-/** The SignalR connection to `/hubs/chat`. The hub only pushes; sending and deleting go through REST. */
+/**
+ * The SignalR connection to `/hubs/chat`. The hub only pushes (chat messages, room changes and new
+ * notifications); sending and deleting go through REST.
+ */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr'
 import { API_BASE, sessionStore } from '../../api/client'
@@ -12,7 +15,12 @@ const RETRY_MS = 15_000
 export interface ChatHubHandlers {
   onMessage?: (message: ChatMessage) => void
   onDeleted?: (event: MessageDeletedEvent) => void
+  /** A room was created, or its members changed. */
   onRoom?: (event: RoomCreatedEvent) => void
+  /** The user was taken out of a room, or left it (here or in another tab). */
+  onRemoved?: (event: RoomCreatedEvent) => void
+  /** A new notification was stored for the user. */
+  onNotification?: () => void
   /** The user read a room, here or in another tab. */
   onRead?: () => void
   /** Events may have been missed: reload what is on screen. */
@@ -68,7 +76,14 @@ function connect() {
   connection.on('ReceiveMessage', (dto: ChatMessageDto) => each((s) => s.handlers().onMessage?.(toChatMessage(dto))))
   connection.on('MessageDeleted', (event: MessageDeletedEvent) => each((s) => s.handlers().onDeleted?.(event)))
   connection.on('RoomCreated', (event: RoomCreatedEvent) => each((s) => s.handlers().onRoom?.(event)))
+  connection.on('RoomMembersChanged', (event: RoomCreatedEvent) => each((s) => s.handlers().onRoom?.(event)))
+  connection.on('RemovedFromRoom', (event: RoomCreatedEvent) => each((s) => {
+    const handlers = s.handlers()
+    handlers.onRemoved?.(event)
+    handlers.onRoom?.(event)
+  }))
   connection.on('RoomRead', () => each((s) => s.handlers().onRead?.()))
+  connection.on('NotificationCreated', () => each((s) => s.handlers().onNotification?.()))
 
   const connected = () => {
     setAllLive(true)

@@ -11,6 +11,7 @@ using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.Hubs;
 using PROTOTYPE_backend.Logging;
 using PROTOTYPE_backend.Middleware;
+using PROTOTYPE_backend.Security;
 using PROTOTYPE_backend.Services.Admin;
 using PROTOTYPE_backend.Services.Auth;
 using PROTOTYPE_backend.Services.Calendar;
@@ -119,13 +120,22 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddScoped<IInvitationService, InvitationService>();
+builder.Services.AddScoped<INotificationPublisher, NotificationPublisher>();
+builder.Services.AddScoped<IProjectCollaborationService, ProjectCollaborationService>();
+builder.Services.AddScoped<IAvatarStorage, AvatarStorage>();
+builder.Services.AddHostedService<PROTOTYPE_backend.Services.SoftDelete.RetentionPurgeService>();
 
 builder.Services.AddSignalR();
+
+// Engedélyezett frontend originök: "Cors:AllowedOrigins" (appsettings / környezeti változó), alapértelmezés a helyi fejlesztői portok.
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() is { Length: > 0 } configured
+    ? configured
+    : ["http://localhost:5173", "http://localhost:4200", "http://localhost:3000"];
 
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
-        policy.WithOrigins("http://localhost:5173", "http://localhost:4200", "http://localhost:3000")
+        policy.WithOrigins(corsOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials());
@@ -173,19 +183,8 @@ builder.Services
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-
-    options.AddPolicy("auth-sensitive", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 5,                   
-                Window = TimeSpan.FromMinutes(1),  
-                QueueLimit = 0
-            }));
+    options.AddAuthRateLimit(builder.Configuration);
 });
-
-builder.Services.AddAuthorization();
 
 
 var app = builder.Build();
@@ -195,6 +194,18 @@ if (app.Environment.IsDevelopment())
     using var scope = app.Services.CreateScope();
     await DatabaseInitializer.InitializeAsync(scope.ServiceProvider, app.Environment);
 }
+
+// A böngésző ne találgassa a feltöltött fájlok típusát (MIME sniffing -> tárolt XSS ellen).
+// OnStarting: a hibakezelő által újraírt válaszokra is rákerül.
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 
 app.UseExceptionHandler();
 
@@ -240,7 +251,13 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 
-//app.UseHttpsRedirection();
+// Fejlesztésben (és az integrációs tesztekben) HTTP-n fut a Vite proxy mögött; máshol kötelező a HTTPS.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+
 
 app.UseRouting();
 

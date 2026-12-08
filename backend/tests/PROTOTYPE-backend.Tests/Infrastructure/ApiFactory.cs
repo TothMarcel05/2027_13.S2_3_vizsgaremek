@@ -18,6 +18,12 @@ namespace PROTOTYPE_backend.Tests.Infrastructure;
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     public const string TestDatabase = "tmd_integration_test";
+
+    /// <summary>Gyakorlatilag korlátlan, hogy a sok bejelentkezés ne ütközzön a 429-be.</summary>
+    public static int AuthPermitLimit { get; set; } = 1_000_000;
+
+    /// <summary>A tesztek során "elküldött" meghívó e-mailek linkjei.</summary>
+    public static System.Collections.Concurrent.ConcurrentBag<string> SentInvitationLinks { get; } = new();
     private const string DefaultServer = "Server=127.0.0.1;user=root;password=mysql;";
 
     private static MySqlConnectionStringBuilder ServerConnection()
@@ -45,12 +51,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         cs.Database = TestDatabase;
         // A Program.cs a builder létrehozásakor olvassa a connection stringet -> környezeti változóval írjuk felül.
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", cs.ConnectionString);
+
+        // A tesztek egy "IP"-ről nagyon sokszor jelentkeznek be: az IP-alapú korlátot gyakorlatilag kikapcsoljuk.
+        // (A Program.cs a builder létrehozásakor olvassa a beállítást, ezért itt is környezeti változó kell.)
+        Environment.SetEnvironmentVariable("RateLimiting__AuthPermitLimit", AuthPermitLimit.ToString());
+        // A tesztek maguk hívják a végleges törlést; az ütemezett futás ne zavarjon bele.
+        Environment.SetEnvironmentVariable("Retention__PurgeEnabled", "false");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Development: ekkor fut le a DatabaseInitializer (séma + seed betöltése).
         builder.UseEnvironment("Development");
+
 
         builder.ConfigureTestServices(services =>
         {
@@ -73,5 +86,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         public Task SendPasswordResetEmailAsync(string toEmail, string resetToken) => Task.CompletedTask;
         public Task SendTwoFactorCodeEmailAsync(string email, string code) => Task.CompletedTask;
+        public Task SendInvitationEmailAsync(string toEmail, string inviterName, string targetName, string inviteLink)
+        {
+            SentInvitationLinks.Add(inviteLink);
+            return Task.CompletedTask;
+        }
     }
 }

@@ -30,15 +30,12 @@ TRUNCATE TABLE chat_message_attachment;
 TRUNCATE TABLE chat_message;
 TRUNCATE TABLE chat_room_member;
 TRUNCATE TABLE chat_room;
-TRUNCATE TABLE storage_node_label;
 TRUNCATE TABLE storage_node_role;
 TRUNCATE TABLE storage_node;
 TRUNCATE TABLE user_notification;
 TRUNCATE TABLE project_activity_log;
-TRUNCATE TABLE project_task_label;
 TRUNCATE TABLE project_comment;
 TRUNCATE TABLE project_task;
-TRUNCATE TABLE project_label;
 TRUNCATE TABLE app_invitation;
 TRUNCATE TABLE project_member;
 TRUNCATE TABLE project;
@@ -333,17 +330,8 @@ INSERT INTO app_invitation (id, type, target_id, invited_email, invited_user_id,
     ('06000000-0000-4000-8000-000000000003', 1, '02000000-0000-4000-8000-000000000002', 'reka.farkas@example.com', '01000000-0000-4000-8000-000000000010', '04000000-0000-4000-8000-000000000010', '01000000-0000-4000-8000-000000000004', 2, 'inv_tok_ws02_reka_accepted_2026', '2026-07-01 23:59:59', '2026-06-23 12:00:00', '2026-06-24 23:00:00');
 
 -- ============================================================
--- 4. FELADATOK, CÍMKÉK, KOMMENTEK, ÉRTESÍTÉSEK
+-- 4. FELADATOK, KOMMENTEK, TEVÉKENYSÉGNAPLÓ, ÉRTESÍTÉSEK
 -- ============================================================
--- project_label (6 sor)
-INSERT INTO project_label (id, project_id, name, color) VALUES
-    ('07000000-0000-4000-8000-000000000001', '05000000-0000-4000-8000-000000000001', 'Backend', '#3B82F6'),
-    ('07000000-0000-4000-8000-000000000002', '05000000-0000-4000-8000-000000000001', 'Frontend', '#10B981'),
-    ('07000000-0000-4000-8000-000000000003', '05000000-0000-4000-8000-000000000001', 'Bug', '#EF4444'),
-    ('07000000-0000-4000-8000-000000000004', '05000000-0000-4000-8000-000000000008', 'Adatbázis', '#8B5CF6'),
-    ('07000000-0000-4000-8000-000000000005', '05000000-0000-4000-8000-000000000008', 'UI/UX', '#F59E0B'),
-    ('07000000-0000-4000-8000-000000000006', '05000000-0000-4000-8000-000000000006', 'Kreatív', '#EC4899');
-
 -- project_task (6 sor: aktívak + 1 szabadon foglalható + 1 lomtárban lévő)
 INSERT INTO project_task (id, project_id, title, description, status, priority, assignee_role_id, assignee_user_id, created_by, due_date, created_at, updated_at, deleted_at) VALUES
     ('08000000-0000-4000-8000-000000000001', '05000000-0000-4000-8000-000000000001', 'JWT + 2FA végpontok bekötése', 'Autentikációs folyamat és e-mailes / authenticator 2FA ellenőrzés implementálása.', 3, 4, '04000000-0000-4000-8000-000000000008', '01000000-0000-4000-8000-000000000004', '01000000-0000-4000-8000-000000000002', '2026-11-25', '2026-05-10 10:00:00', '2026-11-10 14:00:00', NULL),
@@ -353,14 +341,6 @@ INSERT INTO project_task (id, project_id, title, description, status, priority, 
     ('08000000-0000-4000-8000-000000000005', '05000000-0000-4000-8000-000000000006', 'Social media bannerek tervezése', 'Facebook és Instagram hirdetési kreatívok elkészítése.', 2, 2, '04000000-0000-4000-8000-000000000010', '01000000-0000-4000-8000-000000000010', '01000000-0000-4000-8000-000000000004', '2026-11-10', '2026-08-05 10:00:00', '2026-11-02 12:00:00', NULL),
     ('08000000-0000-4000-8000-000000000006', '05000000-0000-4000-8000-000000000001', 'Elavult SOAP kliens kivezetése (törölt)', 'Lomtárban lévő feladat a SoftDelete visszaállítás teszteléséhez.', 1, 1, NULL, NULL, '01000000-0000-4000-8000-000000000002', NULL, '2026-06-01 10:00:00', '2026-11-18 11:00:00', '2026-11-18 11:00:00');
 
--- project_task_label (5 sor)
-INSERT INTO project_task_label (task_id, label_id) VALUES
-    ('08000000-0000-4000-8000-000000000001', '07000000-0000-4000-8000-000000000001'),
-    ('08000000-0000-4000-8000-000000000002', '07000000-0000-4000-8000-000000000002'),
-    ('08000000-0000-4000-8000-000000000003', '07000000-0000-4000-8000-000000000003'),
-    ('08000000-0000-4000-8000-000000000004', '07000000-0000-4000-8000-000000000004'),
-    ('08000000-0000-4000-8000-000000000005', '07000000-0000-4000-8000-000000000006');
-
 -- project_comment (3 sor)
 INSERT INTO project_comment (id, task_id, user_id, content, created_at, deleted_at) VALUES
     ('09000000-0000-4000-8000-000000000001', '08000000-0000-4000-8000-000000000001', '01000000-0000-4000-8000-000000000003', 'A refresh token rotációt is ellenőriztem, hibátlanul működik.', '2026-11-11 09:30:00', NULL),
@@ -368,9 +348,9 @@ INSERT INTO project_comment (id, task_id, user_id, content, created_at, deleted_
     ('09000000-0000-4000-8000-000000000003', '08000000-0000-4000-8000-000000000004', '01000000-0000-4000-8000-000000000009', 'A dokumentációban is frissítsétek a táblák listáját!', '2026-11-19 17:10:00', NULL);
 
 -- project_activity_log (2 sor)
-INSERT INTO project_activity_log (id, task_id, user_id, action, details, created_at) VALUES
-    ('0A000000-0000-4000-8000-000000000001', '08000000-0000-4000-8000-000000000001', '01000000-0000-4000-8000-000000000004', 'status_changed', '{"old_status": 2, "new_status": 3}', '2026-11-10 14:00:00'),
-    ('0A000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000002', '01000000-0000-4000-8000-000000000005', 'task_reserved', '{"reserved_by": "01000000-0000-4000-8000-000000000005"}', '2026-11-12 08:20:00');
+INSERT INTO project_activity_log (id, project_id, task_id, user_id, action, details, created_at) VALUES
+    ('0A000000-0000-4000-8000-000000000001', '05000000-0000-4000-8000-000000000001', '08000000-0000-4000-8000-000000000001', '01000000-0000-4000-8000-000000000004', 'status_changed', '{"old_status": 2, "new_status": 3}', '2026-11-10 14:00:00'),
+    ('0A000000-0000-4000-8000-000000000002', '05000000-0000-4000-8000-000000000001', '08000000-0000-4000-8000-000000000002', '01000000-0000-4000-8000-000000000005', 'task_reserved', '{"reserved_by": "01000000-0000-4000-8000-000000000005"}', '2026-11-12 08:20:00');
 
 -- user_notification (3 sor: az új type és reference_id oszlopokkal)
 INSERT INTO user_notification (id, user_id, type, reference_id, content, is_read, created_at) VALUES
@@ -394,11 +374,6 @@ INSERT INTO storage_node_role (node_id, role_id) VALUES
     ('0C000000-0000-4000-8000-000000000001', '04000000-0000-4000-8000-000000000008'),
     ('0C000000-0000-4000-8000-000000000001', '04000000-0000-4000-8000-000000000009'),
     ('0C000000-0000-4000-8000-000000000003', '04000000-0000-4000-8000-000000000011');
-
--- storage_node_label (2 sor)
-INSERT INTO storage_node_label (id, node_id, label, created_at) VALUES
-    ('0D000000-0000-4000-8000-000000000001', '0C000000-0000-4000-8000-000000000002', 'Végleges', '2026-05-07 14:25:00'),
-    ('0D000000-0000-4000-8000-000000000002', '0C000000-0000-4000-8000-000000000004', 'Vizsgaremek', '2026-11-19 16:35:00');
 
 -- ============================================================
 -- 6. CHAT MODUL

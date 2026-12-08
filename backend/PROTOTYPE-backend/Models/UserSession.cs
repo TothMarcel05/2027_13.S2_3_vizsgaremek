@@ -24,6 +24,11 @@ public partial class UserSession
     public string RefreshTokenHash { get; set; } = null!;
 
     /// <summary>
+    /// Az utolsó rotáció előtti refresh token hash (újrahasználat-észleléshez)
+    /// </summary>
+    public string? PreviousTokenHash { get; set; }
+
+    /// <summary>
     /// Rotációs felváltó session
     /// </summary>
     public Guid? ReplacedBySessionId { get; set; }

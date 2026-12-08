@@ -10,7 +10,7 @@ namespace PROTOTYPE_backend.Services.Auth
         Task<LoginResultDto> LoginAsync(LoginDto dto);
         Task LogoutAsync(Guid userId, string refreshToken);
         Task<AuthResponseDto> RefreshAsync(string refreshToken);
-        Task<AuthResponseDto> IssueTokensAsync(AppUser user);
+        Task<AuthResponseDto> IssueTokensAsync(AppUser user, string? deviceId = null);
         Task<AuthResponseDto> VerifyTwoFactorAsync(TwoFactorLoginDto dto);
         Task<TwoFactorSetupDto> BeginTwoFactorSetupAsync(Guid userId);
         Task<List<string>> EnableTwoFactorAsync(Guid userId, string code);
@@ -22,7 +22,7 @@ namespace PROTOTYPE_backend.Services.Auth
         Task<bool> RemoveRoleAsync(Guid roleId);
         Task<AddPermToRoleResultDto> AddPermissionToRoleAsync(Guid roleId, AddPermToRoletDto dto);
         Task<bool> CloseSessionAsync(Guid id);
-        Task<bool> CloseSessionsAsync();
+        Task<bool> CloseSessionsAsync(Guid userId);
         Task<DisabledTwoFactorResultDto> DisableTwoFactorAsync(Guid userId, string password);
         Task<List<UserSessionsResponseDto>> GetSessionsAsync(int page, int limit);
         Task RequestPasswordResetAsync(string email);
@@ -30,5 +30,7 @@ namespace PROTOTYPE_backend.Services.Auth
         Task<List<string>> EnableEmailTwoFactorAsync(Guid userId, string password);
         Task<List<string>> RegenerateRecoveryCodesAsync(Guid userId, string password);
         Task ResendTwoFactorEmailCodeAsync(string twoFactorToken);
+        Task<bool> VerifyPasswordAndSecondFactorAsync(Guid userId, string password, string? code);
+        Task SendSecondFactorCodeAsync(Guid userId);
     }
 }

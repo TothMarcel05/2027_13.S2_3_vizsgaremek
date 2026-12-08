@@ -93,7 +93,10 @@ public class UserAdminTests : ApiTestBase
     public async Task DeleteMe_Returns200_AndLoginIsRejectedAfterwards()
     {
         var user = await RegisterUserAsync("del");
-        var res = await WithToken(user.Token).DeleteAsync("/api/users/me");
+        var res = await WithToken(user.Token).SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/users/me")
+        {
+            Content = JsonContent.Create(new { password = user.Password })
+        });
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal(user.Id, (await ReadJson(res)).GetProperty("userId").GetGuid());

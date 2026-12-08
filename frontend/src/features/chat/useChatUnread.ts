@@ -1,4 +1,4 @@
-/** Unread chat state, shared by the navigation badge, the notification bell and the chat screen. */
+/** Unread chat state, shared by the navigation badge, the notification bell and the chat screen. Also keeps notifications fresh. */
 import { useCallback, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CHAT_AVAILABLE, chatApi } from '../../api/services'
@@ -8,22 +8,37 @@ import { useChatHub } from './useChatHub'
 const UNREAD_KEY = ['chat', 'unread'] as const
 /** How often the counters are reloaded while the hub is unreachable. */
 const POLL_MS = 15_000
+const NOTIFICATIONS_KEY = ['notifications'] as const
+/** How often notifications are reloaded while the hub is unreachable. */
+const NOTIFICATION_POLL_MS = 30_000
 
 export function useChatUnread() {
   return useQuery({ queryKey: UNREAD_KEY, queryFn: chatApi.unread, enabled: CHAT_AVAILABLE })
 }
 
-/** Keeps the counters current. Mounted once, by the application frame. */
+/**
+ * Keeps the chat counters and the notification list current: pushed by the hub, polled while it is
+ * unreachable. Mounted once, by the application frame.
+ */
 export function useChatUnreadSync() {
   const client = useQueryClient()
   const reload = useCallback(() => void client.invalidateQueries({ queryKey: UNREAD_KEY }), [client])
-  const live = useChatHub({ onMessage: reload, onDeleted: reload, onRoom: reload, onRead: reload, onResync: reload })
+  const reloadNotifications = useCallback(() => void client.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }), [client])
+  const live = useChatHub({
+    onMessage: reload, onDeleted: reload, onRoom: reload, onRead: reload,
+    onNotification: reloadNotifications,
+    onResync: () => { reload(); reloadNotifications() },
+  })
 
   useEffect(() => {
     if (!CHAT_AVAILABLE || live) return
     const timer = window.setInterval(() => { if (!document.hidden) reload() }, POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [live, reload])
+    const notifications = window.setInterval(() => { if (!document.hidden) reloadNotifications() }, NOTIFICATION_POLL_MS)
+    return () => {
+      window.clearInterval(timer)
+      window.clearInterval(notifications)
+    }
+  }, [live, reload, reloadNotifications])
 }
 
 const without = (summary: ChatUnreadSummary, roomId: ID): ChatUnreadSummary => {

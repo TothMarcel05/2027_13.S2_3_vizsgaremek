@@ -6,6 +6,7 @@ using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.DTOs.Project;
 using PROTOTYPE_backend.DTOs.Workspace;
 using PROTOTYPE_backend.Extensions;
+using PROTOTYPE_backend.Services.Notification;
 using PROTOTYPE_backend.Services.Projects;
 using PROTOTYPE_backend.Services.Workspaces;
 using System;
@@ -23,10 +24,14 @@ namespace PROTOTYPE_backend.Controllers
 
         private readonly IWorkspaceService _workspaceService;
         private readonly IAuthorizationService _authorizationService;
+        private readonly IProjectCollaborationService _activity;
+        private readonly INotificationPublisher _notifications;
 
         public ProjectController(IProjectService projectService, ILogger<ProjectController> logger, IWorkspaceService workspaceService,
-            IAuthorizationService authorizationService)
+            IAuthorizationService authorizationService, IProjectCollaborationService activity, INotificationPublisher notifications)
         {
+            _activity = activity;
+            _notifications = notifications;
             _authorizationService = authorizationService;
             _workspaceService = workspaceService;
             _projectService = projectService;
@@ -136,7 +141,10 @@ namespace PROTOTYPE_backend.Controllers
                 return BadRequest(new { error = new { message = "A feladat címe nem lehet üres.", code = "ERVENYTELEN_KERES" } });
             }
 
-            var task = await _projectService.CreateTaskAsync(projectId, dto.Title, dto.Description, dto.Priority, dto.DueDate, dto.AssigneeId, User.GetUserId(), dto.AssigneeRoleId);
+            var callerId = User.GetUserId();
+            var task = await _projectService.CreateTaskAsync(projectId, dto.Title, dto.Description, dto.Priority, dto.DueDate, dto.AssigneeId, callerId, dto.AssigneeRoleId);
+            await _activity.RecordAsync(projectId, task.Id, callerId, ActivityActions.TaskCreated, new { title = task.Title });
+            await NotifyAssigneeAsync(task.AssigneeUserId, null, task.Id, task.Title);
             return CreatedAtAction(nameof(GetProjectTask), new { taskId = task.Id }, task);
             
         }
@@ -153,11 +161,16 @@ namespace PROTOTYPE_backend.Controllers
         {
             await _projectService.EnsureTaskVisibleAsync(taskId, TaskViewerId);
 
+            var before = await _projectService.GetProjectTaskAsync(taskId);
             var success = await _projectService.UpdateTaskStatusAsync(taskId, dto.NewStatus);
             if (!success)
             {
                 return NotFound(new { error = new { message = "A megadott feladat nem található.", code = "NEM_TALALHATO" } });
             }
+
+            if (before != null && before.status != (sbyte)dto.NewStatus)
+                await _activity.RecordAsync(before.projectId, taskId, User.GetUserId(), ActivityActions.StatusChanged,
+                    new { old_status = before.status, new_status = dto.NewStatus });
 
             return Ok(new { message = "A feladat státusza sikeresen frissítve." });
             
@@ -207,11 +220,19 @@ namespace PROTOTYPE_backend.Controllers
 
             await _projectService.EnsureTaskVisibleAsync(taskId, TaskViewerId);
 
+            var before = await _projectService.GetProjectTaskAsync(taskId);
             var updatedTask = await _projectService.UpdateTaskAsync(taskId, dto);
             if (updatedTask == null)
             {
                 return NotFound(new { error = new { message = "A megadott feladat nem található.", code = "NEM_TALALHATO" } });
             }
+
+            await _activity.RecordAsync(updatedTask.projectId, taskId, User.GetUserId(),
+                before != null && before.status != updatedTask.status ? ActivityActions.StatusChanged : ActivityActions.TaskUpdated,
+                before != null && before.status != updatedTask.status
+                    ? (object)new { old_status = before.status, new_status = updatedTask.status }
+                    : new { title = updatedTask.title });
+            await NotifyAssigneeAsync(updatedTask.assigneeUserId, before?.assigneeUserId, taskId, updatedTask.title);
 
             return Ok(updatedTask);
             
@@ -249,14 +270,26 @@ namespace PROTOTYPE_backend.Controllers
         {
             await _projectService.EnsureTaskVisibleAsync(taskId, TaskViewerId);
 
+            var before = await _projectService.GetProjectTaskAsync(taskId);
             var success = await _projectService.DeleteTaskAsync(taskId);
             if (!success)
             {
                 return NotFound(new { error = new { message = "A megadott feladat nem található.", code = "NEM_TALALHATO" } });
             }
 
+            if (before != null)
+                // A feladat sora már nem létezik, ezért az azonosító csak a részletekben szerepel.
+                await _activity.RecordAsync(before.projectId, null, User.GetUserId(), ActivityActions.TaskDeleted, new { task_id = taskId, title = before.title });
+
             return NoContent();
 
+        }
+
+        /// <summary>Az új felelős értesítést kap, ha nem saját magát jelölte ki.</summary>
+        private async Task NotifyAssigneeAsync(Guid? assigneeId, Guid? previousAssigneeId, Guid taskId, string title)
+        {
+            if (assigneeId == null || assigneeId == previousAssigneeId || assigneeId == User.GetUserId()) return;
+            await _notifications.NotifyAsync([assigneeId.Value], "task_assigned", taskId, $"Új feladatot kaptál: {title}");
         }
 
         // 11. FELADATHOZ VÁLASZTHATÓ SZEREPKÖRÖK

@@ -1,14 +1,15 @@
 /** AuthController (api/auth): the account and session endpoints. */
 import { logoutSession, request } from './client'
+import { getDeviceId } from './device'
 import type * as D from './authTypes'
 
 export const authApi = {
   register: (dto: D.RegisterDto) =>
     request<D.UserDto>({ method: 'POST', path: '/auth/register', body: dto, anonymous: true }),
   login: (dto: D.LoginDto) =>
-    request<D.LoginResultDto>({ method: 'POST', path: '/auth/login', body: dto, anonymous: true }),
+    request<D.LoginResultDto>({ method: 'POST', path: '/auth/login', body: { ...dto, deviceId: getDeviceId() }, anonymous: true }),
   verifyTwoFactor: (dto: D.TwoFactorLoginDto) =>
-    request<D.AuthResponseDto>({ method: 'POST', path: '/auth/2fa/verify', body: dto, anonymous: true }),
+    request<D.AuthResponseDto>({ method: 'POST', path: '/auth/2fa/verify', body: { ...dto, deviceId: getDeviceId() }, anonymous: true }),
   resendTwoFactorEmail: (twoFactorToken: string) =>
     request<D.MessageDto>({ method: 'POST', path: '/auth/2fa/resend-email', body: twoFactorToken, anonymous: true, jsonString: true }),
   requestPasswordReset: (email: string) =>

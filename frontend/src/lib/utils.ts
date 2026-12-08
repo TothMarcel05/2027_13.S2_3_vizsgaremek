@@ -79,3 +79,13 @@ export function saveBlob(blob: Blob, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+/** Shortens a raw User-Agent to "Browser on OS". Falls back to the raw text. */
+export function describeDevice(ua: string | null): string {
+  if (!ua) return tr('Unknown device')
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS'
+    : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : null
+  return browser && os ? tr('{{browser}} on {{os}}', { browser, os }) : browser ?? os ?? ua
+}

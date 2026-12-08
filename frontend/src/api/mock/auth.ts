@@ -29,9 +29,16 @@ function checkCode(code: string, status: number) {
 }
 
 const requirePassword = (password: string) => { if (password.length < 5) fail('Wrong password.', 401) }
+const requirePasswordOrFail = (password: string) => { if (password.length < 5) fail('Hibás jelszó vagy megerősítő kód.', 400) }
 
-export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: string) => boolean) {
+export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: string) => boolean, ownedWorkspaces: () => string[] = () => []) {
   let avatarUrl: string | null = null
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
+  let sessions: D.MySessionDto[] = [
+    { sessionId: 'sess-here', deviceInfo: navigator.userAgent, ipAddress: '127.0.0.1', createdAt: minutesAgo(90), lastActiveAt: minutesAgo(1), expiresAt: minutesAgo(-7 * 24 * 60), isCurrent: true },
+    { sessionId: 'sess-phone', deviceInfo: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Safari/604.1', ipAddress: '10.0.0.24', createdAt: minutesAgo(3 * 24 * 60), lastActiveAt: minutesAgo(5 * 60), expiresAt: minutesAgo(-4 * 24 * 60), isCurrent: false },
+    { sessionId: 'sess-office', deviceInfo: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/128.0', ipAddress: '192.168.1.40', createdAt: minutesAgo(6 * 24 * 60), lastActiveAt: minutesAgo(26 * 60), expiresAt: minutesAgo(-24 * 60), isCurrent: false },
+  ]
 
   const userDto = (): D.UserDto => ({ id: me().id, username: me().name, email: me().email, createdAt: me().createdAt })
   const authResponse = (): D.AuthResponseDto => ({ accessToken: 'mock-access', refreshToken: 'mock-refresh', user: userDto() })
@@ -98,7 +105,43 @@ export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: s
     const { userId, name, email } = profile()
     return { userId, name, email, avatarUrl, bio: me().bio || null, updatedAt: new Date().toISOString() }
   })
+  // Uploaded pictures live in this tab only: a blob URL stands in for /api/users/{id}/avatar.
+  on('POST', '/users/me/avatar', ({ body }) => {
+    const file = body instanceof FormData ? body.get('file') : null
+    if (!(file instanceof Blob) || !file.size) fail('A kép nem lehet üres.')
+    const image = file as Blob
+    if (image.size > 2 * 1024 * 1024) fail('A profilkép legfeljebb 2 MB lehet.')
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(image.type)) fail('Csak PNG, JPEG, WebP vagy GIF kép tölthető fel.')
+    if (avatarUrl?.startsWith('blob:')) URL.revokeObjectURL(avatarUrl)
+    avatarUrl = URL.createObjectURL(image)
+    return { avatarUrl }
+  })
+  on('DELETE', '/users/me/avatar', () => {
+    if (avatarUrl?.startsWith('blob:')) { URL.revokeObjectURL(avatarUrl); avatarUrl = null }
+  })
   on('POST', '/users/me/change-password', ({ body }) => {
     if (field(body, 'currentPassword').length < 5) fail('The current password is wrong.')
+    sessions = sessions.filter((s) => s.isCurrent) // every other device is signed out
+  })
+
+  on('GET', '/users/me/sessions', () => sessions)
+  on('DELETE', '/users/me/sessions/:id', ({ params }) => {
+    if (!sessions.some((s) => s.sessionId === params[0])) fail('A munkamenet nem található.', 404)
+    sessions = sessions.filter((s) => s.sessionId !== params[0])
+  })
+  on('DELETE', '/users/me/sessions', () => {
+    const revoked = sessions.filter((s) => !s.isCurrent).length
+    sessions = sessions.filter((s) => s.isCurrent)
+    return { revoked }
+  })
+  on('POST', '/users/me/2fa-code', () => {
+    if (me().twoFactor !== 'email') fail('Megerősítő kód csak e-mailes kétfaktoros hitelesítésnél küldhető.')
+  })
+  on('DELETE', '/users/me', ({ body }) => {
+    requirePasswordOrFail(field(body, 'password'))
+    if (me().twoFactor) checkCode(field(body, 'code'), 400)
+    const owned = ownedWorkspaces()
+    if (owned.length) fail(`A fiók nem törölhető, amíg munkaterület tulajdonosa vagy (${owned.join(', ')}). Add át a tulajdonjogot vagy töröld a munkaterületet!`, 409)
+    return { userId: me().id, deletedAt: new Date().toISOString() }
   })
 }

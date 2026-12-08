@@ -35,10 +35,12 @@ export const matches = (a: string, b: string) => (a === b ? null : tr('The passw
 export const displayName = (value: string) => length(value, tr('Name'), 2, 100)
 export function avatarUrl(value: string) {
   if (!value) return null
+  // The user's own uploaded picture is served by the API under a relative path.
+  if (/^\/api\/users\/[0-9a-f-]+\/avatar(\?.*)?$/i.test(value)) return null
   try {
-    if (['http:', 'https:'].includes(new URL(value).protocol)) return null
+    if (new URL(value).protocol === 'https:') return null
   } catch { /* not a URL */ }
-  return tr('The picture address must be a full http or https URL.')
+  return tr('The picture address must be a full https URL.')
 }
 
 const RECOVERY = /^[A-Z0-9]{4}-?[A-Z0-9]{4}$/

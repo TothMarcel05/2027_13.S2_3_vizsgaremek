@@ -83,6 +83,16 @@ public partial class AppUser
     /// </summary>
     public string? TwoFactorRecoveryCodes { get; set; }
 
+    /// <summary>
+    /// Egymást követő sikertelen bejelentkezések száma
+    /// </summary>
+    public int FailedLoginCount { get; set; }
+
+    /// <summary>
+    /// Zárolás vége, NULL = nincs zárolva
+    /// </summary>
+    public DateTime? LockoutUntil { get; set; }
+
     public virtual ICollection<AppInvitation> AppInvitationInvitedByNavigations { get; set; } = new List<AppInvitation>();
 
     public virtual ICollection<AppInvitation> AppInvitationInvitedUsers { get; set; } = new List<AppInvitation>();

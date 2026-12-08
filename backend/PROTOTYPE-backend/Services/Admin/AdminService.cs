@@ -147,7 +147,7 @@ public class AdminService : IAdminService
         int pageSize = 20;
 
         var users = await query
-            .OrderByDescending(u => u.CreatedAt)
+            .OrderByDescending(u => u.CreatedAt).ThenBy(u => u.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
@@ -229,7 +229,7 @@ public class AdminService : IAdminService
         );
     }
 
-    public async Task<AdminSessionPageDto> GetSessionsAsync(int page, int limit, bool activeOnly, Guid currentUserId, string? currentDeviceInfo)
+    public async Task<AdminSessionPageDto> GetSessionsAsync(int page, int limit, bool activeOnly, Guid currentUserId, string? currentDeviceInfo, Guid? currentSessionId = null)
     {
         var now = DateTime.UtcNow;
         var query = _context.UserSessions.AsNoTracking().AsQueryable();
@@ -237,7 +237,7 @@ public class AdminService : IAdminService
 
         var total = await query.CountAsync();
         var rows = await query
-            .OrderByDescending(s => s.UpdatedAt ?? s.CreatedAt)
+            .OrderByDescending(s => s.UpdatedAt ?? s.CreatedAt).ThenBy(s => s.Id)
             .Skip((page - 1) * limit)
             .Take(limit)
             .Select(s => new
@@ -247,9 +247,10 @@ public class AdminService : IAdminService
             })
             .ToListAsync();
 
-        // A JWT nem hordoz munkamenet-azonosítót: a hívó legutóbb használt, aktív, azonos eszközinfós munkamenete a "jelenlegi".
-        Guid? currentId = null;
-        if (currentDeviceInfo != null)
+        // Az új tokenek "sid" claimet hordoznak; régebbi tokennél a hívó legutóbb használt,
+        // aktív, azonos eszközinfós munkamenete számít "jelenleginek".
+        Guid? currentId = currentSessionId;
+        if (currentId == null && currentDeviceInfo != null)
         {
             currentId = await _context.UserSessions.AsNoTracking()
                 .Where(s => s.UserId == currentUserId && s.DeviceInfo == currentDeviceInfo && !s.IsRevoked && s.ExpiresAt > now)
@@ -371,6 +372,17 @@ public class AdminService : IAdminService
 
         user.IsActive = !user.IsActive;
         user.UpdatedAt = DateTime.UtcNow;
+
+        // Felfüggesztéskor minden munkamenet azonnal lezárul, így a refresh token sem használható tovább.
+        // A már kiadott (legfeljebb 10 perces) access token a lejáratáig érvényes marad — ez dokumentált korlát.
+        if (user.IsActive != true)
+        {
+            foreach (var s in await _context.UserSessions.Where(s => s.UserId == userId && !s.IsRevoked).ToListAsync())
+            {
+                s.IsRevoked = true;
+                s.UpdatedAt = user.UpdatedAt;
+            }
+        }
 
         await _context.SaveChangesAsync();
 

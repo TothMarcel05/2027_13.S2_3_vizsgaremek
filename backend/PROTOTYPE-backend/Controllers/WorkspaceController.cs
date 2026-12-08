@@ -6,6 +6,7 @@ using PROTOTYPE_backend.DTOs.Admin;
 using PROTOTYPE_backend.DTOs.Auth;
 using PROTOTYPE_backend.DTOs.Workspace;
 using PROTOTYPE_backend.Extensions;
+using PROTOTYPE_backend.Services.Projects;
 using PROTOTYPE_backend.Services.Workspaces;
 using System;
 using System.Collections.Generic;
@@ -20,11 +21,13 @@ namespace PROTOTYPE_backend.Controllers
     {
         private readonly IWorkspaceService _workspaceService;
         private readonly IAuthorizationService _authorizationService;
+        private readonly IProjectCollaborationService _activity;
 
-        public WorkspaceController(IWorkspaceService workspaceService, IAuthorizationService authorizationService)
+        public WorkspaceController(IWorkspaceService workspaceService, IAuthorizationService authorizationService, IProjectCollaborationService activity)
         {
             _workspaceService = workspaceService;
             _authorizationService = authorizationService;
+            _activity = activity;
         }
 
         // Munkaterület adatait csak a tulajdonos, a tagok és a SystemAdmin olvashatják
@@ -152,7 +155,7 @@ namespace PROTOTYPE_backend.Controllers
         {
             var userId = User.GetUserId();
             // A Service által dobott UnauthorizedAccessException-t a GlobalExceptionHandler automatikusan 403-ra alakítja
-            var token = await _workspaceService.SwitchWorkspaceAsync(userId, workspaceId);
+            var token = await _workspaceService.SwitchWorkspaceAsync(userId, workspaceId, User.GetSessionId());
             return Ok(new WorkspaceTokenDto(token));
         }
 
@@ -309,6 +312,7 @@ namespace PROTOTYPE_backend.Controllers
             // A Service által dobott KeyNotFoundException (404), InvalidOperationException (409) 
             // és UnauthorizedAccessException (403) automatikusan a megfelelő JSON választ adja!
             var result = await _workspaceService.ReserveTaskAsync(secureDto);
+            await _activity.RecordAsync(dto.projectId, dto.id, currentUserId, ActivityActions.TaskReserved, new { reserved_by = currentUserId });
             return Ok(result);
         }
 
@@ -327,7 +331,25 @@ namespace PROTOTYPE_backend.Controllers
             var secureDto = dto with { assigneeId = currentUserId };
 
             await _workspaceService.UnReserveTaskAsync(secureDto);
+            await _activity.RecordAsync(dto.projectId, dto.id, currentUserId, ActivityActions.TaskUnreserved, new { released_by = currentUserId });
             return Ok(new { message = "A feladat lefoglalása sikeresen lemondva." });
+        }
+
+        // 16. KILÉPÉS A MUNKATERÜLETRŐL (saját tagság megszüntetése)
+        // A tulajdonos nem léphet ki (409): előbb át kell ruháznia a tulajdonjogot.
+        // A munkaterület projekt- és csevegőszoba-tagságai is megszűnnek.
+        [HttpPost("{workspaceId:guid}/leave")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> LeaveWorkspace(Guid workspaceId)
+        {
+            var result = await _workspaceService.RemoveMemberAsync(workspaceId, User.GetUserId());
+            if (!result)
+                throw new KeyNotFoundException("Nem vagy tagja ennek a munkaterületnek.");
+
+            return NoContent();
         }
     }
 }

@@ -15,7 +15,10 @@ namespace PROTOTYPE_backend.DTOs.Auth
         [EmailAddress(ErrorMessage = "Az email cím formátuma nem megfelelő!")]
         string Email,
         [Required(ErrorMessage ="A jelszó megadása kötelező!")]
-        string Password
+        string Password,
+        // A kliens által generált, böngészőnként állandó eszközazonosító (opcionális).
+        [StringLength(255)]
+        string? DeviceId = null
     );
 
     public record LoginResultDto
@@ -50,7 +53,7 @@ namespace PROTOTYPE_backend.DTOs.Auth
         string Email
     );
 
-    public record TwoFactorLoginDto(string TwoFactorToken, string Code);
+    public record TwoFactorLoginDto(string TwoFactorToken, string Code, [StringLength(255)] string? DeviceId = null);
     public record TwoFactorSetupDto(string Secret, string OtpAuthUri);
     public record TwoFactorCodeDto(string Code);
 

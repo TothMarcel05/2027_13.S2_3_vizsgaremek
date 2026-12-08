@@ -51,6 +51,10 @@
         "StatusCode": 409,
         "Code": "UTKOZES"
       },
+      "AccountLockedException": {
+        "StatusCode": 429,
+        "Code": "FIOK_ZAROLVA"
+      },
       "Default": {
         "StatusCode": 500,
         "Code": "SZERVER_HIBA",

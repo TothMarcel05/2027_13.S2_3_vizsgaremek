@@ -492,6 +492,74 @@ namespace PROTOTYPE_backend.Services.Chat
 
         // 8. HOZZÁFÉRÉS ELLENŐRZÉSE: tag, vagy rendszeradmin egy nem privát (nem direct) szobánál.
         // Mások privát beszélgetéseihez a rendszeradmin sem fér hozzá.
+        // ---------- Szobatagság ----------
+
+        public async Task<Guid> GetRoomWorkspaceIdAsync(Guid roomId) =>
+            await _context.ChatRooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => (Guid?)r.WorkspaceId).FirstOrDefaultAsync()
+            ?? throw new KeyNotFoundException("A csevegőszoba nem található.");
+
+        private async Task<ChatRoom> ManageableRoomAsync(Guid callerId, Guid roomId, bool isSystemAdmin)
+        {
+            var room = await _context.ChatRooms.FirstOrDefaultAsync(r => r.Id == roomId)
+                ?? throw new KeyNotFoundException("A csevegőszoba nem található.");
+            if (room.Type == DirectRoomType)
+                throw new ArgumentException("Privát (1:1) beszélgetés tagjai nem módosíthatók.");
+            if (!isSystemAdmin && !await IsUserMemberOfRoomAsync(callerId, roomId))
+                throw new UnauthorizedAccessException("Csak a szoba tagjai kezelhetik a szoba tagságát.");
+            return room;
+        }
+
+        public async Task<ChatRoomDto> AddMembersAsync(Guid callerId, Guid roomId, List<Guid> userIds, bool isSystemAdmin = false)
+        {
+            var room = await ManageableRoomAsync(callerId, roomId, isSystemAdmin);
+            var existing = await _context.ChatRoomMembers.Where(m => m.RoomId == roomId).Select(m => m.UserId).ToListAsync();
+            var added = (userIds ?? new List<Guid>()).Where(id => id != Guid.Empty && !existing.Contains(id)).Distinct().ToList();
+            if (added.Count == 0)
+                throw new ArgumentException("Adj meg legalább egy új tagot.");
+
+            await EnsureUsersBelongToWorkspaceAsync(room.WorkspaceId, added);
+            foreach (var userId in added)
+                _context.ChatRoomMembers.Add(new ChatRoomMember { RoomId = roomId, UserId = userId, JoinedAt = DateTime.UtcNow, LastReadAt = DateTime.UtcNow });
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Csevegőszoba tagjai bővítve. RoomId: {RoomId}, Új tagok: {Added}, Hívó: {CallerId}",
+                roomId, string.Join(",", added), callerId);
+
+            await NotifyRoomAsync(roomId, "RoomMembersChanged", new { roomId, workspaceId = room.WorkspaceId });
+            return await ToRoomDtoAsync(room);
+        }
+
+        public async Task RemoveMemberAsync(Guid callerId, Guid roomId, Guid userId, bool isSystemAdmin = false)
+        {
+            var leaving = callerId == userId;
+            var room = leaving
+                ? await _context.ChatRooms.FirstOrDefaultAsync(r => r.Id == roomId) ?? throw new KeyNotFoundException("A csevegőszoba nem található.")
+                : await ManageableRoomAsync(callerId, roomId, isSystemAdmin);
+            if (room.Type == DirectRoomType)
+                throw new ArgumentException("Privát (1:1) beszélgetésből nem lehet kilépni.");
+
+            var membership = await _context.ChatRoomMembers.FirstOrDefaultAsync(m => m.RoomId == roomId && m.UserId == userId)
+                ?? throw new KeyNotFoundException(leaving ? "Nem vagy tagja ennek a szobának." : "A felhasználó nem tagja a szobának.");
+
+            _context.ChatRoomMembers.Remove(membership);
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Csevegőszoba tag eltávolítva. RoomId: {RoomId}, UserId: {UserId}, Kilépés: {Leaving}, Hívó: {CallerId}",
+                roomId, userId, leaving, callerId);
+
+            // A kézbesítés minden küldéskor az adatbázisból olvassa a címzetteket, így az eltávolított tag azonnal
+            // nem kap több üzenetet; ezek az események csak a felületeket frissítik.
+            await NotifyRoomAsync(roomId, "RoomMembersChanged", new { roomId, workspaceId = room.WorkspaceId });
+            try
+            {
+                await _hub.Clients.User(userId.ToString()).SendAsync("RemovedFromRoom", new { roomId, workspaceId = room.WorkspaceId });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "SignalR értesítés sikertelen. RoomId: {RoomId}, Esemény: RemovedFromRoom", roomId);
+            }
+        }
+
         public async Task<bool> IsUserMemberOfRoomAsync(Guid userId, Guid roomId)
         {
             if (await _context.ChatRoomMembers.AnyAsync(m => m.UserId == userId && m.RoomId == roomId))

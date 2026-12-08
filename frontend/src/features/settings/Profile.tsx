@@ -1,19 +1,20 @@
-import { useEffect, useState, type DragEvent, type FormEvent } from 'react'
+import { useState, type DragEvent, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ImagePlus, Moon, ShieldCheck, Sun, UserRound } from 'lucide-react'
 import { GLOBAL_ROLE, type UserResponseDto } from '../../api/authTypes'
-import { profileQueryKey, userApi } from '../../api/users'
+import { AVATAR_MAX_BYTES, AVATAR_TYPES, isUploadedAvatar, profileQueryKey, userApi } from '../../api/users'
 import { useMe, useProfile } from '../../lib/data'
 import { cn, fmtDate } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Avatar, Badge, Button, ErrorState, FormError, Input, PageHeader, ProfileBio, SectionTitle, Segmented, Skeleton, Textarea } from '../../components/ui/core'
-import { useToast } from '../../components/ui/overlay'
+import { useConfirm, useToast } from '../../components/ui/overlay'
 import { PasswordMeter } from '../auth/components'
 import * as check from '../auth/validation'
 import { LanguageSelect } from '../../components/LanguagePicker'
 import { useTheme } from '../../lib/theme'
 import { TwoFactorSettings } from './TwoFactorSettings'
+import { ActiveDevices, DeleteAccount } from './AccountSecurity'
 import { tr, useLanguage } from '../../i18n'
 
 /** Shows the profile picture, falling back to initials when there is none or it fails to load. */
@@ -26,43 +27,56 @@ function Picture({ url, name, hue }: { url: string | null; name: string; hue: nu
 
 const BIO_MAX = 500
 
-/** Picks an image and previews it in the browser. Nothing is uploaded: the backend has no avatar storage yet. */
-function AvatarPreview() {
+/** Uploads a profile picture (PNG, JPEG, WebP or GIF up to 2 MB) and shows it right away. */
+function AvatarUpload({ profile }: { profile: UserResponseDto }) {
   useLanguage()
-  const [preview, setPreview] = useState<{ name: string; url: string } | null>(null)
+  const client = useQueryClient()
+  const toast = useToast()
+  const confirm = useConfirm()
   const [error, setError] = useState('')
   const [over, setOver] = useState(false)
-  // Releases the previous object URL when the picture changes and when the form goes away.
-  useEffect(() => {
-    if (!preview) return
-    return () => URL.revokeObjectURL(preview.url)
-  }, [preview])
+  const setAvatar = (avatarUrl: string | null) =>
+    client.setQueryData<UserResponseDto>(profileQueryKey, (old) => old && { ...old, avatarUrl })
+  const upload = useMutation({
+    mutationFn: (file: File) => userApi.uploadAvatar(file),
+    onSuccess: ({ avatarUrl }) => { setAvatar(avatarUrl); toast(tr('Profile picture updated')); void client.invalidateQueries() },
+    onError: (e: Error) => setError(e.message),
+  })
+  const remove = useMutation({
+    mutationFn: () => userApi.deleteAvatar(),
+    onSuccess: () => { setAvatar(null); toast(tr('Profile picture removed')); void client.invalidateQueries() },
+    onError: (e: Error) => toast(e.message, 'error'),
+  })
 
   const pick = (picked: File | undefined) => {
-    if (!picked) return
-    if (!picked.type.startsWith('image/')) { setError(tr('Choose an image file.')); return }
+    if (!picked || upload.isPending) return
+    if (!AVATAR_TYPES.includes(picked.type)) { setError(tr('Choose a PNG, JPEG, WebP or GIF image.')); return }
+    if (picked.size > AVATAR_MAX_BYTES) { setError(tr('The picture can be at most 2 MB.')); return }
     setError('')
-    setPreview({ name: picked.name, url: URL.createObjectURL(picked) })
+    upload.mutate(picked)
   }
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files[0]) }
+  const uploaded = isUploadedAvatar(profile.avatarUrl)
 
   return (
     <div>
-      <p className="label mb-1.5">{tr('Avatar image')}</p>
+      <p className="label mb-1.5">{tr('Profile picture')}</p>
       <label
-        className={cn('flex cursor-pointer items-center gap-4 rounded-[var(--r-ctl)] border border-dashed border-line bg-bg p-4 transition focus-within:ring-2 focus-within:ring-accent hover:bg-sand', over && 'bg-sand')}
+        className={cn('flex cursor-pointer items-center gap-4 rounded-[var(--r-ctl)] border border-dashed border-line bg-bg p-4 transition focus-within:ring-2 focus-within:ring-accent hover:bg-sand', over && 'bg-sand', upload.isPending && 'pointer-events-none opacity-70')}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}
       >
-        {preview
-          ? <img src={preview.url} alt={tr('Avatar preview')} className="size-16 shrink-0 rounded-full border border-line object-cover" onError={() => { setPreview(null); setError(tr('That image couldn’t be read.')) }} />
-          : <span className="flex size-16 shrink-0 items-center justify-center rounded-full border border-line bg-sand text-muted"><ImagePlus size={20} /></span>}
+        <span className="flex size-16 shrink-0 items-center justify-center rounded-full border border-line bg-sand text-muted"><ImagePlus size={20} /></span>
         <span className="min-w-0 text-sm">
-          <span className="block truncate font-medium">{preview?.name ?? tr('Drop an image here or click to choose')}</span>
-          <span className="block text-xs text-muted">{tr('Preview only: the image is not uploaded or saved yet.')}</span>
+          <span className="block font-medium">{upload.isPending ? tr('Uploading…') : tr('Drop an image here or click to choose')}</span>
+          <span className="block text-xs text-muted">{tr('PNG, JPEG, WebP or GIF, up to 2 MB. It doesn’t count towards any workspace’s storage.')}</span>
         </span>
-        <input type="file" accept="image/*" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+        <input type="file" accept={AVATAR_TYPES.join(',')} className="sr-only" disabled={upload.isPending} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
       </label>
-      {preview && <button type="button" className="link mt-1.5 text-xs" onClick={() => setPreview(null)}>{tr('Remove preview')}</button>}
+      {uploaded && (
+        <button type="button" className="link mt-1.5 text-xs" disabled={remove.isPending} onClick={async () => {
+          if (await confirm({ title: tr('Remove profile picture?'), message: tr('Your initials are shown instead.'), confirmLabel: tr('Remove'), danger: true })) remove.mutate()
+        }}>{tr('Remove uploaded picture')}</button>
+      )}
       {error && <p className="mt-1.5 text-xs text-danger" role="alert">{error}</p>}
     </div>
   )
@@ -73,19 +87,22 @@ function Details({ profile }: { profile: UserResponseDto }) {
   const client = useQueryClient()
   const toast = useToast()
   const hue = useMe()?.hue ?? 30
-  const [form, setForm] = useState({ name: profile.name, avatarUrl: profile.avatarUrl ?? '', bio: profile.bio ?? '' })
-  const dirty = form.name.trim() !== profile.name || form.avatarUrl.trim() !== (profile.avatarUrl ?? '') || form.bio.trim() !== (profile.bio ?? '')
+  // An uploaded picture isn't an address to edit: the field stays empty and saving keeps the picture.
+  const linked = (url: string | null) => (isUploadedAvatar(url) ? '' : url ?? '')
+  const [form, setForm] = useState({ name: profile.name, avatarUrl: linked(profile.avatarUrl), bio: profile.bio ?? '' })
+  const dirty = form.name.trim() !== profile.name || form.avatarUrl.trim() !== linked(profile.avatarUrl) || form.bio.trim() !== (profile.bio ?? '')
   const save = useMutation({
     mutationFn: async () => {
       const name = form.name.trim()
       const avatarUrl = form.avatarUrl.trim()
       check.assertValid(check.displayName(name), check.avatarUrl(avatarUrl))
-      // The backend rejects an empty string as a URL; null removes the picture.
-      return userApi.updateMe({ name, avatarURL: avatarUrl || null, bio: form.bio.trim() })
+      // The backend rejects an empty string as a URL; null removes a linked picture.
+      const kept = isUploadedAvatar(profile.avatarUrl) ? profile.avatarUrl : null
+      return userApi.updateMe({ name, avatarURL: avatarUrl || kept, bio: form.bio.trim() })
     },
     onSuccess: ({ name, avatarUrl, bio, updatedAt }) => {
       client.setQueryData<UserResponseDto>(profileQueryKey, (old) => old && { ...old, name, avatarUrl, bio, updatedAt })
-      setForm({ name, avatarUrl: avatarUrl ?? '', bio: bio ?? '' })
+      setForm({ name, avatarUrl: linked(avatarUrl), bio: bio ?? '' })
       toast(tr('Profile saved'))
     },
   })
@@ -105,7 +122,7 @@ function Details({ profile }: { profile: UserResponseDto }) {
         <Textarea label={tr('Bio')} rows={4} maxLength={BIO_MAX} placeholder={tr('A few words about you')} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
         <p className="mt-1 text-end text-xs text-muted">{form.bio.length}/{BIO_MAX}</p>
       </div>
-      <div className="mt-4"><AvatarPreview /></div>
+      <div className="mt-4"><AvatarUpload profile={profile} /></div>
       <div className="mt-4"><Input label={tr('Picture address (optional)')} type="url" placeholder="https://…" value={form.avatarUrl} onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })} /></div>
       <div className="mt-4"><FormError error={save.error} /></div>
       <div className="mt-4 flex justify-end"><Button type="submit" variant="primary" disabled={!dirty} loading={save.isPending}>{tr('Save changes')}</Button></div>
@@ -178,8 +195,9 @@ export function Profile() {
       {query.data ? (
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial="hidden" animate="show" exit="exit" variants={MOTION.page} className="space-y-4">
-            {tab === 'profile' && <><Details profile={query.data} /><Appearance /></>}
-            {tab === 'security' && <><TwoFactorSettings profile={query.data} /><Password /></>}
+            {/* A new uploaded picture resets the form, so a stale picture address can't overwrite it. */}
+            {tab === 'profile' && <><Details key={query.data.avatarUrl ?? ''} profile={query.data} /><Appearance /></>}
+            {tab === 'security' && <><TwoFactorSettings profile={query.data} /><Password /><ActiveDevices /><DeleteAccount profile={query.data} /></>}
           </motion.div>
         </AnimatePresence>
       ) : query.isError ? <ErrorState error={query.error} retry={() => void query.refetch()} />

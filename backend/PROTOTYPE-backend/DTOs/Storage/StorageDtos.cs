@@ -14,7 +14,6 @@ namespace PROTOTYPE_backend.DTOs.Storage
         Guid? ProjectId,
         Guid? ParentId,
         [Required] IFormFile File,
-        List<string>? Labels,
         [Required] Guid UserId,
         List<Guid>? RoleIds = null
     );
@@ -45,7 +44,6 @@ public record SetNodeRolesDto(List<Guid>? RoleIds);
         string? MimeType,
         ulong? SizeBytes,
         DateTime? CreatedAt,
-        List<string> Labels,
         Guid? ParentId,
         List<Guid>? RoleIds = null,
         Guid? ProjectId = null,

@@ -88,7 +88,6 @@ public partial class StorageNode
 
     public virtual Project? Project { get; set; }
 
-    public virtual ICollection<StorageNodeLabel> StorageNodeLabels { get; set; } = new List<StorageNodeLabel>();
 
     public virtual AppUser? UpdatedByNavigation { get; set; }
 

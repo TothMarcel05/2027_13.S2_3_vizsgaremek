@@ -26,6 +26,8 @@ export interface RegisterDto {
 export interface LoginDto {
   email: string
   password: string
+  /** This browser's stable id: signing in again replaces only this device's session. */
+  deviceId?: string
 }
 
 export interface AuthResponseDto {
@@ -45,6 +47,7 @@ export interface TwoFactorLoginDto {
   twoFactorToken: string
   /** A 6-digit code or a recovery code; the same endpoint accepts both. */
   code: string
+  deviceId?: string
 }
 
 export interface TwoFactorSetupDto {
@@ -98,7 +101,8 @@ export interface UserModifyResponseDto {
 export interface UserPublicDto {
   userId: string
   name: string
-  email: string
+  /** Only shown to people who share a workspace with this user (and to system admins). */
+  email: string | null
   avatarUrl: string | null
   bio: string | null
 }
@@ -106,4 +110,21 @@ export interface UserPublicDto {
 export interface ChangePasswordRequestDto {
   currentPassword: string
   newPassword: string
+}
+
+/** GET /api/users/me/sessions: one signed-in device. */
+export interface MySessionDto {
+  sessionId: string
+  deviceInfo: string | null
+  ipAddress: string | null
+  createdAt: string | null
+  lastActiveAt: string | null
+  expiresAt: string
+  isCurrent: boolean
+}
+
+/** DELETE /api/users/me: the password, plus a second-factor code when 2FA is on. */
+export interface DeleteAccountRequestDto {
+  password: string
+  code?: string
 }

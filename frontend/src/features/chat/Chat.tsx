@@ -88,6 +88,9 @@ function ChatWorkspace() {
     },
     // Not filtered by workspace: a conversation with a system admin is listed in every workspace.
     onRoom: () => reloadRooms(),
+    onRemoved: ({ roomId }) => {
+      if (selected === roomId) setSelected(null)
+    },
     onResync: () => {
       reloadRooms()
       void historyRef.current?.history.refresh()
@@ -128,6 +131,8 @@ function ChatWorkspace() {
   // nothing is selected: a room just opened may not be in the list yet.
   const fallback = rooms[0]?.id
   if (selected === null && fallback) setSelected(fallback)
+  // The open room is gone from a fresh list (the user left it or was removed): fall back to another.
+  if (selected && selected !== linked && query.data && !query.isFetching && !query.data.some((r) => r.id === selected)) setSelected(null)
 
   const opened = (room: ChatRoom) => {
     client.setQueryData<ChatRoom[]>(listKey, (list = []) => (list.some((r) => r.id === room.id) ? list : [...list, room]))

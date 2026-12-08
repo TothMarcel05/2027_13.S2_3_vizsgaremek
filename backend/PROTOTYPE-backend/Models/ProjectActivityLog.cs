@@ -16,6 +16,11 @@ public partial class ProjectActivityLog
     /// <summary>
     /// Érintett task
     /// </summary>
+    /// <summary>
+    /// Érintett projekt (projektszintű eseményeknél is)
+    /// </summary>
+    public Guid? ProjectId { get; set; }
+
     public Guid? TaskId { get; set; }
 
     /// <summary>
@@ -38,7 +43,9 @@ public partial class ProjectActivityLog
     /// </summary>
     public DateTime? CreatedAt { get; set; }
 
-    public virtual ProjectTask? Task { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public virtual Project? Project { get; set; }
 
-    public virtual AppUser? User { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public virtual ProjectTask? Task { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public virtual AppUser? User { get; set; }
 }

@@ -14,12 +14,14 @@ namespace PROTOTYPE_backend.Services.SoftDelete
     {
         private readonly AppDbContext _context;
         private readonly ILogger<SoftDeleteService> _logger;
-        private const int RetentionDays = 30;
+        public const int RetentionDays = 30;
+        private readonly PROTOTYPE_backend.Services.Users.IAvatarStorage _avatars;
 
-        public SoftDeleteService(AppDbContext context, ILogger<SoftDeleteService> logger)
+        public SoftDeleteService(AppDbContext context, ILogger<SoftDeleteService> logger, PROTOTYPE_backend.Services.Users.IAvatarStorage avatars)
         {
             _context = context;
             _logger = logger;
+            _avatars = avatars;
         }
 
         public async Task<bool> SoftDeleteAsync(SoftDeleteRequestDto dto)
@@ -170,29 +172,63 @@ namespace PROTOTYPE_backend.Services.SoftDelete
 
             return true;
         }
+        /// <summary>
+        /// A megőrzési időn (30 nap) túl lévő lomtárelemek végleges törlése. Szabályok (lásd SoftDeleteCascadeTests):
+        ///  - Munkaterület: a sor törlődik; az adatbázis kaszkádolja a projekteket, feladatokat, tárhelyelemeket,
+        ///    csevegőszobákat, naptáreseményeket és tagságokat. A fizikai fájlok is törlődnek a lemezről.
+        ///  - Projekt: a sor törlődik a feladataival, kommentjeivel, naplójával, tárhelyelemeivel és szobáival együtt.
+        ///  - Tárhelyelem: a sor és minden leszármazottja törlődik (fájlokkal együtt).
+        ///  - Felhasználó: a sor megmarad (a szerzőség miatt), de anonimizálódik: az e-mail cím felszabadul,
+        ///    a név, profilkép, bemutatkozás, 2FA adatok törlődnek, és megszűnnek a tagságai és munkamenetei.
+        /// </summary>
         public async Task<int> HardDeleteExpiredItemsAsync()
         {
             var cutoffDate = DateTime.UtcNow.AddDays(-RetentionDays);
+
+            var expiredWorkspaces = await _context.Workspaces
+                .Where(w => w.DeletedAt != null && w.DeletedAt <= cutoffDate)
+                .ToListAsync();
+            var expiredWorkspaceIds = expiredWorkspaces.Select(w => w.Id).ToHashSet();
+
+            // Egy lejárt munkaterület projektjei a munkaterülettel együtt (kaszkád) törlődnek.
+            var expiredProjects = await _context.Projects
+                .Where(p => p.DeletedAt != null && p.DeletedAt <= cutoffDate)
+                .ToListAsync();
+            expiredProjects = expiredProjects.Where(p => !expiredWorkspaceIds.Contains(p.WorkspaceId)).ToList();
+            var expiredProjectIds = expiredProjects.Select(p => p.Id).ToHashSet();
 
             var expiredNodes = await _context.StorageNodes
                 .Where(n => n.DeletedAt != null && n.DeletedAt <= cutoffDate)
                 .ToListAsync();
 
-            if (expiredNodes.Count == 0)
-            {
-                _logger.LogDebug("Lejárt elemek végleges törlése lefutott: nem volt törölhető elem. CutoffDate: {CutoffDate}", cutoffDate);
-                return 0;
-            }
+            // A kaszkáddal eltűnő elemek fájljai is a lemezről: az érintett munkaterületek fáját bejárva.
+            var affectedWorkspaceIds = expiredWorkspaceIds
+                .Concat(expiredProjects.Select(p => p.WorkspaceId))
+                .Concat(expiredNodes.Select(n => n.WorkspaceId))
+                .ToHashSet();
+            var tree = affectedWorkspaceIds.Count == 0
+                ? new List<NodeRow>()
+                : await _context.StorageNodes.AsNoTracking()
+                    .Where(n => affectedWorkspaceIds.Contains(n.WorkspaceId))
+                    .Select(n => new NodeRow(n.Id, n.ParentId, n.WorkspaceId, n.ProjectId, n.Type, n.StoragePath))
+                    .ToListAsync();
 
-            // Fizikai fájlok törlése a lemezről a végleges adatbázis-törlés előtt
-            foreach (var node in expiredNodes.Where(n => n.Type == 2 && !string.IsNullOrEmpty(n.StoragePath)))
+            var doomed = new HashSet<Guid>(tree
+                .Where(n => expiredWorkspaceIds.Contains(n.WorkspaceId) || (n.ProjectId.HasValue && expiredProjectIds.Contains(n.ProjectId.Value)))
+                .Select(n => n.Id));
+            doomed.UnionWith(expiredNodes.Select(n => n.Id));
+            var children = tree.Where(n => n.ParentId.HasValue).ToLookup(n => n.ParentId!.Value);
+            var queue = new Queue<Guid>(doomed);
+            while (queue.Count > 0)
+                foreach (var child in children[queue.Dequeue()])
+                    if (doomed.Add(child.Id)) queue.Enqueue(child.Id);
+
+            var filesDeleted = 0;
+            foreach (var node in tree.Where(n => doomed.Contains(n.Id) && n.Type == 2 && !string.IsNullOrEmpty(n.StoragePath)))
             {
                 try
                 {
-                    if (File.Exists(node.StoragePath))
-                    {
-                        File.Delete(node.StoragePath);
-                    }
+                    if (File.Exists(node.StoragePath)) { File.Delete(node.StoragePath); filesDeleted++; }
                 }
                 catch (Exception ex)
                 {
@@ -201,27 +237,66 @@ namespace PROTOTYPE_backend.Services.SoftDelete
                 }
             }
 
-            _context.StorageNodes.RemoveRange(expiredNodes);
-
-            var expiredProjects = await _context.Projects
-                .Where(p => p.DeletedAt != null && p.DeletedAt <= cutoffDate)
-                .ToListAsync();
+            // Csak a legfelső szintű sorokat kell törölni; a többit az adatbázis kaszkádolja.
+            _context.StorageNodes.RemoveRange(expiredNodes.Where(n =>
+                !expiredWorkspaceIds.Contains(n.WorkspaceId) && !(n.ProjectId.HasValue && expiredProjectIds.Contains(n.ProjectId.Value))));
             _context.Projects.RemoveRange(expiredProjects);
-
-            var expiredWorkspaces = await _context.Workspaces
-                .Where(w => w.DeletedAt != null && w.DeletedAt <= cutoffDate)
-                .ToListAsync();
             _context.Workspaces.RemoveRange(expiredWorkspaces);
-
             var deletedCount = await _context.SaveChangesAsync();
 
-            _logger.LogInformation(
-                "Lejárt elemek végleges törlése (hard delete) befejeződött. Törölt rekordok száma: {DeletedCount}, CutoffDate: {CutoffDate}",
-                deletedCount, cutoffDate);
+            var anonymizedCount = await AnonymizeExpiredUsersAsync(cutoffDate);
 
-            return deletedCount;
+            if (deletedCount + anonymizedCount == 0)
+                _logger.LogDebug("Lejárt elemek végleges törlése lefutott: nem volt törölhető elem. CutoffDate: {CutoffDate}", cutoffDate);
+            else
+                _logger.LogInformation(
+                    "Lejárt elemek végleges törlése befejeződött. Törölt rekordok: {DeletedCount}, Törölt fájlok: {FilesDeleted}, Anonimizált fiókok: {AnonymizedCount}, CutoffDate: {CutoffDate}",
+                    deletedCount, filesDeleted, anonymizedCount, cutoffDate);
+
+            return deletedCount + anonymizedCount;
         }
 
+        private record NodeRow(Guid Id, Guid? ParentId, Guid WorkspaceId, Guid? ProjectId, sbyte Type, string? StoragePath);
+
+        /// <summary>Az anonimizált fiókok e-mail címe erre a (nem kézbesíthető) tartományra mutat.</summary>
+        public const string AnonymizedEmailDomain = "deleted.okligon.invalid";
+
+        private async Task<int> AnonymizeExpiredUsersAsync(DateTime cutoffDate)
+        {
+            var suffix = "@" + AnonymizedEmailDomain;
+            var users = await _context.AppUsers
+                .Where(u => u.DeletedAt != null && u.DeletedAt <= cutoffDate && !u.Email.EndsWith(suffix))
+                .ToListAsync();
+            if (users.Count == 0) return 0;
+
+            var ids = users.Select(u => u.Id).ToList();
+            foreach (var user in users)
+            {
+                user.Email = $"deleted-{user.Id:N}{suffix}";
+                user.Name = "Törölt felhasználó";
+                user.AvatarUrl = null;
+                user.Bio = null;
+                user.IsActive = false;
+                user.Is2faEnabled = false;
+                user.TwoFactorSecret = null;
+                user.TwoFactorRecoveryCodes = null;
+                // A régi jelszóval sem lehet többé belépni.
+                user.PasswordHash = BCrypt.Net.BCrypt.EnhancedHashPassword(Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+                user.UpdatedAt = DateTime.UtcNow;
+                _avatars.DeleteFiles(user.Id);
+            }
+
+            _context.WorkspaceMembers.RemoveRange(await _context.WorkspaceMembers.Where(m => ids.Contains(m.UserId)).ToListAsync());
+            _context.ProjectMembers.RemoveRange(await _context.ProjectMembers.Where(m => ids.Contains(m.UserId)).ToListAsync());
+            _context.ChatRoomMembers.RemoveRange(await _context.ChatRoomMembers.Where(m => ids.Contains(m.UserId)).ToListAsync());
+            _context.UserSessions.RemoveRange(await _context.UserSessions.Where(s => ids.Contains(s.UserId)).ToListAsync());
+            _context.PasswordResetTokens.RemoveRange(await _context.PasswordResetTokens.Where(t => ids.Contains(t.UserId)).ToListAsync());
+            _context.User2faCodes.RemoveRange(await _context.User2faCodes.Where(c => ids.Contains(c.UserId)).ToListAsync());
+            await _context.SaveChangesAsync();
+
+            _logger.LogWarning("Megőrzési időn túli fiókok anonimizálva. Darab: {Count}", users.Count);
+            return users.Count;
+        }
 
         public async Task<IEnumerable<DeletedItemDto>> GetDeletedItemsAsync(Guid userId)
         {

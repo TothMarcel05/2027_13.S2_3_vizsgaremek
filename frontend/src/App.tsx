@@ -25,6 +25,7 @@ import { Trash } from './features/trash/Trash'
 import { Profile } from './features/settings/Profile'
 import { WorkspaceSettings } from './features/settings/WorkspaceSettings'
 import { Admin } from './features/admin/Admin'
+import { InvitePage, pendingInvite } from './features/invitations/InvitePage'
 import { tr, useLanguage } from './i18n'
 
 const Loading = () => (
@@ -135,7 +136,12 @@ export function App() {
   }
   // Reached from an emailed link, signed in or not. Handled first so it stays mounted if the session ends.
   if (pathname === '/reset-password') return <ResetPassword />
+  if (pathname.startsWith('/invite/')) return <Routes><Route path="/invite/:token" element={<InvitePage />} /></Routes>
   if (session) {
+    // Back from signing in or registering via an invitation link.
+    const invite = pendingInvite.get()
+    // The invitation page forgets it once it's shown to a signed-in user.
+    if (invite) return <Navigate to={`/invite/${encodeURIComponent(invite)}`} replace />
     if (AUTH_PATHS.includes(pathname)) return <Navigate to="/" replace />
     return <Workspace signOut={signOut} />
   }

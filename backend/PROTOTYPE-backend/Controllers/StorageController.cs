@@ -42,7 +42,7 @@ namespace PROTOTYPE_backend.Controllers
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> GetNodes([FromQuery] Guid workspaceId, [FromQuery] string? tagFilter)
+        public async Task<IActionResult> GetNodes([FromQuery] Guid workspaceId)
         {
             if (workspaceId == Guid.Empty)
             {
@@ -51,7 +51,7 @@ namespace PROTOTYPE_backend.Controllers
 
             await _authorizationService.EnsurePermissionOnAsync(User, "storage.read", "Workspace", workspaceId);
 
-            var nodes = await _storageService.GetNodesByWorkspaceAsync(workspaceId, tagFilter, User.GetUserId(), User.IsSystemAdmin());
+            var nodes = await _storageService.GetNodesByWorkspaceAsync(workspaceId, User.GetUserId(), User.IsSystemAdmin());
             return Ok(nodes);
             
         }
@@ -85,6 +85,9 @@ namespace PROTOTYPE_backend.Controllers
         [HttpPost("upload")]
         [Authorize(Policy = "storage.write")]
         [Consumes("multipart/form-data")]
+        // 25 MB fájl + a multipart keret tartaléka; a pontos fájlméret-korlátot a StorageService ellenőrzi (400).
+        [RequestSizeLimit(StorageService.MaxUploadBytes + 1024 * 1024)]
+        [RequestFormLimits(MultipartBodyLengthLimit = StorageService.MaxUploadBytes + 1024 * 1024)]
         [ProducesResponseType(StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]

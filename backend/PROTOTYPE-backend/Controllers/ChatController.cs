@@ -170,6 +170,58 @@ namespace PROTOTYPE_backend.Controllers
             return NoContent();
         }
 
+        // 9. POST /api/chat/rooms/{roomId:guid}/members -> Tagok felvétele csoportos / projektszobába
+        //    (szobatag + chat.room.create a munkaterületen, vagy SystemAdmin; direct szobánál 400)
+        [HttpPost("rooms/{roomId:guid}/members")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> AddRoomMembers(Guid roomId, [FromBody] AddRoomMembersDto dto)
+        {
+            var isAdmin = await EnsureCanManageRoomAsync(roomId);
+            var room = await _chatService.AddMembersAsync(User.GetUserId(), roomId, dto.UserIds, isAdmin);
+            return Ok(room);
+        }
+
+        // 10. DELETE /api/chat/rooms/{roomId:guid}/members/{userId:guid} -> Tag eltávolítása (saját magad: kilépés)
+        [HttpDelete("rooms/{roomId:guid}/members/{userId:guid}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> RemoveRoomMember(Guid roomId, Guid userId)
+        {
+            var callerId = User.GetUserId();
+            var isAdmin = callerId == userId ? false : await EnsureCanManageRoomAsync(roomId);
+            await _chatService.RemoveMemberAsync(callerId, roomId, userId, isAdmin);
+            return NoContent();
+        }
+
+        // 11. POST /api/chat/rooms/{roomId:guid}/leave -> Kilépés egy csoportos / projektszobából
+        [HttpPost("rooms/{roomId:guid}/leave")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> LeaveRoom(Guid roomId)
+        {
+            var userId = User.GetUserId();
+            await _chatService.RemoveMemberAsync(userId, roomId, userId);
+            return NoContent();
+        }
+
+        // A szoba munkaterületén chat.room.create jogosultság kell (SystemAdmin kivétel). Igazat ad vissza SystemAdmin esetén.
+        private async Task<bool> EnsureCanManageRoomAsync(Guid roomId)
+        {
+            if (User.IsSystemAdmin()) return true;
+            var workspaceId = await _chatService.GetRoomWorkspaceIdAsync(roomId);
+            await _authorizationService.EnsurePermissionOnAsync(User, "chat.room.create", "Workspace", workspaceId);
+            return false;
+        }
+
         // 6. DELETE /api/chat/messages/{messageId:guid} -> Saját üzenet törlése ([Authorize])
         [HttpDelete("messages/{messageId:guid}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]

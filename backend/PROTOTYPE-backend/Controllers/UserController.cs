@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using PROTOTYPE_backend.DTOs.Users;
 using PROTOTYPE_backend.Extensions;
+using PROTOTYPE_backend.Services.Auth;
 using PROTOTYPE_backend.Services.Users;
 
 namespace PROTOTYPE_backend.Controllers
@@ -14,11 +15,15 @@ namespace PROTOTYPE_backend.Controllers
     public class UserController : ControllerBase
     {
         private readonly IUserService _userService;
+        private readonly IAuthService _authService;
+        private readonly IAvatarStorage _avatars;
         private readonly ILogger<UserController> _logger;
 
-        public UserController(IUserService userService, ILogger<UserController> logger)
+        public UserController(IUserService userService, IAuthService authService, IAvatarStorage avatars, ILogger<UserController> logger)
         {
             _userService = userService;
+            _authService = authService;
+            _avatars = avatars;
             _logger = logger;
         }
 
@@ -92,7 +97,7 @@ namespace PROTOTYPE_backend.Controllers
             }
 
             var userId = User.GetUserId();
-            var success = await _userService.ChangePasswordAsync(userId, dto);
+            var success = await _userService.ChangePasswordAsync(userId, dto, User.GetSessionId());
 
             if (!success)
             {
@@ -104,14 +109,25 @@ namespace PROTOTYPE_backend.Controllers
         }
 
         // 4. DELETE /api/users/me -> Saját fiók törlése (Soft delete)
+        // Törzs: { password, code? } — jelszó, és bekapcsolt 2FA esetén a második faktor kódja kötelező.
+        // Munkaterület-tulajdonos nem törölheti a fiókját (409), és törléskor minden munkamenete lezárul.
         [HttpDelete("me")]
         [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> DeleteCurrentUserAccount()
+        public async Task<IActionResult> DeleteCurrentUserAccount([FromBody] DeleteAccountRequestDto? dto)
         {
             var userId = User.GetUserId();
+
+            if (dto == null || string.IsNullOrWhiteSpace(dto.Password)
+                || !await _authService.VerifyPasswordAndSecondFactorAsync(userId, dto.Password, dto.Code))
+            {
+                return BadRequest(new { error = new { message = "Hibás jelszó vagy megerősítő kód.", code = "ERVENYTELEN_KERES" } });
+            }
+
             var result = await _userService.DeleteUserAccountAsync(userId);
 
             if (result == null)
@@ -137,7 +153,7 @@ namespace PROTOTYPE_backend.Controllers
                 return BadRequest(new { error = new { message = "Érvénytelen felhasználói azonosító.", code = "ERVENYTELEN_KERES" } });
             }
 
-            var publicProfile = await _userService.GetPublicProfileByIdAsync(id);
+            var publicProfile = await _userService.GetPublicProfileByIdAsync(id, User.GetUserId(), User.IsSystemAdmin());
 
             if (publicProfile == null)
             {
@@ -161,9 +177,85 @@ namespace PROTOTYPE_backend.Controllers
                 return BadRequest(new { error = new { message = "A keresési kifejezésnek legalább 2 karakterből kell állnia.", code = "ERVENYTELEN_KERES" } });
             }
 
-            var users = await _userService.SearchUsersAsync(q);
+            var users = await _userService.SearchUsersAsync(q, User.GetUserId(), User.IsSystemAdmin());
             return Ok(users);
             
+        }
+
+        // 7. GET /api/users/me/sessions -> Saját aktív munkamenetek ("Aktív eszközök")
+        [HttpGet("me/sessions")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> GetMySessions()
+        {
+            return Ok(await _userService.GetMySessionsAsync(User.GetUserId(), User.GetSessionId()));
+        }
+
+        // 8. DELETE /api/users/me/sessions/{id} -> Egy saját munkamenet (eszköz) kijelentkeztetése
+        [HttpDelete("me/sessions/{sessionId:guid}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> RevokeMySession(Guid sessionId)
+        {
+            await _userService.RevokeMySessionAsync(User.GetUserId(), sessionId);
+            return NoContent();
+        }
+
+        // 9. DELETE /api/users/me/sessions -> Minden más eszköz kijelentkeztetése (a jelenlegi megmarad)
+        [HttpDelete("me/sessions")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> RevokeOtherSessions()
+        {
+            var revoked = await _userService.RevokeOtherSessionsAsync(User.GetUserId(), User.GetSessionId());
+            return Ok(new { revoked });
+        }
+
+        // 10. POST /api/users/me/2fa-code -> E-mailes 2FA esetén megerősítő kód küldése (pl. fióktörléshez)
+        [HttpPost("me/2fa-code")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> SendSecondFactorCode()
+        {
+            await _authService.SendSecondFactorCodeAsync(User.GetUserId());
+            return NoContent();
+        }
+
+        // 11. POST /api/users/me/avatar -> Profilkép feltöltése (PNG/JPEG/WebP/GIF, max. 2 MB, a tárhelykvótán kívül)
+        [HttpPost("me/avatar")]
+        [RequestSizeLimit(AvatarStorage.MaxBytes + 64 * 1024)]
+        [RequestFormLimits(MultipartBodyLengthLimit = AvatarStorage.MaxBytes + 64 * 1024)]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> UploadAvatar(IFormFile file)
+        {
+            var url = await _avatars.SaveAsync(User.GetUserId(), file);
+            return Ok(new { avatarUrl = url });
+        }
+
+        // 12. DELETE /api/users/me/avatar -> Feltöltött profilkép törlése
+        [HttpDelete("me/avatar")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> DeleteAvatar()
+        {
+            await _avatars.RemoveAsync(User.GetUserId());
+            return NoContent();
+        }
+
+        // 13. GET /api/users/{id}/avatar -> Feltöltött profilkép (névtelenül is elérhető, hogy <img> címként működjön)
+        [HttpGet("{id:guid}/avatar")]
+        [AllowAnonymous]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public IActionResult GetAvatar(Guid id)
+        {
+            var found = _avatars.Find(id) ?? throw new KeyNotFoundException("A profilkép nem található.");
+            Response.Headers.CacheControl = "public, max-age=86400";
+            return PhysicalFile(found.Path, found.ContentType);
         }
     }
 }

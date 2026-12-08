@@ -15,7 +15,7 @@ namespace PROTOTYPE_backend.Services.Storage
             IReadOnlyCollection<Guid>? roleIds = null, bool isSystemAdmin = false);
         Task<(Stream FileStream, string ContentType, string FileName)?> GetFileStreamAsync(Guid nodeId);
 
-        Task<IEnumerable<StorageNodeResponseDto>> GetNodesByWorkspaceAsync(Guid workspaceId, string? tagFilter, Guid? viewerId = null, bool isSystemAdmin = false);
+        Task<IEnumerable<StorageNodeResponseDto>> GetNodesByWorkspaceAsync(Guid workspaceId, Guid? viewerId = null, bool isSystemAdmin = false);
 
         Task EnsureNodeVisibleAsync(Guid nodeId, Guid viewerId, bool isSystemAdmin);
         Task<IReadOnlyList<StorageRoleDto>> GetVisibilityRolesAsync(Guid? workspaceId);

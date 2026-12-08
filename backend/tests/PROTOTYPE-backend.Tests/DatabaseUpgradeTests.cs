@@ -133,4 +133,65 @@ public class DatabaseUpgradeTests : IAsyncLifetime
         Assert.Equal("MOBV2", upgraded[SeedProject].Code);
         Assert.Equal("#5C8A72", upgraded[SeedProject].Color);
     }
+    private async Task<object?> ScalarAsync(string sql)
+    {
+        await using var conn = new MySqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new MySqlCommand(sql, conn);
+        return await cmd.ExecuteScalarAsync();
+    }
+
+    [Fact]
+    public async Task MissingAuthHardeningColumns_AreAdded_AndLoginStateReadsAgain()
+    {
+        await ExecuteAsync(@"DROP INDEX idx_session_prev_hash ON user_session;
+            ALTER TABLE user_session DROP COLUMN previous_token_hash;
+            ALTER TABLE app_user DROP COLUMN failed_login_count, DROP COLUMN lockout_until;");
+
+        await RunInitializerAsync();
+
+        using var scope = _services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var users = await db.AppUsers.AsNoTracking().ToListAsync();
+        Assert.NotEmpty(users);
+        Assert.All(users, u => { Assert.Equal(0, u.FailedLoginCount); Assert.Null(u.LockoutUntil); });
+        _ = await db.UserSessions.AsNoTracking().Select(s => s.PreviousTokenHash).ToListAsync();
+
+        // A következő indulás már nem módosít semmit.
+        await RunInitializerAsync();
+    }
+
+    [Fact]
+    public async Task OldActivityLogAndLabelTables_AreUpgraded_KeepingTheHistory()
+    {
+        // A címketáblák és a project_id előtti napló, ahol a feladat törlése a naplót is törölte.
+        await ExecuteAsync(@"CREATE TABLE project_label (id CHAR(36) PRIMARY KEY, name VARCHAR(50) NOT NULL);
+            CREATE TABLE storage_node_label (node_id CHAR(36) NOT NULL, label VARCHAR(50) NOT NULL);
+            CREATE INDEX fk_comment_task ON project_comment(task_id);
+            DROP INDEX idx_comment_task_time ON project_comment;
+            ALTER TABLE project_activity_log DROP FOREIGN KEY fk_act_project;
+            DROP INDEX idx_activity_project_time ON project_activity_log;
+            ALTER TABLE project_activity_log DROP COLUMN project_id;
+            ALTER TABLE project_activity_log DROP FOREIGN KEY fk_act_task;
+            ALTER TABLE project_activity_log ADD CONSTRAINT fk_act_task FOREIGN KEY (task_id) REFERENCES project_task(id) ON DELETE CASCADE;");
+        var taskBound = Convert.ToInt64(await ScalarAsync("SELECT COUNT(*) FROM project_activity_log WHERE task_id IS NOT NULL;"));
+        Assert.True(taskBound > 0, "A seedben nincs feladathoz kötött naplóbejegyzés.");
+
+        await RunInitializerAsync();
+
+        Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('project_label', 'project_task_label', 'storage_node_label');")));
+        Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(
+            "SELECT COUNT(*) FROM project_activity_log WHERE task_id IS NOT NULL AND project_id IS NULL;")));
+        Assert.Equal("SET NULL", await ScalarAsync(
+            "SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'fk_act_task';"));
+
+        using (var scope = _services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(taskBound, await db.ProjectActivityLogs.LongCountAsync(a => a.ProjectId != null));
+        }
+
+        await RunInitializerAsync();
+    }
 }
