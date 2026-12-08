@@ -22,7 +22,10 @@ namespace PROTOTYPE_backend.Services.Token
             _logger = logger;
         }
 
-        public string GenerateGlobalToken(AppUser user)
+        /// <summary>A munkamenet azonosítója ("sid" claim): ebből tudjuk, melyik a hívó saját munkamenete.</summary>
+        public const string SessionClaim = "sid";
+
+        public string GenerateGlobalToken(AppUser user, Guid? sessionId = null)
         {
             var jti = Guid.NewGuid().ToString();
             List<Claim> claims = [
@@ -31,6 +34,7 @@ namespace PROTOTYPE_backend.Services.Token
                 new(ClaimTypes.Role, user.GlobalRole.ToString()),
                 new(JwtRegisteredClaimNames.Jti, jti)
             ];
+            if (sessionId != null) claims.Add(new Claim(SessionClaim, sessionId.Value.ToString()));
 
             _logger.LogInformation("Globális JWT token generálva. UserId: {UserId}, Jti: {Jti}", user.Id, jti);
 
@@ -40,7 +44,8 @@ namespace PROTOTYPE_backend.Services.Token
         public string GenerateWorkspaceToken(
             AppUser user,
             Guid workspaceId,
-            Dictionary<string, List<string>> allRolesNPermissions)
+            Dictionary<string, List<string>> allRolesNPermissions,
+            Guid? sessionId = null)
         {
             var jti = Guid.NewGuid().ToString();
             List<Claim> claims = [
@@ -50,6 +55,7 @@ namespace PROTOTYPE_backend.Services.Token
                 new("active_workspace_id", workspaceId.ToString()),
                 new(JwtRegisteredClaimNames.Jti, jti)
             ];
+            if (sessionId != null) claims.Add(new Claim(SessionClaim, sessionId.Value.ToString()));
 
             string serializedPermissions = JsonSerializer.Serialize(allRolesNPermissions);
             claims.Add(new Claim("all_roles_permissions", serializedPermissions));
@@ -107,6 +113,14 @@ namespace PROTOTYPE_backend.Services.Token
             }
         }
 
+        /// <summary>
+        /// Rövid életű, állapotmentes hozzáférési token (JwtSettings:ExpiryInMinutes, alapból 10 perc, +30 mp óraeltérés).
+        /// Elfogadott kockázat: a hozzáférési tokent a szerver nem ellenőrzi kérésenként a munkamenettel szemben, ezért
+        /// kijelentkezés, jelszócsere, munkamenet-visszavonás, felfüggesztés vagy tagság megszűnése után a már kiadott
+        /// token legfeljebb a lejáratáig (~10 perc) még érvényes. A frissítő token (refresh) viszont azonnal érvénytelenné
+        /// válik, így új hozzáférési token már nem kérhető. A munkaterület-adatokhoz minden kérés az adatbázisban is
+        /// ellenőrzi a tagságot, így a kizárt tag ott nem fér hozzá akkor sem, ha a tokenje még nem járt le.
+        /// </summary>
         private string BuildJwt(IEnumerable<Claim> claims, string? audienceSuffix = null, double? expiryMinutes = null)
         {
             var jwtSettings = _configuration.GetSection("JwtSettings");

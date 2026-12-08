@@ -44,6 +44,8 @@ export const mockWorkspaceService: WorkspaceService = {
   deleteRole: (id, roleId) => http.delete<void>(`/workspaces/${id}/roles/${roleId}`),
   setRole: (id, userId, roleId) => http.patch<void>(`/workspaces/${id}/members/${userId}`, { role: asRole(roleId) }),
   removeMember: (id, userId) => http.delete<void>(`/workspaces/${id}/members/${userId}`),
+  leave: (id) => http.post<void>(`/workspaces/${id}/leave`),
+  transferOwnership: (id, userId) => http.post<void>(`/workspaces/${id}/transfer-ownership`, { userId }),
 
   async invitations(id) {
     const rows = await http.get<Invitation[]>(`/workspaces/${id}/invitations`)

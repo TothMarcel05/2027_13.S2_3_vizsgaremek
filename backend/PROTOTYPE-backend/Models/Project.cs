@@ -74,9 +74,10 @@ public partial class Project
 
     public virtual AppUser? Owner { get; set; }
 
-    public virtual ICollection<ProjectLabel> ProjectLabels { get; set; } = new List<ProjectLabel>();
 
     public virtual ICollection<ProjectMember> ProjectMembers { get; set; } = new List<ProjectMember>();
+
+    [System.Text.Json.Serialization.JsonIgnore] public virtual ICollection<ProjectActivityLog> ProjectActivityLogs { get; set; } = new List<ProjectActivityLog>();
 
     public virtual ICollection<ProjectTask> ProjectTasks { get; set; } = new List<ProjectTask>();
 

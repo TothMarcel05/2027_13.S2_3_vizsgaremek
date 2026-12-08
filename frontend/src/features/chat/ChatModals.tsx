@@ -119,7 +119,7 @@ export function NewRoomModal({ onClose, onOpened }: ModalProps) {
       <div>
         <p className="label mb-1.5">{tr('Members')}{memberIds.length > 0 && ` (${memberIds.length})`}</p>
         <MemberPicker selected={memberIds} onToggle={toggle} multiple />
-        <p className="mt-1.5 text-xs text-muted">{tr('You’re added automatically. Members can’t be changed after the room is created.')}</p>
+        <p className="mt-1.5 text-xs text-muted">{tr('You’re added automatically. You can add or remove members later from the member list.')}</p>
       </div>
       <FormError error={create.error} />
     </Modal>

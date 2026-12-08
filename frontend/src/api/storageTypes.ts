@@ -14,7 +14,6 @@ export interface StorageNodeResponseDto {
   mimeType: string | null
   sizeBytes: number | null
   createdAt: string | null
-  labels: string[]
   parentId: string | null
   /** Roles that may see the node; empty means every member with `storage.read`. */
   roleIds: string[]

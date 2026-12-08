@@ -1,10 +1,9 @@
-/** Workspace settings, General tab: rename, delete and (demo mode only) ownership transfer. */
+/** Workspace settings, General tab: rename, ownership transfer, leaving and deleting the workspace. */
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Crown, Trash2 } from 'lucide-react'
+import { Crown, LogOut, Trash2 } from 'lucide-react'
 import { USE_MOCK } from '../../api/client'
-import { workspaceApi } from '../../api/services'
 import { workspaceKeys, workspaceService, type MemberRow, type WorkspaceAccess } from '../../api/workspaces'
 import type { ID, Workspace } from '../../api/types'
 import { useAction, useWorkspace } from '../../lib/data'
@@ -90,38 +89,72 @@ function DeleteWorkspace({ allowed }: { allowed: boolean }) {
   )
 }
 
-/** The backend's transfer endpoint isn't connected yet, so this renders in demo mode only. */
+/** `PUT /workspaces/{id}/owner`: the new owner gets the Owner role and the old owner becomes an admin. */
 function TransferOwnership({ members, myId }: { members: MemberRow[]; myId: ID | undefined }) {
   useLanguage()
   const { workspace } = useWorkspace()
   const [open, setOpen] = useState(false)
   const [heir, setHeir] = useState('')
   const [typed, setTyped] = useState('')
-  const isOwner = members.some((m) => m.userId === myId && m.roleId === 'owner')
-  const transfer = useAction(() => workspaceApi.transfer(workspace.id, heir), { success: tr('Ownership transferred'), onSuccess: () => { setOpen(false); setHeir(''); setTyped('') } })
+  const isOwner = !!myId && workspace.ownerId === myId
+  const close = () => { setOpen(false); setHeir(''); setTyped(''); transfer.reset() }
+  const transfer = useAction(() => workspaceService.transferOwnership(workspace.id, heir), { success: tr('Ownership transferred'), silentError: true, onSuccess: close })
   return (
     <section className="card danger-zone p-5">
       <SectionTitle title={tr('Transfer ownership')} />
       <p className="mb-3 text-sm text-muted">{tr('Hand this workspace to another member. You’ll become an admin.')}</p>
       <Button variant="outline" icon={<Crown size={15} />} disabled={!isOwner || members.length < 2} onClick={() => setOpen(true)}>{tr('Transfer ownership')}</Button>
       {!isOwner && <p className="mt-2 text-xs text-muted">{tr('Only the current owner can do this.')}</p>}
-      <Modal open={open} onClose={() => setOpen(false)} onSubmit={() => heir && typed === workspace.name && transfer.mutate()} title={tr('Transfer ownership')} description={tr('Only the new owner will be able to reverse this.')}
-        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>{tr('Cancel')}</Button><Button type="submit" variant="danger" disabled={!heir || typed !== workspace.name} loading={transfer.isPending}>{tr('Transfer ownership')}</Button></>}>
-        <Select label={tr('New owner')} value={heir} onChange={(e) => setHeir(e.target.value)}>
+      <Modal open={open} onClose={close} onSubmit={() => heir && typed === workspace.name && !transfer.isPending && transfer.mutate()} title={tr('Transfer ownership')} description={tr('Only the new owner will be able to reverse this.')}
+        footer={<><Button variant="ghost" onClick={close}>{tr('Cancel')}</Button><Button type="submit" variant="danger" disabled={!heir || typed !== workspace.name} loading={transfer.isPending}>{tr('Transfer ownership')}</Button></>}>
+        <Select label={tr('New owner')} value={heir} onChange={(e) => setHeir(e.target.value)} data-autofocus>
           <option value="">{tr('Choose a member…')}</option>
           {members.filter((m) => m.userId !== myId).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
         </Select>
         <Input label={tr('Type “{{name}}” to confirm', { name: workspace.name })} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <FormError error={transfer.error} />
       </Modal>
+    </section>
+  )
+}
+
+/** Anyone but the owner can leave; their project and chat memberships here go with it. */
+function LeaveWorkspace() {
+  useLanguage()
+  const { workspace } = useWorkspace()
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const confirm = useConfirm()
+  const leave = useMutation({
+    mutationFn: (id: ID) => workspaceService.leave(id),
+    // As with deleting: refetching everything would request the workspace that was just left.
+    onSuccess: (_, id) => {
+      toast(tr('You left the workspace'))
+      navigate('/')
+      client.setQueryData<Workspace[]>(workspaceKeys.list, (list) => list?.filter((w) => w.id !== id))
+      void client.invalidateQueries({ queryKey: workspaceKeys.list })
+    },
+    onError: (e: Error) => toast(e.message, 'error'),
+  })
+  return (
+    <section className="card danger-zone p-5">
+      <SectionTitle title={tr('Leave workspace')} />
+      <p className="mb-3 text-sm text-muted">{tr('You lose access to its projects, files and chat rooms. Someone will have to invite you again to come back.')}</p>
+      <Button variant="outline" icon={<LogOut size={15} />} loading={leave.isPending} onClick={async () => {
+        if (await confirm({ title: tr('Leave “{{name}}”?', { name: workspace.name }), message: tr('You lose access to its projects, files and chat rooms.'), confirmLabel: tr('Leave workspace'), danger: true })) leave.mutate(workspace.id)
+      }}>{tr('Leave workspace')}</Button>
     </section>
   )
 }
 
 export function GeneralSettings({ access, members, myId }: { access: WorkspaceAccess | undefined; members: MemberRow[]; myId: ID | undefined }) {
   useLanguage()
+  const { workspace } = useWorkspace()
   return (<>
     <RenameForm allowed={access?.rename === true} />
-    {USE_MOCK && <TransferOwnership members={members} myId={myId} />}
+    <TransferOwnership members={members} myId={myId} />
+    {!!myId && workspace.ownerId !== myId && <LeaveWorkspace />}
     <DeleteWorkspace allowed={access?.remove === true} />
   </>)
 }

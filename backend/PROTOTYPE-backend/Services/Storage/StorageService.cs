@@ -25,8 +25,17 @@ namespace PROTOTYPE_backend.Services.Storage
             _logger = logger;
         }
 
+        /// <summary>Egy feltöltött fájl legnagyobb mérete (25 MB), a munkaterület kvótájától függetlenül.</summary>
+        public const long MaxUploadBytes = 25L * 1024 * 1024;
+
         public async Task<StorageNodeResponseDto> UploadFileAsync(UploadFileDto dto, bool isSystemAdmin = false)
         {
+            if (dto.File.Length > MaxUploadBytes)
+            {
+                _logger.LogWarning("Fájlfeltöltés elutasítva: túl nagy fájl. UserId: {UserId}, Méret: {Size}", dto.UserId, dto.File.Length);
+                throw new ArgumentException("A fájl legfeljebb 25 MB lehet.");
+            }
+
             var workspace = await _context.Workspaces.FindAsync(dto.WorkspaceId);
             if (workspace == null)
             {
@@ -91,20 +100,6 @@ namespace PROTOTYPE_backend.Services.Storage
 
                 _context.StorageNodes.Add(node);
 
-                if (dto.Labels != null && dto.Labels.Any())
-                {
-                    foreach (var labelText in dto.Labels)
-                    {
-                        _context.StorageNodeLabels.Add(new StorageNodeLabel
-                        {
-                            Id = Guid.NewGuid(),
-                            NodeId = nodeId,
-                            Label = labelText,
-                            CreatedAt = DateTime.UtcNow
-                        });
-                    }
-                }
-
                 await _context.SaveChangesAsync();
 
                 _logger.LogInformation(
@@ -119,7 +114,6 @@ namespace PROTOTYPE_backend.Services.Storage
                     node.MimeType,
                     node.SizeBytes,
                     node.CreatedAt,
-                    dto.Labels ?? new List<string>(),
                     node.ParentId,
                     roles.Select(r => r.Id).ToList(),
                     node.ProjectId
@@ -187,7 +181,6 @@ namespace PROTOTYPE_backend.Services.Storage
                 null,
                 0,
                 folderNode.CreatedAt,
-                new List<string>(),
                 folderNode.ParentId,
                 roles.Select(r => r.Id).ToList(),
                 folderNode.ProjectId
@@ -253,7 +246,7 @@ namespace PROTOTYPE_backend.Services.Storage
             return (memoryStream, contentType, node.Name);
         }
 
-        public async Task<IEnumerable<StorageNodeResponseDto>> GetNodesByWorkspaceAsync(Guid workspaceId, string? tagFilter, Guid? viewerId = null, bool isSystemAdmin = false)
+        public async Task<IEnumerable<StorageNodeResponseDto>> GetNodesByWorkspaceAsync(Guid workspaceId, Guid? viewerId = null, bool isSystemAdmin = false)
         {
             // A felhasználói listázás biztosítja a "Projektek" gyökérmappát és a projektek hiányzó mappáit
             if (viewerId != null)
@@ -262,20 +255,13 @@ namespace PROTOTYPE_backend.Services.Storage
             var all = await _context.StorageNodes
                 .AsNoTracking()
                 .Where(n => n.WorkspaceId == workspaceId && n.DeletedAt == null)
-                .Include(n => n.StorageNodeLabels)
                 .Include(n => n.Roles)
                 .ToListAsync();
 
             var rootId = all.FirstOrDefault(ProjectFolders.IsRoot)?.Id;
             var visible = viewerId == null ? all : await FilterVisibleAsync(workspaceId, all, viewerId.Value, isSystemAdmin);
 
-            IEnumerable<StorageNode> nodes = visible;
-            if (!string.IsNullOrWhiteSpace(tagFilter))
-            {
-                nodes = nodes.Where(n => n.StorageNodeLabels.Any(l => string.Equals(l.Label, tagFilter, StringComparison.OrdinalIgnoreCase)));
-            }
-
-            return nodes.Select(n => ToDto(n, rootId)).ToList();
+            return visible.Select(n => ToDto(n, rootId)).ToList();
         }
 
         private static StorageNodeResponseDto ToDto(StorageNode n, Guid? rootId) => new(
@@ -286,7 +272,6 @@ namespace PROTOTYPE_backend.Services.Storage
             n.MimeType,
             n.SizeBytes,
             n.CreatedAt,
-            n.StorageNodeLabels.Select(l => l.Label).ToList(),
             n.ParentId,
             n.Roles.Select(r => r.Id).ToList(),
             n.ProjectId,
@@ -476,7 +461,7 @@ namespace PROTOTYPE_backend.Services.Storage
             await EnsureNodeVisibleAsync(folder.Id, viewerId, isSystemAdmin);
 
             var loaded = await _context.StorageNodes.AsNoTracking()
-                .Include(n => n.StorageNodeLabels).Include(n => n.Roles)
+                .Include(n => n.Roles)
                 .FirstAsync(n => n.Id == folder.Id);
             return ToDto(loaded, folder.ParentId);
         }

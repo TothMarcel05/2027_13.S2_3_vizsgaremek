@@ -1,4 +1,4 @@
-﻿using PROTOTYPE_backend.DTOs.Users;
+using PROTOTYPE_backend.DTOs.Users;
 
 namespace PROTOTYPE_backend.Services.Users
 {
@@ -10,10 +10,15 @@ namespace PROTOTYPE_backend.Services.Users
         Task<UserDeleteResponseDto?> DeleteUserAccountAsync(Guid userId);
 
         // Biztonsági műveletek
-        Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto);
+        Task<bool> ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto, Guid? currentSessionId = null);
+
+        // Saját munkamenetek
+        Task<List<MySessionDto>> GetMySessionsAsync(Guid userId, Guid? currentSessionId);
+        Task RevokeMySessionAsync(Guid userId, Guid sessionId);
+        Task<int> RevokeOtherSessionsAsync(Guid userId, Guid? currentSessionId);
 
         // Csapatmunka és keresés
-        Task<UserPublicDto?> GetPublicProfileByIdAsync(Guid targetUserId);
-        Task<IEnumerable<UserPublicDto>> SearchUsersAsync(string searchTerm);
+        Task<UserPublicDto?> GetPublicProfileByIdAsync(Guid targetUserId, Guid callerId, bool isSystemAdmin);
+        Task<IEnumerable<UserPublicDto>> SearchUsersAsync(string searchTerm, Guid callerId, bool isSystemAdmin);
     }
 }

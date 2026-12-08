@@ -19,5 +19,12 @@ namespace PROTOTYPE_backend.Services.Chat
         Task<ChatUnreadSummaryDto> GetUnreadSummaryAsync(Guid userId);
         Task MarkRoomAsReadAsync(Guid userId, Guid roomId);
         Task<ChatMessageDto> SendMessageAsync(Guid userId, Guid roomId, SendMessageDto dto);
+
+        // A szoba munkaterülete (404, ha nincs ilyen szoba)
+        Task<Guid> GetRoomWorkspaceIdAsync(Guid roomId);
+        // Munkaterület-tagok felvétele egy csoportos / projektszobába (a hívó a szoba tagja vagy SystemAdmin)
+        Task<ChatRoomDto> AddMembersAsync(Guid callerId, Guid roomId, List<Guid> userIds, bool isSystemAdmin = false);
+        // Tag eltávolítása; ha userId == callerId, kilépés a szobából
+        Task RemoveMemberAsync(Guid callerId, Guid roomId, Guid userId, bool isSystemAdmin = false);
     }
 }

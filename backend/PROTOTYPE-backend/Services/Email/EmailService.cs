@@ -45,6 +45,22 @@ namespace PROTOTYPE_backend.Services.Email
             await SendEmailAsync(toEmail, "Bejelentkezési biztonsági kód", htmlBody);
         }
 
+        public async Task SendInvitationEmailAsync(string toEmail, string inviterName, string targetName, string inviteLink)
+        {
+            var inviter = System.Net.WebUtility.HtmlEncode(inviterName);
+            var target = System.Net.WebUtility.HtmlEncode(targetName);
+            var link = System.Net.WebUtility.HtmlEncode(inviteLink);
+            var htmlBody =
+                $"<div style='font-family: Arial, sans-serif; max-width: 500px;'>" +
+                $"<h2>Meghívót kaptál az Okligonba</h2>" +
+                $"<p><strong>{inviter}</strong> meghívott ide: <strong>{target}</strong>.</p>" +
+                $"<p><a href='{link}'>Meghívó megnyitása</a></p>" +
+                $"<p style='color: #666; font-size: 13px;'>A meghívó 7 napig érvényes. Ha még nincs fiókod, ezzel az e-mail címmel regisztrálj.</p>" +
+                $"</div>";
+
+            await SendEmailAsync(toEmail, $"Meghívó: {targetName}", htmlBody);
+        }
+
         private async Task SendEmailAsync(string toEmail, string subject, string htmlBody)
         {
             var host = _config["Smtp:Host"];

@@ -16,8 +16,6 @@ import { tr } from '../i18n'
 export const workspaceApi = {
   dashboard: (id: T.ID) => http.get<T.DashboardData>(`/workspaces/${id}/dashboard`),
   members: (id: T.ID) => http.get<T.Member[]>(`/workspaces/${id}/members`),
-  /** Demo mode only. */
-  transfer: (id: T.ID, userId: T.ID) => http.post<void>(`/workspaces/${id}/transfer-ownership`, { userId }),
   myInvitations: () => http.get<T.Invitation[]>('/invitations/pending'),
   respondInvitation: (invId: T.ID, accept: boolean) =>
     http.post<void>(`/invitations/${invId}/${accept ? 'accept' : 'decline'}`),
@@ -219,7 +217,7 @@ export const chatApi = {
     return isSystemAdmin || permissions.includes('chat.room.create')
   },
 
-  /** Needs `chat.room.create`. The member list can't be changed afterwards. */
+  /** Needs `chat.room.create`. Members of group and project rooms can be changed later; direct rooms stay as they are. */
   async createRoom(workspaceId: T.ID, input: T.NewChatRoom): Promise<T.ChatRoom> {
     const body: T.CreateChatRoomDto = {
       workspaceId, name: input.name, type: CHAT_ROOM_TYPE[input.kind], isPrivate: input.isPrivate,
@@ -256,6 +254,18 @@ export const chatApi = {
   },
 
   markRead: (roomId: T.ID) => request<void>({ method: 'POST', path: `/chat/rooms/${roomId}/read` }),
+
+  /** Adds workspace members to a group or project room. Needs `chat.room.create` and room membership. */
+  async addMembers(workspaceId: T.ID, roomId: T.ID, userIds: T.ID[]): Promise<T.ChatRoom> {
+    return toChatRoom(await scoped<T.ChatRoomDto>(workspaceId, { method: 'POST', path: `/chat/rooms/${roomId}/members`, body: { userIds } }))
+  },
+
+  /** Takes someone out of a group or project room; they stop receiving its messages at once. */
+  removeMember: (workspaceId: T.ID, roomId: T.ID, userId: T.ID) =>
+    scoped<void>(workspaceId, { method: 'DELETE', path: `/chat/rooms/${roomId}/members/${userId}` }),
+
+  /** Leaves a group or project room. Direct conversations can't be left. */
+  leave: (roomId: T.ID) => request<void>({ method: 'POST', path: `/chat/rooms/${roomId}/leave` }),
 
   /** Only the sender may delete a message. */
   remove: (messageId: T.ID) => request<void>({ method: 'DELETE', path: `/chat/messages/${messageId}` }),

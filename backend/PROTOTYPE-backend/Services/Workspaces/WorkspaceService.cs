@@ -40,6 +40,8 @@ namespace PROTOTYPE_backend.Services.Workspaces
             return await _context.Workspaces
                 .AsNoTracking()
                 .Where(w => w.DeletedAt == null && (w.OwnerId == userId || w.WorkspaceMembers.Any(m => m.UserId == userId)))
+                // Stabil lapozás: azonos sorrend minden oldalon.
+                .OrderBy(w => w.CreatedAt).ThenBy(w => w.Id)
                 .Skip((page - 1) * limit)
                 .Take(limit)
                 .Select(w => new WorkspaceResponseDto(w.Id, w.Name, w.OwnerId))
@@ -156,6 +158,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
             if (role.HasValue) query = query.Where(p => p.RoleId == role.Value);
 
             return await query
+                .OrderBy(p => p.JoinedAt).ThenBy(p => p.UserId)
                 .Skip((page - 1) * limit)
                 .Take(limit)
                 .Select(p => new WorkspaceMemberResponseDto(p.WorkspaceId, p.UserId, p.User.Name, p.RoleId, p.JoinedAt, p.User.AvatarUrl, p.User.Bio))
@@ -204,7 +207,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
             return new WorkspaceProjectResponseDto(project.WorkspaceId, project.Id, project.Name, project.Status, project.Description, project.Deadline, project.Code, project.Color);
         }
 
-        public async Task<string> SwitchWorkspaceAsync(Guid userId, Guid workspaceId)
+        public async Task<string> SwitchWorkspaceAsync(Guid userId, Guid workspaceId, Guid? sessionId = null)
         {
             var user = await _context.AppUsers.FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null && u.IsActive == true);
             var workspaceExists = await _context.Workspaces.AnyAsync(w => w.Id == workspaceId && w.DeletedAt == null);
@@ -266,7 +269,7 @@ namespace PROTOTYPE_backend.Services.Workspaces
             _logger.LogDebug("Munkaterület token kiállítva. UserId: {UserId}, WorkspaceId: {WorkspaceId}, ProjektekSzáma: {ProjectCount}",
                 userId, workspaceId, rolesNPermissions.Count);
 
-            return _tokenService.GenerateWorkspaceToken(user, workspaceId, rolesNPermissions);
+            return _tokenService.GenerateWorkspaceToken(user, workspaceId, rolesNPermissions, sessionId);
         }
 
         public async Task<bool> DeleteWorkspaceAsync(Guid workspaceId)

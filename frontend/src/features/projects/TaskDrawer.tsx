@@ -12,6 +12,7 @@ import { Avatar, Badge, Button, EmptyState, ErrorState, Input, PRIORITY, Priorit
 import { Drawer, useConfirm, useToast } from '../../components/ui/overlay'
 import { projectKeys, tasksQuery, useProjectAccess, useTaskRoles, useWorkspacePeople } from './hooks'
 import { TaskRoleBadge, TaskRoleSelect } from './TaskRoleFields'
+import { TaskComments } from './TaskComments'
 import { tr, useLanguage } from '../../i18n'
 
 /**
@@ -145,6 +146,7 @@ function Body({ task }: { task: Task }) {
       <TaskRoleSelect projectId={task.projectId} value={task.assigneeRoleId} hasAssignee={!!task.assigneeId} disabled={!canEdit}
         onChange={(assigneeRoleId) => update.mutate({ assigneeRoleId })} />
       {people.error && <p className="text-xs text-muted">{tr('Members couldn’t be loaded. {{message}}', { message: people.error.message })}</p>}
+      <TaskComments task={task} />
     </div>
   )
 }

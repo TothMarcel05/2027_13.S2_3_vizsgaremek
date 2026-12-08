@@ -177,7 +177,7 @@ public class AdminController : ControllerBase
 
         var userAgent = Request.Headers.UserAgent.ToString();
         var deviceInfo = string.IsNullOrEmpty(userAgent) ? "Unknown Device" : userAgent;
-        var result = await _adminService.GetSessionsAsync(page, limit, activeOnly, User.GetUserId(), deviceInfo);
+        var result = await _adminService.GetSessionsAsync(page, limit, activeOnly, User.GetUserId(), deviceInfo, User.GetSessionId());
         return Ok(result);
     }
 

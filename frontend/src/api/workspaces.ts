@@ -87,6 +87,10 @@ export interface WorkspaceService {
   deleteRole: (id: ID, roleId: ID) => Promise<void>
   setRole: (id: ID, userId: ID, roleId: ID) => Promise<void>
   removeMember: (id: ID, userId: ID) => Promise<void>
+  /** Leaves the workspace and its projects and chat rooms. The owner can't leave (409). */
+  leave: (id: ID) => Promise<void>
+  /** Owner only. The new owner must already be a member; the old owner becomes an admin. */
+  transferOwnership: (id: ID, userId: ID) => Promise<void>
   invitations: (id: ID) => Promise<SentInvitation[]>
   invite: (id: ID, email: string, roleId: ID) => Promise<void>
   cancelInvitation: (id: ID, invitationId: ID) => Promise<void>

@@ -17,7 +17,7 @@ public interface IAdminService
     Task<bool> RemoveUserAsync(Guid userId);
     Task<SystemOverviewStatsDto> GetSystemStatsAsync();
 
-    Task<AdminSessionPageDto> GetSessionsAsync(int page, int limit, bool activeOnly, Guid currentUserId, string? currentDeviceInfo);
+    Task<AdminSessionPageDto> GetSessionsAsync(int page, int limit, bool activeOnly, Guid currentUserId, string? currentDeviceInfo, Guid? currentSessionId = null);
     Task<int> RevokeUserSessionsAsync(Guid userId);
     Task<LogViewDto> GetLogsAsync(string? file, string? level, string? search, int limit);
 }

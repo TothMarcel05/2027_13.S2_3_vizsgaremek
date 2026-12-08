@@ -18,6 +18,8 @@ public static class DatabaseInitializer
     private const string RoleWorkspaceMigrationFile = "migration_role_workspace.sql";
     private const string UserBioMigrationFile = "migration_user_bio.sql";
     private const string ChatReadMigrationFile = "migration_chat_last_read.sql";
+    private const string AuthHardeningMigrationFile = "migration_auth_hardening.sql";
+    private const string CollaborationMigrationFile = "migration_collaboration.sql";
 
     public static async Task InitializeAsync(IServiceProvider services, IHostEnvironment env)
     {
@@ -112,6 +114,26 @@ public static class DatabaseInitializer
             await RunScriptAsync(conn, Path.Combine(databaseDir, ChatReadMigrationFile));
         }
 
+        // 3/e. Hitelesítés megerősítése: fiókzárolás és refresh token újrahasználat-észlelés oszlopai
+        if (await ColumnMissingAsync(conn, "user_session", "previous_token_hash"))
+        {
+            if (databaseDir == null)
+                throw new InvalidOperationException($"A user_session tábla elavult, és a '{AuthHardeningMigrationFile}' fájlt tartalmazó 'database' mappa nem található.");
+
+            logger.LogWarning("Elavult app_user / user_session tábla (zárolás, token-újrahasználat): frissítés ({File}).", AuthHardeningMigrationFile);
+            await RunScriptAsync(conn, Path.Combine(databaseDir, AuthHardeningMigrationFile));
+        }
+
+        // 3/f. Feladatkommentek és tevékenységnapló: project_activity_log.project_id, a címketáblák megszűnése
+        if (await ColumnMissingAsync(conn, "project_activity_log", "project_id"))
+        {
+            if (databaseDir == null)
+                throw new InvalidOperationException($"A project_activity_log tábla elavult, és a '{CollaborationMigrationFile}' fájlt tartalmazó 'database' mappa nem található.");
+
+            logger.LogWarning("Elavult project_activity_log tábla (project_id) és címketáblák: frissítés ({File}).", CollaborationMigrationFile);
+            await RunScriptAsync(conn, Path.Combine(databaseDir, CollaborationMigrationFile));
+        }
+
         // 4. Tesztadatok csak akkor, ha az app_user tábla létezik és üres
         var hasUserTable = await ScalarAsync(conn,
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'app_user';") > 0;
@@ -179,6 +201,17 @@ public static class DatabaseInitializer
 
         return await ScalarAsync(conn,
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'chat_room_member' AND column_name = 'last_read_at';") == 0;
+    }
+
+    /// <summary>Igaz, ha a tábla létezik, de a megadott oszlop hiányzik belőle.</summary>
+    private static async Task<bool> ColumnMissingAsync(MySqlConnection conn, string table, string column)
+    {
+        if (await ScalarAsync(conn,
+                $"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '{table}';") == 0)
+            return false;
+
+        return await ScalarAsync(conn,
+            $"SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = '{table}' AND column_name = '{column}';") == 0;
     }
 
     private static async Task<long> ScalarAsync(MySqlConnection conn, string sql)

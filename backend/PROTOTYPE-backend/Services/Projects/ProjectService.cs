@@ -135,6 +135,7 @@ namespace PROTOTYPE_backend.Services.Projects
             }
 
             return await query
+                .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id)
                 .Select(t => new ProjectTaskListDto(
                     t.Id,
                     t.ProjectId,

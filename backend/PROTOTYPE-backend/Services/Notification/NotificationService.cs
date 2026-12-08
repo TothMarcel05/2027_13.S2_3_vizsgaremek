@@ -38,7 +38,7 @@ namespace PROTOTYPE_backend.Services.Notification
             var totalCount = await query.CountAsync();
 
             var items = await query
-                .OrderByDescending(n => n.CreatedAt)
+                .OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id)
                 .Skip((page - 1) * limit)
                 .Take(limit)
                 .Select(n => new NotificationResultDto(n.Id, n.Content, n.IsRead, n.CreatedAt))

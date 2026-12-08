@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
-import { ArrowLeft, Bookmark, CalendarDays, FolderOpen, GripVertical, Columns3, List, Pencil, Plus, Trash2, ListFilter } from 'lucide-react'
+import { Activity, ArrowLeft, Bookmark, CalendarDays, FolderOpen, GripVertical, Columns3, List, Pencil, Plus, Trash2, ListFilter, Users } from 'lucide-react'
 import { ApiError } from '../../api/errors'
 import { projectApi, taskApi } from '../../api/services'
 import type { Priority, ProjectStatus, Task, TaskStatus } from '../../api/types'
@@ -18,6 +18,7 @@ import { progressOf, projectKeys, tasksQuery, useDeleteProject, useProjectAccess
 import { deleteProjectMessage, ProjectFormModal, type EditableProject } from './ProjectModals'
 import { ProjectFiles } from '../files/ProjectFiles'
 import { TaskDrawer } from './TaskDrawer'
+import { ProjectActivity, ProjectMembers } from './ProjectPeople'
 import { TaskRoleBadge, TaskRoleSelect } from './TaskRoleFields'
 import { tr, useLanguage } from '../../i18n'
 
@@ -103,7 +104,8 @@ export function ProjectDetail() {
   const people = useWorkspacePeople()
   const access = useProjectAccess()
   const list = useProjects()
-  const [view, setView] = useState<'board' | 'list' | 'files'>('board')
+  const [view, setView] = useState<'board' | 'list' | 'files' | 'members' | 'activity'>('board')
+  const taskView = view === 'board' || view === 'list'
   const [status, setStatus] = useState<'all' | TaskStatus>('all')
   const [priority, setPriority] = useState<'all' | Priority>('all')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -232,8 +234,10 @@ export function ProjectDetail() {
         <Segmented label={tr('View')} value={view} onChange={setView} options={[
           { value: 'board', label: <><Columns3 size={14} />{' '}{tr('Board')}</> }, { value: 'list', label: <><List size={14} />{' '}{tr('List')}</> },
           { value: 'files', label: <><FolderOpen size={14} />{' '}{tr('Files')}</> },
+          { value: 'members', label: <><Users size={14} />{' '}{tr('Members')}</> },
+          { value: 'activity', label: <><Activity size={14} />{' '}{tr('Activity')}</> },
         ]} />
-        {view !== 'files' && <div className="ms-auto flex flex-wrap items-center gap-2">
+        {taskView && <div className="ms-auto flex flex-wrap items-center gap-2">
           <ListFilter size={15} className="text-muted" aria-hidden />
           {view === 'list' && (
             <Select aria-label={tr('Filter by status')} className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
@@ -248,7 +252,10 @@ export function ProjectDetail() {
         </div>}
       </div>
 
-      {view === 'files' ? <ProjectFiles projectId={projectId} /> : tasks.isError && !tasks.data ? <div className="card"><ErrorState error={tasks.error} retry={() => void tasks.refetch()} /></div>
+      {view === 'files' ? <ProjectFiles projectId={projectId} />
+        : view === 'members' ? <ProjectMembers projectId={projectId} />
+        : view === 'activity' ? <ProjectActivity projectId={projectId} onOpenTask={setOpenId} />
+        : tasks.isError && !tasks.data ? <div className="card"><ErrorState error={tasks.error} retry={() => void tasks.refetch()} /></div>
         : tasks.isPending ? (
           <div className="grid gap-3 md:grid-cols-3" role="status" aria-label={tr('Loading tasks')}>{COLUMNS.map((c) => <div key={c} className="space-y-2.5"><Skeleton className="h-6" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>)}</div>
         ) : (

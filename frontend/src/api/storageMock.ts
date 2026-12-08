@@ -1,5 +1,6 @@
 /** Demo-mode stand-in for Module 4, built on the in-browser mock's routes. Everything is allowed. */
 import { http } from './client'
+import { assertUploadSize } from './uploadLimit'
 import type { FileNode, TrashItem, Workspace } from './types'
 import type { StorageFeatures, StorageRole, StorageService, TrashService } from './storage'
 
@@ -24,6 +25,7 @@ export const mockStorageService: StorageService = {
   },
 
   async upload(workspaceId, file, parentId, roleIds) {
+    assertUploadSize(file)
     await http.post(`/workspaces/${workspaceId}/files`, { file, parentId, roleIds })
   },
 
