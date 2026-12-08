@@ -52,10 +52,8 @@ export function fmtBytes(n: number) {
   return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
 }
 
-/** yyyy-mm-dd and yyyy-mm-ddThh:mm in local time, for native inputs. */
-export const toDateInput = (iso: string | null | undefined) => (iso ? toDateTimeInput(new Date(iso)).slice(0, 10) : '')
+/** yyyy-mm-ddThh:mm in local time, for native inputs. */
 export const toDateTimeInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-export const fromDateInput = (v: string) => (v ? new Date(`${v}T17:00`).toISOString() : null)
 
 export function useMediaQuery(query: string) {
   useLanguage()

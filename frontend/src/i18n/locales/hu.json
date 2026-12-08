@@ -1114,5 +1114,15 @@
   "Add": "Hozzáadás",
   "Remove {{name}} from the room": "{{name}} eltávolítása a szobából",
   "Remove from room": "Eltávolítás a szobából",
-  "You’re added automatically. You can add or remove members later from the member list.": "Téged automatikusan hozzáadunk. A tagokat később a taglistában módosíthatod."
+  "You’re added automatically. You can add or remove members later from the member list.": "Téged automatikusan hozzáadunk. A tagokat később a taglistában módosíthatod.",
+  "This page ran into a problem": "Ez az oldal hibába ütközött",
+  "Reloading usually fixes it. Anything you already saved is kept.": "Az újratöltés általában megoldja. A már elmentett adataid megmaradnak.",
+  "Reload": "Újratöltés",
+  "Picked up “{{title}}”. Use the left and right arrows to change column, Space to drop, Escape to cancel.": "„{{title}}” felvéve. Az oszlopot a bal és jobb nyíllal váltod, a Szóközzel leteszed, az Escape-pel megszakítod.",
+  "“{{title}}” is over {{column}}.": "„{{title}}” a(z) {{column}} oszlop felett van.",
+  "“{{title}}” is not over a column.": "„{{title}}” nincs oszlop felett.",
+  "“{{title}}” dropped in {{column}}.": "„{{title}}” áthelyezve ide: {{column}}.",
+  "“{{title}}” was dropped outside the board.": "„{{title}}” a táblán kívül lett letéve, nem mozdult.",
+  "Moving “{{title}}” was cancelled.": "„{{title}}” áthelyezése megszakítva.",
+  "To move a task, focus its grip and press Space. Use the left and right arrows to change column, Space to drop, Escape to cancel.": "Feladat áthelyezéséhez állj a fogantyújára, és nyomd meg a Szóközt. Az oszlopot a bal és jobb nyíllal váltod, a Szóközzel leteszed, az Escape-pel megszakítod."
 }

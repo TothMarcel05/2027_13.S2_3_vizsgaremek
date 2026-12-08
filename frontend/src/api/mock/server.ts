@@ -48,6 +48,8 @@ const toTrash = (workspaceId: string, type: T.TrashItem['type'], name: string, p
   db.trash.unshift({ id: uid('x'), workspaceId, type, name, deletedAt: now(), deletedBy: ME, payload })
 
 /* ---------- routes ---------- */
+// The mock reads request bodies loosely, as the backend's model binding does; typing each route's body would add nothing.
+// oxlint-disable-next-line typescript/no-explicit-any
 type Ctx = { p: string[]; q: URLSearchParams; body: any }
 type Handler = (ctx: Ctx) => unknown
 const routes: [string, RegExp, Handler][] = []
@@ -442,6 +444,10 @@ on('POST', '/trash/:id/restore', ({ p }) => {
   db.trash = without(db.trash, p[0])
 })
 on('DELETE', '/trash/:id', ({ p }) => { db.trash = without(db.trash, p[0]) })
+
+/** Whether the mock answers this method and path at all. Used by the mock-parity tests. */
+export const hasMockRoute = (method: string, path: string) =>
+  routes.some(([m, pattern]) => m === method && pattern.test(path.split('?')[0] ?? ''))
 
 export async function handleMock(method: string, url: string, body?: unknown): Promise<unknown> {
   const [path, query] = url.split('?')
