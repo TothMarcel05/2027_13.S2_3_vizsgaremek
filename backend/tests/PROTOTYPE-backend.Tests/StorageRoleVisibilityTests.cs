@@ -14,7 +14,7 @@ public class StorageRoleVisibilityTests : ApiTestBase
 {
     public StorageRoleVisibilityTests(ApiFactory factory) : base(factory) { }
 
-    private static readonly Guid Developer = Guid.Parse("04000000-0000-4000-8000-000000000008");
+    private static readonly Guid Developer = Guid.Parse("04000000-0000-4000-8000-000000000006");
 
     private sealed record Member(TestUser User, string Token);
 
