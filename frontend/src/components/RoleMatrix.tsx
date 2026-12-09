@@ -188,7 +188,7 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
                   <h2 className="truncate font-display text-lg font-semibold">{active.name}</h2>
                   <p className="text-xs text-muted">{tr('{{total}} / {{total2}} granted', { total: active.permissions.length, total2: permissions.length })}</p>
                 </div>
-                <label className="relative block w-full min-w-[220px] sm:w-64 sm:flex-none">
+                <label className="relative block w-full min-w-55 sm:w-64 sm:flex-none">
                   <Search size={14} aria-hidden className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted" />
                   <input type="search" className="input !ps-8 !py-1.5 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('Filter permissions')} aria-label={tr('Filter permissions')} />
                 </label>
@@ -239,7 +239,7 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
                               <div className="min-w-0 flex-1">
                                 {title && <p className="text-sm font-medium">{title}</p>}
                                 {info && <p className="text-xs text-muted">{info.description}</p>}
-                                <code className="perm-key">{p.key}</code>
+                                {/* <code className="perm-key">{p.key}</code> */}
                               </div>
                               <Switch checked={on} disabled={!editable(active)} label={`${active.name}: ${title ?? p.key}`} onChange={(v) => set(active.id, [p.key], v)} />
                             </li>

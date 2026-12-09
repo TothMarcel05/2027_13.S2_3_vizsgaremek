@@ -44,7 +44,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         <div className="absolute end-4 top-4 flex items-center gap-1">
           <LanguagePicker />
           <button type="button" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}
-          className="icon-btn text-muted hover:text-ink">
+          className="icon-btn">
           <ThemeIcon size={18} />
           </button>
         </div>

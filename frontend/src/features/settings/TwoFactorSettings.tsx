@@ -73,7 +73,7 @@ function TotpSetupModal({ onClose, onDone }: { onClose: () => void; onDone: (cod
       </>) : (<>
         <p className="text-sm text-muted">{tr('Scan the QR code with your authenticator app, then enter the code it shows.')}</p>
         {qr.failed ? <p className="text-center text-sm text-muted">{tr('The QR code couldn’t be drawn. Use the key below.')}</p> : (
-          <div className="mx-auto rounded-xl border border-line bg-white p-2">{qr.src ? <img src={qr.src} alt={tr('Two-factor setup QR code')} width={180} height={180} /> : <Skeleton className="size-[180px]" />}</div>
+          <div className="mx-auto rounded-xl border border-line bg-white p-2">{qr.src ? <img src={qr.src} alt={tr('Two-factor setup QR code')} width={180} height={180} /> : <Skeleton className="size-45" />}</div>
         )}
         {setup.data && <p className="break-all text-center text-xs text-muted">{tr('Can’t scan? Enter this key:')}{' '}<code className="font-semibold tracking-wider text-ink">{setup.data.secret}</code></p>}
         <CodeInput value={code} onChange={setCode} />

@@ -51,7 +51,7 @@ export function Brand({ compact }: { compact?: boolean }) {
 
 const WsTile = ({ name, hue }: { name: string; hue: number }) => <span className="ws-tile" style={hueStyle(hue)}>{initials(name)}</span>
 
-export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?: boolean; placement?: 'bottom' | 'side-start' }) {
+export function WorkspaceSwitcher({ compact, placement = 'bottom' }: { compact?: boolean; placement?: 'bottom' | 'top' | 'side' | 'side-start' }) {
   useLanguage()
   const { workspace, workspaces, setWorkspace } = useWorkspace()
   const navigate = useNavigate()
@@ -270,7 +270,7 @@ export function UserMenu({ signOut, placement = 'bottom', align = 'right', detai
       placement={placement} align={align} className="w-60 p-1.5" wrapClass={detailed ? 'min-w-0 flex-1' : ''}
       trigger={({ open, toggle }) => (
         <button type="button" onClick={toggle} aria-expanded={open} aria-label={tr('Account menu')} className={cn('flex items-center gap-2.5 rounded-full', detailed && 'w-full min-w-0')}>
-          <Avatar user={me} size={32} />
+          <Avatar user={me} size={detailed ? 32 : placement === 'side' ? 48 : 32} />
           {detailed && <span className="min-w-0 text-start"><span className="block truncate text-sm font-medium">{me?.name}</span><span className="block truncate text-xs text-muted">{me?.title || me?.email}</span></span>}
         </button>
       )}
@@ -280,7 +280,7 @@ export function UserMenu({ signOut, placement = 'bottom', align = 'right', detai
         <ProfileBio bio={me?.bio} className="mx-1 mb-1 max-h-28 overflow-y-auto !text-xs" />
         <div className="menu-sep" />
         <button type="button" className="menu-item" onClick={() => { close(); navigate('/profile') }}><UserRound size={16} />{' '}{tr('Profile settings')}</button>
-        <button type="button" className="menu-item" onClick={() => { close(); navigate('/workspace') }}><Settings2 size={16} />{' '}{tr('Workspace settings')}</button>
+        {/* <button type="button" className="menu-item" onClick={() => { close(); navigate('/workspace') }}><Settings2 size={16} />{' '}{tr('Workspace settings')}</button> */}
         <button type="button" className="menu-item" onClick={signOut}><LogOut size={16} />{' '}{tr('Sign out')}</button>
       </>)}
     </Popover>

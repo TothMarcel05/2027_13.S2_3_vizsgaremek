@@ -168,7 +168,7 @@ export function Dashboard() {
             <Item key={s.label}>
               <Card hover className="flex items-center justify-between gap-2 p-4">
                 <div className="min-w-0"><p className="text-xs leading-tight text-muted">{s.label}</p><p className="display mt-1 text-3xl">{s.value}</p></div>
-                <span className="empty-icon shrink-0 max-[420px]:hidden"><s.icon size={17} /></span>
+                <span className="empty-icon shrink-0 max-[525px]:hidden"><s.icon size={17} /></span>
               </Card>
             </Item>
           ))}
