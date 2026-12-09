@@ -192,7 +192,7 @@ const files: T.FileNode[] = [
 
 /** The roles an item can be restricted to in the demo. */
 const fileRoles: { id: string; name: string }[] = [
-  { id: 'owner', name: 'Owner' }, { id: 'admin', name: 'Admin' }, { id: 'member', name: 'Member' }, { id: 'viewer', name: 'Viewer' },
+  { id: 'owner', name: 'Owner' }, { id: 'admin', name: 'Admin' }, { id: 'project-manager', name: 'Project Manager' }, { id: 'member', name: 'Member' }, { id: 'contributor', name: 'Contributor' }, { id: 'viewer', name: 'Viewer' },
 ]
 
 /** Every workspace has a protected "Projektek" root and each project a protected folder inside it. */
@@ -261,7 +261,9 @@ const permKeys = (...keys: string[]) => WORKSPACE_PERMISSIONS.map((p) => p.key).
 const workspaceRoles: MockWorkspaceRole[] = [
   { id: 'owner', workspaceId: null, name: 'Owner', permissions: WORKSPACE_PERMISSIONS.map((p) => p.key) },
   { id: 'admin', workspaceId: null, name: 'Admin', permissions: permKeys('workspace.members.manage', 'workspace.roles.manage', 'invitation.manage', 'project.create', 'project.task.create', 'storage.read', 'storage.write', 'storage.share') },
+  { id: 'project-manager', workspaceId: null, name: 'Project Manager', permissions: permKeys('invitation.manage', 'project.create', 'project.task.create', 'storage.read', 'storage.write', 'storage.share') },
   { id: 'member', workspaceId: null, name: 'Member', permissions: permKeys('project.task.create', 'storage.read', 'storage.write') },
+  { id: 'contributor', workspaceId: null, name: 'Contributor', permissions: permKeys('storage.read', 'storage.write') },
   { id: 'viewer', workspaceId: null, name: 'Viewer', permissions: permKeys('storage.read') },
 ]
 
