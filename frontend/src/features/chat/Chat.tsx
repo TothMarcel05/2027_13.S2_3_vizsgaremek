@@ -66,7 +66,7 @@ function ChatWorkspace() {
   const [selected, setSelected] = useState<ID | null>(linked)
   const [search, setSearch] = useState('')
   const [mobileThread, setMobileThread] = useState(!!linked)
-  const wide = useMediaQuery('(min-width: 768px)')
+  const wide = useMediaQuery('(min-width: 960px)')
   const [dialog, setDialog] = useState<'direct' | 'room' | null>(null)
   const unread = new Map(useChatUnread().data?.rooms.map((r) => [r.roomId, r.unreadCount]))
   const historyRef: HistoryRef = useRef(null)

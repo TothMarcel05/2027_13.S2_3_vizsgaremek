@@ -46,7 +46,7 @@ function layoutDay(events: CalendarEvent[]) {
 export function CalendarView() {
   useLanguage()
   const { workspace } = useWorkspace()
-  const narrow = useMediaQuery('(max-width: 640px)')
+  const narrow = useMediaQuery('(max-width: 800px)')
   const confirm = useConfirm()
   const [mode, setMode] = useState<Mode>('month')
   const [kind, setKind] = useState<Kind>('calendar')

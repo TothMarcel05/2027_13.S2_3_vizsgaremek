@@ -3,9 +3,9 @@ import { LanguagePicker } from '../LanguagePicker'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { motion } from 'framer-motion'
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { MOTION } from '../../lib/motion'
-import { cn, useMediaQuery } from '../../lib/utils'
+import { cn } from '../../lib/utils'
 import { Button } from '../ui/core'
 import { Drawer } from '../ui/overlay'
 import { ThemeToggle } from '../../lib/theme'
@@ -23,6 +23,18 @@ function useNavDrawer() {
   return { open, setOpen }
 }
 
+function useWide() {
+  const query = '(min-width: 1375px)'
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
 function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string }) {
   useLanguage()
   const { main, secondary } = useNavItems()
@@ -30,7 +42,7 @@ function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string })
   const link = ({ to, label, icon: Icon }: (typeof main)[number]) => {
     const active = isActive(pathname, to)
     return (
-      <NavLink key={to} to={to} end={to === '/'} className={cn('side-link', active && 'side-on', collapsed && 'justify-center')} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined}>
+      <NavLink key={to} to={to} end={to === '/'} className={cn('side-link', active && 'side-on', collapsed && 'side-link-compact')} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined}>
         {active && <motion.span layoutId={`side-${group}`} className="side-pill" transition={MOTION.spring} />}
         <Icon size={18} className="relative shrink-0" />
         {!collapsed && <span className="relative min-w-0 flex-1 truncate">{label}</span>}
@@ -39,7 +51,7 @@ function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string })
     )
   }
   return (
-    <nav aria-label={tr('Main')} className="flex flex-col gap-0.5">
+    <nav aria-label={tr('Main')} className={cn('flex flex-col', collapsed ? 'gap-1.5' : 'gap-0.5')}>
       {main.map(link)}
       <div className="menu-sep !my-3" />
       {secondary.map(link)}
@@ -49,39 +61,41 @@ function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string })
 
 export function Shell({ children, signOut }: ShellProps) {
   useLanguage()
-  const [preference, setPreference] = useState(() => localStorage.getItem('ws.sidebar') === 'collapsed')
-  const small = useMediaQuery('(max-width: 1100px)')
-  const collapsed = small || preference
+  const [preference, setPreference] = useState(() => {
+    const stored = localStorage.getItem('ws.sidebar')
+    return stored ? stored === 'collapsed' : window.matchMedia('(max-width: 1375px)').matches
+  })
+  const collapsed = preference
+  const wide = useWide()
   const nav = useNavDrawer()
   useChatUnreadSync()
   const toggle = () => { localStorage.setItem('ws.sidebar', preference ? 'open' : 'collapsed'); setPreference(!preference) }
   return (
     <div className="flex min-h-dvh">
-      <motion.aside className="sidebar max-md:!hidden" initial={false} animate={{ width: collapsed ? 76 : 252 }} transition={MOTION.spring}>
-        <div className={cn('mb-4 flex items-center', collapsed ? 'justify-center' : 'justify-between ps-1')}>
+      {wide && <motion.aside className="sidebar" initial={false} animate={{ width: collapsed ? '4.75rem' : '15.75rem', paddingInline: collapsed ? '.5rem' : '.75rem' }} transition={MOTION.spring}>
+        <div className={cn('mb-4 flex items-center', collapsed ? 'justify-center' : 'ps-3')}>
           <Brand compact={collapsed} />
-          {!collapsed && <Button variant="ghost" size="sm" icon={<PanelLeftClose size={16} />} aria-label={tr('Collapse sidebar')} onClick={toggle} />}
         </div>
-        {collapsed && !small && <Button variant="ghost" size="sm" className="mx-auto mb-2" icon={<PanelLeftOpen size={16} />} aria-label={tr('Expand sidebar')} onClick={toggle} />}
-        <div className="mb-4"><WorkspaceSwitcher compact={collapsed} placement={collapsed ? 'side-start' : 'bottom'} /></div>
         <SideLinks collapsed={collapsed} group="desktop" />
         <div className="mt-auto border-t border-line pt-3">
           <div className={cn('flex', collapsed && 'justify-center')}>
-            <UserMenu signOut={signOut} placement={collapsed ? 'side' : 'top'} align="left" detailed={!collapsed} />
+            <WorkspaceSwitcher compact={collapsed} placement={collapsed ? 'side' : 'top'} />
           </div>
         </div>
-      </motion.aside>
+      </motion.aside>}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="topbar">
-          <Button variant="ghost" className="md:!hidden" icon={<Menu size={19} />} aria-label={tr('Open navigation')} onClick={() => nav.setOpen(true)} />
-          <span className="md:hidden"><Brand compact /></span>
+          <Button variant="ghost" icon={wide ? (collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />) : <PanelLeft size={19} />} aria-label={wide ? (collapsed ? tr('Expand sidebar') : tr('Collapse sidebar')) : tr('Open navigation')} title={wide ? (collapsed ? tr('Expand sidebar') : tr('Collapse sidebar')) : tr('Open navigation')} onClick={() => (wide ? toggle() : nav.setOpen(true))} />
           <p className="text-sm text-muted max-md:hidden">{new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <div className="ms-auto flex items-center gap-2"><LanguagePicker /><ThemeToggle /><NotificationBell /><span className="md:hidden"><UserMenu signOut={signOut} /></span></div>
+          <div className="ms-auto flex items-center gap-2"><LanguagePicker /><ThemeToggle /><NotificationBell /><UserMenu signOut={signOut} /></div>
         </header>
         <main className="app-main">{children}</main>
       </div>
       <Drawer side="left" open={nav.open} onClose={() => nav.setOpen(false)} title={<Brand />}>
-        <div className="mb-4"><WorkspaceSwitcher /></div><SideLinks group="mobile" />
+        <div className="flex min-h-full flex-col">
+          <SideLinks group="mobile" />
+          <div className="mt-auto border-t border-line pt-3"><WorkspaceSwitcher placement="top" /></div>
+        </div>
       </Drawer>
     </div>
   )

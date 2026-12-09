@@ -129,7 +129,7 @@ function Body({ task }: { task: Task }) {
       <Textarea key={`${revision}-${task.description}`} label={tr('Description')} rows={5} defaultValue={task.description} readOnly={!canEdit}
         onBlur={(e) => { if (canEdit && e.target.value !== task.description) update.mutate({ description: e.target.value }) }} />
 
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-3 min-[525px]:grid-cols-2 [&>*]:min-w-0">
         <Select label={tr('Status')} value={task.status} disabled={!canEdit} onChange={(e) => update.mutate({ status: e.target.value as TaskStatus })}>
           {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </Select>
