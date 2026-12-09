@@ -16,6 +16,16 @@
   --font-sans: "Inter Variable", system-ui, sans-serif;
 }
 
+@theme {
+  /* Root font is 125%, so media queries (which ignore it) are scaled to keep layouts from clipping. */
+  --breakpoint-sm: 50rem; --breakpoint-md: 60rem; --breakpoint-lg: 80rem; --breakpoint-xl: 100rem; --breakpoint-2xl: 120rem;
+}
+
+html { font-size: 125%; }
+
+/* Icon sizes are px attributes; map them to rem so they follow the 125% root scale. */
+@layer base { svg.lucide[width="10"]{width:0.625rem;height:0.625rem}svg.lucide[width="11"]{width:0.6875rem;height:0.6875rem}svg.lucide[width="12"]{width:0.75rem;height:0.75rem}svg.lucide[width="13"]{width:0.8125rem;height:0.8125rem}svg.lucide[width="14"]{width:0.875rem;height:0.875rem}svg.lucide[width="15"]{width:0.9375rem;height:0.9375rem}svg.lucide[width="16"]{width:1rem;height:1rem}svg.lucide[width="17"]{width:1.0625rem;height:1.0625rem}svg.lucide[width="18"]{width:1.125rem;height:1.125rem}svg.lucide[width="19"]{width:1.1875rem;height:1.1875rem}svg.lucide[width="20"]{width:1.25rem;height:1.25rem}svg.lucide[width="21"]{width:1.3125rem;height:1.3125rem}svg.lucide[width="22"]{width:1.375rem;height:1.375rem}svg.lucide[width="23"]{width:1.4375rem;height:1.4375rem}svg.lucide[width="24"]{width:1.5rem;height:1.5rem}svg.lucide[width="25"]{width:1.5625rem;height:1.5625rem}svg.lucide[width="26"]{width:1.625rem;height:1.625rem}svg.lucide[width="27"]{width:1.6875rem;height:1.6875rem}svg.lucide[width="28"]{width:1.75rem;height:1.75rem}svg.lucide[width="29"]{width:1.8125rem;height:1.8125rem}svg.lucide[width="30"]{width:1.875rem;height:1.875rem}svg.lucide[width="31"]{width:1.9375rem;height:1.9375rem}svg.lucide[width="32"]{width:2rem;height:2rem}svg.lucide[width="33"]{width:2.0625rem;height:2.0625rem}svg.lucide[width="34"]{width:2.125rem;height:2.125rem}svg.lucide[width="35"]{width:2.1875rem;height:2.1875rem}svg.lucide[width="36"]{width:2.25rem;height:2.25rem}svg.lucide[width="37"]{width:2.3125rem;height:2.3125rem}svg.lucide[width="38"]{width:2.375rem;height:2.375rem}svg.lucide[width="39"]{width:2.4375rem;height:2.4375rem}svg.lucide[width="40"]{width:2.5rem;height:2.5rem}svg.lucide[width="41"]{width:2.5625rem;height:2.5625rem}svg.lucide[width="42"]{width:2.625rem;height:2.625rem}svg.lucide[width="43"]{width:2.6875rem;height:2.6875rem}svg.lucide[width="44"]{width:2.75rem;height:2.75rem}svg.lucide[width="45"]{width:2.8125rem;height:2.8125rem}svg.lucide[width="46"]{width:2.875rem;height:2.875rem}svg.lucide[width="47"]{width:2.9375rem;height:2.9375rem}svg.lucide[width="48"]{width:3rem;height:3rem}svg.lucide[width="49"]{width:3.0625rem;height:3.0625rem}svg.lucide[width="50"]{width:3.125rem;height:3.125rem}svg.lucide[width="51"]{width:3.1875rem;height:3.1875rem}svg.lucide[width="52"]{width:3.25rem;height:3.25rem}svg.lucide[width="53"]{width:3.3125rem;height:3.3125rem}svg.lucide[width="54"]{width:3.375rem;height:3.375rem}svg.lucide[width="55"]{width:3.4375rem;height:3.4375rem}svg.lucide[width="56"]{width:3.5rem;height:3.5rem}svg.lucide[width="57"]{width:3.5625rem;height:3.5625rem}svg.lucide[width="58"]{width:3.625rem;height:3.625rem}svg.lucide[width="59"]{width:3.6875rem;height:3.6875rem}svg.lucide[width="60"]{width:3.75rem;height:3.75rem}svg.lucide[width="61"]{width:3.8125rem;height:3.8125rem}svg.lucide[width="62"]{width:3.875rem;height:3.875rem}svg.lucide[width="63"]{width:3.9375rem;height:3.9375rem}svg.lucide[width="64"]{width:4rem;height:4rem}svg.lucide[width="65"]{width:4.0625rem;height:4.0625rem}svg.lucide[width="66"]{width:4.125rem;height:4.125rem}svg.lucide[width="67"]{width:4.1875rem;height:4.1875rem}svg.lucide[width="68"]{width:4.25rem;height:4.25rem}svg.lucide[width="69"]{width:4.3125rem;height:4.3125rem}svg.lucide[width="70"]{width:4.375rem;height:4.375rem}svg.lucide[width="71"]{width:4.4375rem;height:4.4375rem}svg.lucide[width="72"]{width:4.5rem;height:4.5rem}svg.lucide[width="73"]{width:4.5625rem;height:4.5625rem}svg.lucide[width="74"]{width:4.625rem;height:4.625rem}svg.lucide[width="75"]{width:4.6875rem;height:4.6875rem}svg.lucide[width="76"]{width:4.75rem;height:4.75rem}svg.lucide[width="77"]{width:4.8125rem;height:4.8125rem}svg.lucide[width="78"]{width:4.875rem;height:4.875rem}svg.lucide[width="79"]{width:4.9375rem;height:4.9375rem}svg.lucide[width="80"]{width:5rem;height:5rem} }
+
 :root {
   --bg: #faf8f5; --surface: #ffffff; --sand: #f3efea; --sand-2: #e6dfd5; --line: #eae4dc;
   --ink: #1f1d1a; --muted: #6f6862; --danger: #a8432f;
@@ -165,7 +175,7 @@ html.dark {
   .avatar-empty { background: transparent; border: 1px dashed var(--empty-line); color: var(--placeholder); }
   .ws-tile { display: grid; flex-shrink: 0; place-items: center; width: 2rem; height: 2rem; border-radius: calc(var(--r-ctl) - 1px); font-size: .72rem; font-weight: 700; }
   .ws-tile { background: hsl(var(--h) 40% var(--ws-l)); color: hsl(var(--h) 40% var(--ws-d)); }
-  .brand-mark { flex-shrink: 0; width: 2.25rem; height: 2.25rem; object-fit: contain; }
+  .brand-mark { flex-shrink: 0; max-width: none; width: 2.25rem; height: 2.25rem; object-fit: contain; }
   /* The stacked logo file has wide transparent margins: cover-cropping to this ratio trims the sides only. */
   .brand-logo { height: 9rem; aspect-ratio: 620 / 724; object-fit: cover; }
   .project-dot { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: var(--r-ctl); background: hsl(var(--h) 45% var(--dot-l)); color: hsl(var(--h) 42% var(--dot-d)); }
@@ -196,7 +206,10 @@ html.dark {
   .toast { pointer-events: auto; display: flex; max-width: min(28rem, 100%); align-items: center; gap: .6rem; border-radius: var(--r-pop); background: var(--toast-bg); padding: .65rem 1rem; font-size: .84rem; color: var(--toast-ink); box-shadow: var(--shadow-lift); }
   .ws-trigger { display: flex; width: 100%; min-width: 0; align-items: center; gap: .6rem; border-radius: var(--r-pop); border: 1px solid var(--line); background: var(--surface); padding: .4rem .55rem; transition: border-color .18s; }
   .ws-trigger:hover { border-color: var(--line-strong); }
-  .ws-trigger-compact { width: auto; margin-inline: auto; padding: .35rem; }
+  .ws-trigger-compact { width: auto; margin-inline: auto; padding: .4rem; }
+  .ws-trigger-compact .ws-tile { width: 2.25rem; height: 2.25rem; font-size: .85rem; border-radius: var(--r-pop); }
+  .side-link-compact { justify-content: center; height: 2.5rem; padding: 0; border-radius: var(--r-pop); }
+  .side-link-compact .side-pill { border-radius: var(--r-pop); }
   .note-row { display: flex; align-items: flex-start; gap: .35rem; border-radius: var(--r-ctl); padding: .55rem .6rem; }
   .note-row:hover { background: var(--sand); }
   .note-unread { box-shadow: inset 3px 0 0 var(--accent); }
@@ -211,7 +224,7 @@ html.dark {
   .kanban-col { display: flex; min-height: 18rem; flex-direction: column; border-radius: var(--r-card); border: 1px solid transparent; background: var(--sand); padding: .65rem; transition: background-color .2s, border-color .2s; }
   .kanban-over { border-color: var(--accent); background: var(--accent-soft); }
   /* Phones: one column at a time, with the next one peeking in, snapping as you swipe. */
-  @media (max-width: 639px) { .kanban { grid-auto-columns: minmax(15.5rem, 86%); scroll-snap-type: x proximity; } .kanban-col { scroll-snap-align: start; } }
+  @media (max-width: 799px) { .kanban { grid-auto-columns: minmax(15.5rem, 86%); scroll-snap-type: x proximity; } .kanban-col { scroll-snap-align: start; } }
   .column-title { font-size: .8rem; font-weight: 650; }
   .kanban-card { position: relative; border: 1px solid var(--line); border-radius: var(--r-pop); background: var(--surface); padding: .75rem; box-shadow: var(--shadow); transition: box-shadow .22s, transform .22s; }
   .kanban-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
@@ -229,7 +242,7 @@ html.dark {
   .day-sep { display: flex; align-items: center; gap: .75rem; margin-block: 1rem .25rem; font-size: .7rem; font-weight: 600; color: var(--muted); }
   .day-sep::before, .day-sep::after { content: ""; height: 1px; flex: 1; background: var(--line); }
   .msg { display: flex; gap: .65rem; }
-  .msg-avatar { width: 32px; flex-shrink: 0; }
+  .msg-avatar { width: 2rem; flex-shrink: 0; }
   .msg-body { display: flex; min-width: 0; max-width: min(34rem, 82%); flex-direction: column; align-items: flex-start; }
   .msg-meta { min-width: 0; max-width: 100%; display: flex; align-items: baseline; gap: .5rem; margin-bottom: .2rem; font-size: .78rem; }
   .msg-meta span { flex-shrink: 0; font-size: .68rem; color: var(--muted); }

@@ -22,7 +22,7 @@ function Picture({ url, name, hue }: { url: string | null; name: string; hue: nu
   useLanguage()
   const [failed, setFailed] = useState<string | null>(null)
   if (!url || failed === url) return <Avatar user={{ name: name || '?', hue }} size={60} />
-  return <img src={url} alt="" width={60} height={60} className="size-[60px] shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
+  return <img src={url} alt="" width={60} height={60} className="size-15 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
 }
 
 const BIO_MAX = 500
