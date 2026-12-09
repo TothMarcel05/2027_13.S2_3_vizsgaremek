@@ -13,8 +13,8 @@ public class TaskRoleTests : ApiTestBase
     public TaskRoleTests(ApiFactory factory) : base(factory) { }
 
     private static readonly Guid ProjectManager = Guid.Parse("04000000-0000-4000-8000-000000000005");
-    private static readonly Guid Developer = Guid.Parse("04000000-0000-4000-8000-000000000008");
-    private static readonly Guid Tester = Guid.Parse("04000000-0000-4000-8000-000000000009");
+    private static readonly Guid Developer = Guid.Parse("04000000-0000-4000-8000-000000000006");
+    private static readonly Guid Tester = Guid.Parse("04000000-0000-4000-8000-000000000003");
 
     private sealed record Member(TestUser User, string Token);
 
@@ -302,8 +302,8 @@ public class TaskRoleTests : ApiTestBase
         var roles = (await ReadJson(await (await AdminAsync()).GetAsync($"/api/projects/{TestData.Project1}/roles")))
             .EnumerateArray().ToDictionary(r => r.GetProperty("id").GetGuid(), r => r.GetProperty("memberCount").GetInt32());
 
-        Assert.Equal(2, roles[Developer]);
-        Assert.Equal(1, roles[Tester]);
+        Assert.Equal(4, roles[Developer]);
+        Assert.Equal(2, roles[Tester]);
     }
 
     [Fact]
