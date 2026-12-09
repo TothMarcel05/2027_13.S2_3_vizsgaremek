@@ -130,7 +130,10 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
 
   const active = draft.find((r) => r.id === selectedId) ?? draft[0]
   const isDefault = (r: R) => r.isDefault ?? r.locked ?? false
-  const defaults = draft.filter(isDefault)
+  // Default roles follow the privilege hierarchy (not the alphabet); unknown defaults go last.
+  const DEFAULT_ORDER = ['owner', 'admin', 'project manager', 'member', 'contributor', 'viewer']
+  const rank = (r: R) => { const i = DEFAULT_ORDER.indexOf(r.name.trim().toLowerCase()); return i < 0 ? DEFAULT_ORDER.length : i }
+  const defaults = draft.filter(isDefault).sort((a, b) => rank(a) - rank(b))
   const customs = draft.filter((r) => !isDefault(r))
 
   const needle = query.trim().toLowerCase()
