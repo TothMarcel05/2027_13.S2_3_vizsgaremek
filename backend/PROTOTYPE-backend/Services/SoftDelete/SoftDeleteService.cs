@@ -17,8 +17,12 @@ namespace PROTOTYPE_backend.Services.SoftDelete
         public const int RetentionDays = 30;
         private readonly PROTOTYPE_backend.Services.Users.IAvatarStorage _avatars;
 
-        public SoftDeleteService(AppDbContext context, ILogger<SoftDeleteService> logger, PROTOTYPE_backend.Services.Users.IAvatarStorage avatars)
+        private readonly PROTOTYPE_backend.Services.Auth.ISessionValidator _sessionValidator;
+
+        public SoftDeleteService(AppDbContext context, ILogger<SoftDeleteService> logger, PROTOTYPE_backend.Services.Users.IAvatarStorage avatars,
+            PROTOTYPE_backend.Services.Auth.ISessionValidator sessionValidator)
         {
+            _sessionValidator = sessionValidator;
             _context = context;
             _logger = logger;
             _avatars = avatars;
@@ -26,6 +30,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
 
         public async Task<bool> SoftDeleteAsync(SoftDeleteRequestDto dto)
         {
+            Guid? sessionUserId = null;   // törölt fiók már kiadott tokenjeit a mentés után azonnal elutasítjuk
             if (dto.EntityName == "StorageNode")
             {
                 if (!Guid.TryParse(dto.EntityId, out var nodeId))
@@ -62,6 +67,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
                 }
 
                 user.DeletedAt = DateTime.UtcNow;
+                sessionUserId = targetUserId;
             }
             else if (dto.EntityName == "Workspace")
             {
@@ -84,6 +90,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
             }
 
             await _context.SaveChangesAsync();
+            if (sessionUserId is { } deletedUserId) _sessionValidator.InvalidateUser(deletedUserId);
 
             _logger.LogInformation(
                 "Entitás lomtárba helyezve (soft delete). EntityName: {EntityName}, EntityId: {EntityId}, InitiatorUserId: {UserId}",
@@ -94,6 +101,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
 
         public async Task<bool> RestoreAsync(RestoreRequestDto dto)
         {
+            Guid? sessionUserId = null;
             if (dto.EntityName == "StorageNode")
             {
                 if (!Guid.TryParse(dto.EntityId, out var nodeId))
@@ -141,6 +149,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
                 }
 
                 user.DeletedAt = null;
+                sessionUserId = targetUserId;
             }
 
             else if (dto.EntityName == "Workspace")
@@ -165,6 +174,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
             }
 
             await _context.SaveChangesAsync();
+            if (sessionUserId is { } restoredUserId) _sessionValidator.InvalidateUser(restoredUserId);
 
             _logger.LogInformation(
                 "Entitás sikeresen visszaállítva a lomtárból. EntityName: {EntityName}, EntityId: {EntityId}",
@@ -293,6 +303,7 @@ namespace PROTOTYPE_backend.Services.SoftDelete
             _context.PasswordResetTokens.RemoveRange(await _context.PasswordResetTokens.Where(t => ids.Contains(t.UserId)).ToListAsync());
             _context.User2faCodes.RemoveRange(await _context.User2faCodes.Where(c => ids.Contains(c.UserId)).ToListAsync());
             await _context.SaveChangesAsync();
+            foreach (var id in ids) _sessionValidator.InvalidateUser(id);
 
             _logger.LogWarning("Megőrzési időn túli fiókok anonimizálva. Darab: {Count}", users.Count);
             return users.Count;

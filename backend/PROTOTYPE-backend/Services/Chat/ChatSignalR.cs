@@ -12,11 +12,23 @@ namespace PROTOTYPE_backend.Hubs
     {
         private readonly IChatService _chatService;
         private readonly ILogger<ChatHub> _logger;
+        private readonly IHubConnectionTracker _tracker;
 
-        public ChatHub(IChatService chatService, ILogger<ChatHub> logger)
+        public ChatHub(IChatService chatService, ILogger<ChatHub> logger, IHubConnectionTracker tracker)
         {
             _chatService = chatService;
             _logger = logger;
+            _tracker = tracker;
+        }
+
+        public override Task OnConnectedAsync()
+        {
+            // A csatlakozáskori hitelesítés után a HubSessionWatcher időszakosan újraellenőrzi a munkamenetet.
+            var sessionId = Context.User?.GetSessionId();
+            if (Context.User != null && sessionId != null)
+                _tracker.Add(Context.ConnectionId, Context.User.GetUserId(), sessionId.Value, Context.Abort);
+
+            return base.OnConnectedAsync();
         }
 
         public async Task JoinRoom(string roomId)
@@ -67,6 +79,7 @@ namespace PROTOTYPE_backend.Hubs
 
         public override Task OnDisconnectedAsync(Exception? exception)
         {
+            _tracker.Remove(Context.ConnectionId);
             var userId = Context.User?.GetUserId();
 
             if (exception != null)

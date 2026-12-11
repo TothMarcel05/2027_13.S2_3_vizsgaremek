@@ -115,11 +115,12 @@ namespace PROTOTYPE_backend.Services.Token
 
         /// <summary>
         /// Rövid életű, állapotmentes hozzáférési token (JwtSettings:ExpiryInMinutes, alapból 10 perc, +30 mp óraeltérés).
-        /// Elfogadott kockázat: a hozzáférési tokent a szerver nem ellenőrzi kérésenként a munkamenettel szemben, ezért
-        /// kijelentkezés, jelszócsere, munkamenet-visszavonás, felfüggesztés vagy tagság megszűnése után a már kiadott
-        /// token legfeljebb a lejáratáig (~10 perc) még érvényes. A frissítő token (refresh) viszont azonnal érvénytelenné
-        /// válik, így új hozzáférési token már nem kérhető. A munkaterület-adatokhoz minden kérés az adatbázisban is
-        /// ellenőrzi a tagságot, így a kizárt tag ott nem fér hozzá akkor sem, ha a tokenje még nem járt le.
+        /// A "sid" claim kötelező: a JwtBearer OnTokenValidated eseménye kérésenként (rövid, alapból 15 mp-es
+        /// gyorsítótárral, a visszavonó műveleteknél azonnali érvénytelenítéssel) ellenőrzi a SessionValidatorral, hogy a
+        /// munkamenet nem visszavont/lejárt, a felhasználó pedig nem felfüggesztett/törölt. Kijelentkezés, jelszócsere,
+        /// munkamenet-visszavonás vagy felfüggesztés után a már kiadott token ezért azonnal érvénytelen. A munkaterület-
+        /// adatokhoz minden kérés az adatbázisban a tagságot is ellenőrzi (a tokenben lévő jogosultság-claim legfeljebb a
+        /// lejáratáig lehet elavult).
         /// </summary>
         private string BuildJwt(IEnumerable<Claim> claims, string? audienceSuffix = null, double? expiryMinutes = null)
         {
