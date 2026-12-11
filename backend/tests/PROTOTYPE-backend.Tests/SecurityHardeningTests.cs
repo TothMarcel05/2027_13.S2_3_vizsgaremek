@@ -85,16 +85,92 @@ public class SecurityHardeningTests : ApiTestBase
     }
 
     [Fact]
-    public async Task Refresh_ReusingRotatedToken_RevokesSession()
+    public async Task Refresh_ReusingRotatedToken_AfterGracePeriod_RevokesSession()
     {
         var user = await RegisterUserAsync("reuse");
         var login = await LoginRawAsync(user.Email, user.Password);
 
         var rotated = (await ReadJson(await RefreshAsync(login.Refresh))).GetProperty("refreshToken").GetString()!;
 
-        // A régi token újbóli bemutatása -> 401, és a munkamenet lezárul: az új token sem használható.
+        // A türelmi idő (tesztben 2 mp) letelte után a régi token bemutatása -> 401, és a munkamenet lezárul.
+        await Task.Delay(TimeSpan.FromSeconds(3.5));
         await AssertError(await RefreshAsync(login.Refresh), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
         await AssertError(await RefreshAsync(rotated), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+    }
+
+    [Fact]
+    public async Task Refresh_ReusingRotatedToken_WithinGracePeriod_IssuesNewPair()
+    {
+        var user = await RegisterUserAsync("grace");
+        var login = await LoginRawAsync(user.Email, user.Password);
+
+        await ReadJson(await RefreshAsync(login.Refresh));   // a válasz "elveszett": a kliens a régi tokennel próbálkozik újra
+
+        var retry = await RefreshAsync(login.Refresh);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        var auth = await ReadJson(retry);
+        var newRefresh = auth.GetProperty("refreshToken").GetString()!;
+        var newAccess = auth.GetProperty("accessToken").GetString()!;
+
+        Assert.Equal(HttpStatusCode.OK, (await WithToken(newAccess).GetAsync("/api/users/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(newRefresh)).StatusCode);
+    }
+
+    // ---------- Kérésenkénti munkamenet-ellenőrzés (a kiadott access token azonnal érvénytelen) ----------
+
+    [Fact]
+    public async Task AccessToken_AfterLogout_Returns401Immediately()
+    {
+        var user = await RegisterUserAsync("lgout");
+        var tokens = await LoginRawAsync(user.Email, user.Password);
+        Assert.Equal(HttpStatusCode.OK, (await WithToken(tokens.Access).GetAsync("/api/users/me")).StatusCode);   // gyorsítótár feltöltése
+
+        var logout = await WithToken(tokens.Access).PostAsJsonAsync("/api/auth/logout", new { refreshToken = tokens.Refresh });
+        Assert.True(logout.IsSuccessStatusCode);
+
+        await AssertError(await WithToken(tokens.Access).GetAsync("/api/users/me"), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+    }
+
+    [Fact]
+    public async Task AccessToken_AfterRemoteRevoke_Returns401_ButCurrentDeviceKeepsWorking()
+    {
+        var user = await RegisterUserAsync("remrev");
+        var current = await LoginRawAsync(user.Email, user.Password, "dev-current");
+        var other = await LoginRawAsync(user.Email, user.Password, "dev-other");
+        Assert.Equal(HttpStatusCode.OK, (await WithToken(other.Access).GetAsync("/api/users/me")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await WithToken(current.Access).DeleteAsync("/api/users/me/sessions")).StatusCode);
+
+        await AssertError(await WithToken(other.Access).GetAsync("/api/users/me"), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+        Assert.Equal(HttpStatusCode.OK, (await WithToken(current.Access).GetAsync("/api/users/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AccessToken_AfterSuspension_Returns401Immediately()
+    {
+        var user = await RegisterUserAsync("suspat");
+        var tokens = await LoginRawAsync(user.Email, user.Password);
+        Assert.Equal(HttpStatusCode.OK, (await WithToken(tokens.Access).GetAsync("/api/users/me")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await (await AdminAsync()).PatchAsync($"/api/admin/users/{user.Id}/status", null)).StatusCode);
+
+        await AssertError(await WithToken(tokens.Access).GetAsync("/api/users/me"), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+    }
+
+    [Fact]
+    public async Task AccessToken_AfterPasswordChange_OtherDeviceRejected_CurrentKept()
+    {
+        var user = await RegisterUserAsync("pwtok");
+        var current = await LoginRawAsync(user.Email, user.Password, "pw-here");
+        var other = await LoginRawAsync(user.Email, user.Password, "pw-there");
+        Assert.Equal(HttpStatusCode.OK, (await WithToken(other.Access).GetAsync("/api/users/me")).StatusCode);
+
+        var res = await WithToken(current.Access).PostAsJsonAsync("/api/users/me/change-password",
+            new { currentPassword = user.Password, newPassword = "UjJelszo1234!" });
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+
+        await AssertError(await WithToken(other.Access).GetAsync("/api/users/me"), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+        Assert.Equal(HttpStatusCode.OK, (await WithToken(current.Access).GetAsync("/api/users/me")).StatusCode);
     }
 
     [Fact]

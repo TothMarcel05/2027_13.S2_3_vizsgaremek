@@ -57,6 +57,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("RateLimiting__AuthPermitLimit", AuthPermitLimit.ToString());
         // A tesztek maguk hívják a végleges törlést; az ütemezett futás ne zavarjon bele.
         Environment.SetEnvironmentVariable("Retention__PurgeEnabled", "false");
+        // Rövid türelmi idő a refresh token újrahasználat-észlelésnél (a teszt megvárhatja a lejáratát).
+        Environment.SetEnvironmentVariable("Security__RefreshReuseGraceSeconds", "2");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
