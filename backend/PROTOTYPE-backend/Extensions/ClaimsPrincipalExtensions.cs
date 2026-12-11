@@ -10,7 +10,7 @@ namespace PROTOTYPE_backend.Extensions
             return role == "2" || role == "SystemAdmin";
         }
 
-        /// <summary>A token "sid" claimje: a hívó munkamenetének azonosítója (régebbi tokenekben hiányozhat).</summary>
+        /// <summary>A token "sid" claimje: a hívó munkamenetének azonosítója (a hitelesítés kötelezően megköveteli, így érvényes tokennél mindig jelen van).</summary>
         public static Guid? GetSessionId(this ClaimsPrincipal user) =>
             Guid.TryParse(user.FindFirstValue("sid"), out var id) ? id : null;
 

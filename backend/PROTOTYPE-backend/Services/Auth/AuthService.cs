@@ -27,6 +27,7 @@ namespace PROTOTYPE_backend.Services.Auth
         private readonly IConfiguration _config;
         private readonly IEmailService _emailService;
         private readonly ILogger<AuthService> _logger;
+        private readonly ISessionValidator _sessionValidator;
 
         public AuthService(
             ITokenService tokenService,
@@ -35,9 +36,11 @@ namespace PROTOTYPE_backend.Services.Auth
             IDataProtectionProvider protector,
             IConfiguration config,
             IEmailService emailService,
-            ILogger<AuthService> logger
+            ILogger<AuthService> logger,
+            ISessionValidator sessionValidator
             )
         {
+            _sessionValidator = sessionValidator;
             _tokenService = tokenService;
             _httpContextAccessor = httpContextAccessor;
             _context = context;
@@ -107,6 +110,9 @@ namespace PROTOTYPE_backend.Services.Auth
 
         private int LockoutThreshold => _config.GetValue("Security:LockoutThreshold", 10);
         private int LockoutMinutes => _config.GetValue("Security:LockoutMinutes", 15);
+
+        /// <summary>Ennyi másodpercig fogadjuk el még a legutóbb lecserélt refresh tokent (elveszett válasz esetére).</summary>
+        private int RefreshReuseGraceSeconds => Math.Max(0, _config.GetValue("Security:RefreshReuseGraceSeconds", 30));
 
         /// <summary>Zárolt fióknál a jelszót sem ellenőrizzük, így a zárolás alatt nem lehet tovább próbálkozni.</summary>
         private void EnsureNotLockedOut(AppUser user)
@@ -265,6 +271,7 @@ namespace PROTOTYPE_backend.Services.Auth
             };
             await _context.UserSessions.AddAsync(userSession);
             await _context.SaveChangesAsync();
+            _sessionValidator.InvalidateUser(user.Id);   // az azonos eszközön lezárt korábbi munkamenet(ek) miatt
             _logger.LogInformation("Új munkamenet létrehozva. UserId: {UserId}, SessionId: {SessionId}, IP: {IpAddress}", user.Id, userSession.Id, clientIpAddress);
 
             return new AuthResponseDto(
@@ -331,6 +338,7 @@ namespace PROTOTYPE_backend.Services.Auth
                 userSession.IsRevoked = true;
                 userSession.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
+                _sessionValidator.InvalidateUser(userId);
                 _logger.LogInformation("Felhasználó kijelentkezett, munkamenet visszavonva. UserId: {UserId}, SessionId: {SessionId}", userId, userSession.Id);
             }
             else
@@ -616,16 +624,30 @@ namespace PROTOTYPE_backend.Services.Auth
             if (session == null)
             {
                 // Újrahasználat-észlelés: egy már lecserélt (rotált) refresh token újbóli bemutatása
-                // arra utal, hogy a token kiszivárgott. Az érintett munkamenetet azonnal lezárjuk.
+                // arra utal, hogy a token kiszivárgott, ezért a munkamenetet lezárjuk.
+                // Kivétel a rövid türelmi idő: ha a rotáció válasza elveszett (hálózati hiba), a kliens
+                // jogosan próbálkozik újra a régi tokennel, ilyenkor új tokenpárt kap és a munkamenet él.
                 var reused = await _context.UserSessions
+                    .Include(s => s.User)
                     .FirstOrDefaultAsync(s => s.PreviousTokenHash == hash && !s.IsRevoked);
                 if (reused != null)
                 {
-                    reused.IsRevoked = true;
-                    reused.UpdatedAt = now;
-                    await _context.SaveChangesAsync();
-                    _logger.LogWarning("Refresh token újrahasználat észlelve, a munkamenet visszavonva! UserId: {UserId}, SessionId: {SessionId}, IP: {IpAddress}",
-                        reused.UserId, reused.Id, GetClientIpAddress());
+                    var rotatedAt = reused.UpdatedAt ?? reused.CreatedAt ?? DateTime.MinValue;
+                    if (now - rotatedAt <= TimeSpan.FromSeconds(RefreshReuseGraceSeconds))
+                    {
+                        _logger.LogWarning("Refresh token újrahasználat a türelmi időn belül (elveszett válasz?), új tokenpár kiadva. UserId: {UserId}, SessionId: {SessionId}, IP: {IpAddress}",
+                            reused.UserId, reused.Id, GetClientIpAddress());
+                        session = reused;
+                    }
+                    else
+                    {
+                        reused.IsRevoked = true;
+                        reused.UpdatedAt = now;
+                        await _context.SaveChangesAsync();
+                        _sessionValidator.InvalidateUser(reused.UserId);
+                        _logger.LogWarning("Refresh token újrahasználat észlelve, a munkamenet visszavonva! UserId: {UserId}, SessionId: {SessionId}, IP: {IpAddress}",
+                            reused.UserId, reused.Id, GetClientIpAddress());
+                    }
                 }
             }
 
@@ -637,11 +659,28 @@ namespace PROTOTYPE_backend.Services.Auth
             }
 
             var newRefresh = _tokenService.GenerateRefreshToken();
-            session.PreviousTokenHash = session.RefreshTokenHash;
-            session.RefreshTokenHash = HashToken(newRefresh);
-            session.ExpiresAt = now.AddDays(7);
-            session.UpdatedAt = now;
-            await _context.SaveChangesAsync();
+            var newHash = HashToken(newRefresh);
+            var currentHash = session.RefreshTokenHash;
+            var sessionId = session.Id;
+            var newExpiry = now.AddDays(7);
+
+            // Optimista rotáció: csak akkor írunk, ha közben senki más nem rotálta a tokent. Ha két kérés
+            // ugyanazzal a tokennel érkezik egyszerre, csak az első nyer; a másik elutasítást kap (a munkamenet
+            // marad érvényes), így nem keletkezik két párhuzamos, egymást érvénytelenítő tokenpár.
+            var rotated = await _context.UserSessions
+                .Where(s => s.Id == sessionId && s.RefreshTokenHash == currentHash && !s.IsRevoked)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.PreviousTokenHash, hash)
+                    .SetProperty(x => x.RefreshTokenHash, newHash)
+                    .SetProperty(x => x.ExpiresAt, newExpiry)
+                    .SetProperty(x => x.UpdatedAt, now));
+
+            if (rotated == 0)
+            {
+                _logger.LogWarning("Párhuzamos refresh kérés elutasítva (a token közben rotálódott). SessionId: {SessionId}, IP: {IpAddress}",
+                    sessionId, GetClientIpAddress());
+                throw new UnauthorizedAccessException("Érvénytelen munkamenet!");
+            }
 
             _logger.LogDebug("Refresh token rotálva. UserId: {UserId}, SessionId: {SessionId}", session.UserId, session.Id);
 
@@ -802,6 +841,7 @@ namespace PROTOTYPE_backend.Services.Auth
             session.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+            _sessionValidator.InvalidateUser(session.UserId);
 
             _logger.LogInformation("Munkamenet lezárva. SessionId: {SessionId}, UserId: {UserId}", id, session.UserId);
 
@@ -822,6 +862,7 @@ namespace PROTOTYPE_backend.Services.Auth
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.IsRevoked, true)
                     .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
+            _sessionValidator.InvalidateUser(userId);
 
             _logger.LogWarning("Felhasználó összes munkamenete visszavonva. UserId: {UserId}, Lezárt munkamenetek száma: {Count}", userId, affected);
 
@@ -935,6 +976,7 @@ namespace PROTOTYPE_backend.Services.Auth
             }
 
             await _context.SaveChangesAsync();
+            _sessionValidator.InvalidateUser(user.Id);
 
             _logger.LogInformation("Felhasználó jelszava sikeresen megváltoztatva (reset). UserId: {UserId}, IP: {IpAddress}", user.Id, ip);
 

@@ -15,7 +15,7 @@ public class RbacTests : ApiTestBase
     public RbacTests(ApiFactory factory) : base(factory) { }
 
     private static string ForgeToken(string secret, string role, string? workspaceId = null, string? permissionsJson = null,
-        DateTime? expires = null)
+        DateTime? expires = null, string? sid = null)
     {
         var claims = new List<Claim>
         {
@@ -23,6 +23,7 @@ public class RbacTests : ApiTestBase
             new(ClaimTypes.Email, TestData.DevEmail),
             new(ClaimTypes.Role, role),
         };
+        if (sid != null) claims.Add(new Claim("sid", sid));
         if (workspaceId != null) claims.Add(new Claim("active_workspace_id", workspaceId));
         if (permissionsJson != null) claims.Add(new Claim("all_roles_permissions", permissionsJson));
 
@@ -38,6 +39,30 @@ public class RbacTests : ApiTestBase
     }
 
     private const string RealSecret = "Okligon_Super_Secret_Key_VIZSGAREMEK_3f532f234sd";
+
+    /// <summary>Friss bejelentkezéssel (nem gyorsítótárazott) valódi munkamenetet nyit, és visszaadja az azonosítóját (sid).</summary>
+    private async Task<string> RealSessionIdAsync()
+    {
+        var res = await Anonymous().PostAsJsonAsync("/api/auth/login", new { email = TestData.DevEmail, password = TestData.UserPassword });
+        var access = (await ReadJson(res)).GetProperty("auth").GetProperty("accessToken").GetString()!;
+        return new JwtSecurityTokenHandler().ReadJwtToken(access).Claims.First(c => c.Type == "sid").Value;
+    }
+
+    [Fact]
+    public async Task ValidlySignedToken_WithoutSessionClaim_Returns401()
+    {
+        var noSid = ForgeToken(RealSecret, "1");
+
+        await AssertError(await WithToken(noSid).GetAsync("/api/users/me"), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+    }
+
+    [Fact]
+    public async Task ValidlySignedToken_WithUnknownSession_Returns401()
+    {
+        var unknown = ForgeToken(RealSecret, "1", sid: Guid.NewGuid().ToString());
+
+        await AssertError(await WithToken(unknown).GetAsync("/api/users/me"), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+    }
 
     // ---------- Token ellenőrzés ----------
 
@@ -92,7 +117,7 @@ public class RbacTests : ApiTestBase
     [Fact]
     public async Task TokenWithoutPermissionClaim_IsDeniedPermissionEndpoints()
     {
-        var bare = ForgeToken(RealSecret, "1");
+        var bare = ForgeToken(RealSecret, "1", sid: await RealSessionIdAsync());
 
         await AssertError(await WithToken(bare).GetAsync("/api/admin/users"), HttpStatusCode.Forbidden, "NINCS_JOGOSULTSAG");
     }
@@ -100,7 +125,7 @@ public class RbacTests : ApiTestBase
     [Fact]
     public async Task TokenWithMalformedPermissionClaim_IsDenied()
     {
-        var bad = ForgeToken(RealSecret, "1", TestData.Ws1.ToString(), "ez nem json");
+        var bad = ForgeToken(RealSecret, "1", TestData.Ws1.ToString(), "ez nem json", sid: await RealSessionIdAsync());
 
         await AssertError(await WithToken(bad).GetAsync("/api/auth/roles"), HttpStatusCode.Forbidden, "NINCS_JOGOSULTSAG");
     }
@@ -109,7 +134,7 @@ public class RbacTests : ApiTestBase
     public async Task ValidlySignedToken_WithGrantedPermission_IsAllowed()
     {
         var ws = TestData.Ws1.ToString();
-        var granted = ForgeToken(RealSecret, "1", ws, $"{{\"{ws}\":[\"workspace.roles.manage\"]}}");
+        var granted = ForgeToken(RealSecret, "1", ws, $"{{\"{ws}\":[\"workspace.roles.manage\"]}}", sid: await RealSessionIdAsync());
 
         Assert.Equal(HttpStatusCode.OK, (await WithToken(granted).GetAsync("/api/auth/roles")).StatusCode);
     }

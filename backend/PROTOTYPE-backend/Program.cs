@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using PROTOTYPE_backend.Authorization;
 using PROTOTYPE_backend.Data;
+using PROTOTYPE_backend.Extensions;
 using PROTOTYPE_backend.Hubs;
 using PROTOTYPE_backend.Logging;
 using PROTOTYPE_backend.Middleware;
@@ -110,6 +111,8 @@ builder.Services.AddScoped<ISoftDeleteService, SoftDeleteService>();
 builder.Services.AddScoped<IWorkspaceService, WorkspaceService>();
 builder.Services.AddScoped<IStorageService, StorageService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ISessionValidator, SessionValidator>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICalendarService, CalendarService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
@@ -126,6 +129,10 @@ builder.Services.AddScoped<IAvatarStorage, AvatarStorage>();
 builder.Services.AddHostedService<PROTOTYPE_backend.Services.SoftDelete.RetentionPurgeService>();
 
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<HubConnectionTracker>();
+builder.Services.AddSingleton<IHubConnectionTracker>(sp => sp.GetRequiredService<HubConnectionTracker>());
+builder.Services.AddSingleton<HubSessionWatcher>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<HubSessionWatcher>());
 
 // Engedélyezett frontend originök: "Cors:AllowedOrigins" (appsettings / környezeti változó), alapértelmezés a helyi fejlesztői portok.
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() is { Length: > 0 } configured
@@ -167,6 +174,30 @@ builder.Services
         // SignalR (WebSocket) nem tud Authorization headert küldeni -> access_token query paraméter
         options.Events = new JwtBearerEvents
         {
+            // A hozzáférési token csak érvényes (nem visszavont / lejárt) munkamenethez tartozhat: a "sid" claim
+            // kötelező, a munkamenet és a felhasználó állapotát rövid ideig gyorsítótárazva ellenőrizzük.
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var sessionId = principal?.GetSessionId();
+                if (principal == null || sessionId == null)
+                {
+                    context.Fail("A token nem tartalmaz munkamenet-azonosítót.");
+                    return;
+                }
+
+                Guid userId;
+                try { userId = principal.GetUserId(); }
+                catch (UnauthorizedAccessException)
+                {
+                    context.Fail("A token nem tartalmaz felhasználó-azonosítót.");
+                    return;
+                }
+
+                var validator = context.HttpContext.RequestServices.GetRequiredService<ISessionValidator>();
+                if (!await validator.IsActiveAsync(userId, sessionId.Value))
+                    context.Fail("A munkamenet visszavont, lejárt vagy a fiók inaktív.");
+            },
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];

@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.DTOs.Users;
+using PROTOTYPE_backend.Services.Auth;
 
 namespace PROTOTYPE_backend.Services.Users
 {
@@ -9,11 +10,13 @@ namespace PROTOTYPE_backend.Services.Users
     {
         private readonly AppDbContext _context;
         private readonly ILogger<UserService> _logger;
+        private readonly ISessionValidator _sessionValidator;
 
-        public UserService(AppDbContext context, ILogger<UserService> logger)
+        public UserService(AppDbContext context, ILogger<UserService> logger, ISessionValidator sessionValidator)
         {
             _context = context;
             _logger = logger;
+            _sessionValidator = sessionValidator;
         }
 
         // 1. SAJÁT PROFIL LEKÉRDEZÉSE
@@ -134,6 +137,7 @@ namespace PROTOTYPE_backend.Services.Users
             }
 
             await _context.SaveChangesAsync();
+            _sessionValidator.InvalidateUser(userId);
 
             _logger.LogInformation("Felhasználó jelszava sikeresen módosítva, {Count} másik munkamenet lezárva. UserId: {UserId}", others.Count, userId);
 
@@ -174,6 +178,7 @@ namespace PROTOTYPE_backend.Services.Users
             }
 
             await _context.SaveChangesAsync();
+            _sessionValidator.InvalidateUser(userId);
 
             _logger.LogWarning("Felhasználói fiók törölve (soft delete). UserId: {UserId}, DeletedAt: {DeletedAt}", user.Id, deletedTime);
 
@@ -206,6 +211,7 @@ namespace PROTOTYPE_backend.Services.Users
             session.IsRevoked = true;
             session.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+            _sessionValidator.InvalidateUser(userId);
             _logger.LogInformation("Saját munkamenet lezárva. UserId: {UserId}, SessionId: {SessionId}", userId, sessionId);
         }
 
@@ -217,6 +223,7 @@ namespace PROTOTYPE_backend.Services.Users
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.IsRevoked, true)
                     .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
+            _sessionValidator.InvalidateUser(userId);
             _logger.LogInformation("Többi saját munkamenet lezárva. UserId: {UserId}, Lezárt: {Count}", userId, affected);
             return affected;
         }

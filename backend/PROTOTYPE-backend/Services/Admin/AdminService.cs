@@ -4,6 +4,7 @@ using PROTOTYPE_backend.Data;
 using PROTOTYPE_backend.DTOs.Admin;
 using PROTOTYPE_backend.Logging;
 using PROTOTYPE_backend.Models;
+using PROTOTYPE_backend.Services.Auth;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -20,6 +21,7 @@ public class AdminService : IAdminService
     private readonly AppDbContext _context;
     private readonly ILogger<AdminService> _logger;
     private readonly LogFileLocation _logLocation;
+    private readonly ISessionValidator _sessionValidator;
 
     // yyyy-MM-dd HH:mm:ss.fff +00:00 [INF] Kategória: üzenet
     private static readonly Regex LogLine = new(
@@ -28,8 +30,9 @@ public class AdminService : IAdminService
     private static readonly Regex LogFileName = new(@"^log-\d{8}(_\d{3})?\.txt$", RegexOptions.Compiled);
     private const int MaxLogLimit = 1000;
 
-    public AdminService(AppDbContext context, ILogger<AdminService> logger, LogFileLocation logLocation)
+    public AdminService(AppDbContext context, ILogger<AdminService> logger, LogFileLocation logLocation, ISessionValidator sessionValidator)
     {
+        _sessionValidator = sessionValidator;
         _context = context;
         _logger = logger;
         _logLocation = logLocation;
@@ -276,6 +279,7 @@ public class AdminService : IAdminService
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.IsRevoked, true)
                 .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
+        _sessionValidator.InvalidateUser(userId);
 
         _logger.LogWarning("Felhasználó összes munkamenete visszavonva. UserId: {UserId}, Lezárt munkamenetek: {Count}", userId, affected);
         return affected;
@@ -374,7 +378,7 @@ public class AdminService : IAdminService
         user.UpdatedAt = DateTime.UtcNow;
 
         // Felfüggesztéskor minden munkamenet azonnal lezárul, így a refresh token sem használható tovább.
-        // A már kiadott (legfeljebb 10 perces) access token a lejáratáig érvényes marad — ez dokumentált korlát.
+        // A már kiadott access tokent a kérésenkénti munkamenet-ellenőrzés (SessionValidator) is azonnal elutasítja.
         if (user.IsActive != true)
         {
             foreach (var s in await _context.UserSessions.Where(s => s.UserId == userId && !s.IsRevoked).ToListAsync())
@@ -385,6 +389,7 @@ public class AdminService : IAdminService
         }
 
         await _context.SaveChangesAsync();
+        _sessionValidator.InvalidateUser(userId);
 
         _logger.LogInformation(
             "Felhasználói fiók státusza módosítva. UserId: {UserId}, Új állapot: {NewStatus}",
