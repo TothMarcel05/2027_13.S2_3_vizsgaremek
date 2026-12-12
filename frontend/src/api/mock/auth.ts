@@ -72,7 +72,8 @@ export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: s
     if (query.get('token') === 'expired') fail('The reset link is invalid or has expired.')
     return { message: 'Password changed.' }
   })
-  on('POST', '/auth/2fa/setup', (): D.TwoFactorSetupDto => {
+  on('POST', '/auth/2fa/setup', ({ body }): D.TwoFactorSetupDto => {
+    requirePassword(field(body, 'password'))
     const secret = 'JBSWY3DPEHPK3PXP'
     return { secret, otpAuthUri: `otpauth://totp/PROTOTYPE:${encodeURIComponent(me().email)}?secret=${secret}&issuer=PROTOTYPE` }
   })

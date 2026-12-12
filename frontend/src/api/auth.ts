@@ -17,7 +17,7 @@ export const authApi = {
   resetPassword: (email: string, token: string, newPwd: string) =>
     request<D.MessageDto>({ method: 'PUT', path: '/auth/password-reset', query: { email, token }, body: { newPwd }, anonymous: true }),
 
-  beginTotpSetup: () => request<D.TwoFactorSetupDto>({ method: 'POST', path: '/auth/2fa/setup' }),
+  beginTotpSetup: (password: string) => request<D.TwoFactorSetupDto>({ method: 'POST', path: '/auth/2fa/setup', body: { password } }),
   enableTotp: (code: string) =>
     request<D.RecoveryCodesDto>({ method: 'POST', path: '/auth/2fa/enable', body: { code } }),
   enableEmailTwoFactor: (password: string) =>

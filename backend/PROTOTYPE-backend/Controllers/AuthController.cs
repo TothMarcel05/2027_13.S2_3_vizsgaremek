@@ -65,12 +65,12 @@ namespace PROTOTYPE_backend.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> TwoFactorSetup()
+        public async Task<IActionResult> TwoFactorSetup([FromBody] BeginTwoFactorSetupDto dto)
         {
             try
             {
                 var userId = User.GetUserId();
-                var result = await _authService.BeginTwoFactorSetupAsync(userId);
+                var result = await _authService.BeginTwoFactorSetupAsync(userId, dto.Password);
                 return Ok(result);
             }
             catch (UnauthorizedAccessException ex)

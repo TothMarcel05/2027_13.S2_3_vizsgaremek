@@ -7,12 +7,12 @@ import { Button } from '../../components/ui/core'
 import { useToast } from '../../components/ui/overlay'
 import { tr, useLanguage } from '../../i18n'
 
-export function Head({ title, sub }: { title: string; sub: ReactNode }) {
+export function Head({ title, sub }: { title: string; sub?: ReactNode }) {
   useLanguage()
   return (
-    <div className="mb-6">
-      <h1 className="page-title">{title}</h1>
-      <p className="mt-2 text-sm text-muted">{sub}</p>
+    <div className="mb-6 text-center">
+      <h1 className="page-title text-center">{title}</h1>
+      {sub && <p className="mt-2 text-sm text-muted">{sub}</p>}
     </div>
   )
 }

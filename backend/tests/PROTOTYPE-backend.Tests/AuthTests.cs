@@ -215,7 +215,7 @@ public class AuthTests : ApiTestBase
     public async Task TwoFactorSetup_Authenticated_Returns200WithSecret()
     {
         var user = await RegisterUserAsync("tfa");
-        var res = await WithToken(user.Token).PostAsync("/api/auth/2fa/setup", null);
+        var res = await WithToken(user.Token).PostAsJsonAsync("/api/auth/2fa/setup", new { password = user.Password });
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var json = await ReadJson(res);
@@ -224,9 +224,18 @@ public class AuthTests : ApiTestBase
     }
 
     [Fact]
+    public async Task TwoFactorSetup_WrongPassword_Returns401()
+    {
+        var user = await RegisterUserAsync("tfw");
+        var res = await WithToken(user.Token).PostAsJsonAsync("/api/auth/2fa/setup", new { password = "RosszJelszo1!" });
+
+        await AssertError(res, HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+    }
+
+    [Fact]
     public async Task TwoFactorSetup_Anonymous_Returns401()
     {
-        var res = await Anonymous().PostAsync("/api/auth/2fa/setup", null);
+        var res = await Anonymous().PostAsJsonAsync("/api/auth/2fa/setup", new { password = "x" });
 
         await AssertError(res, HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
     }
@@ -236,7 +245,7 @@ public class AuthTests : ApiTestBase
     {
         var user = await RegisterUserAsync("tfe");
         var client = WithToken(user.Token);
-        await client.PostAsync("/api/auth/2fa/setup", null);
+        await client.PostAsJsonAsync("/api/auth/2fa/setup", new { password = user.Password });
 
         var res = await client.PostAsJsonAsync("/api/auth/2fa/enable", new { code = "000000" });
 

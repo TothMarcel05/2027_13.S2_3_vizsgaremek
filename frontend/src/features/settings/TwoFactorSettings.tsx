@@ -44,10 +44,16 @@ function RecoveryCodesModal({ codes, onClose }: { codes: string[] | null; onClos
 /** Mounted only while open, so each setup starts with a clean form. */
 function TotpSetupModal({ onClose, onDone }: { onClose: () => void; onDone: (codes: string[]) => void }) {
   useLanguage()
+  const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [qr, setQr] = useState<{ src?: string; failed?: boolean }>({})
   // The backend reuses a pending secret, so repeating this request is harmless.
-  const setup = useQuery({ queryKey: ['totp-setup'], queryFn: authApi.beginTotpSetup, staleTime: Infinity, gcTime: 0, retry: false })
+  const setup = useMutation({
+    mutationFn: async () => {
+      if (!password) throw new Error(tr('Enter your password.'))
+      return authApi.beginTotpSetup(password)
+    },
+  })
   const enable = useMutation({
     mutationFn: async () => {
       if (!/^\d{6}$/.test(code)) throw new Error(tr('Enter the 6-digit code.'))
@@ -65,11 +71,20 @@ function TotpSetupModal({ onClose, onDone }: { onClose: () => void; onDone: (cod
     return () => { active = false }
   }, [uri])
   return (
-    <Modal open onClose={onClose} onSubmit={() => { if (setup.data && !enable.isPending) enable.mutate() }} title={tr('Set up authenticator app')}
-      footer={<><Button variant="ghost" onClick={onClose}>{tr('Cancel')}</Button><Button type="submit" variant="primary" disabled={!setup.data} loading={enable.isPending}>{tr('Turn on')}</Button></>}>
-      {setup.isError ? (<>
+    <Modal open onClose={onClose}
+      onSubmit={() => {
+        if (setup.data) { if (!enable.isPending) enable.mutate() }
+        else if (!setup.isPending) setup.mutate()
+      }}
+      title={tr('Set up authenticator app')}
+      description={setup.data ? undefined : tr('Confirm your current password to set up the authenticator app.')}
+      footer={<><Button variant="ghost" onClick={onClose}>{tr('Cancel')}</Button>
+        {setup.data
+          ? <Button type="submit" variant="primary" loading={enable.isPending}>{tr('Turn on')}</Button>
+          : <Button type="submit" variant="primary" loading={setup.isPending}>{tr('Continue')}</Button>}</>}>
+      {!setup.data ? (<>
+        <Input label={tr('Current password')} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} data-autofocus />
         <FormError error={setup.error} />
-        <Button variant="outline" loading={setup.isFetching} onClick={() => setup.refetch()}>{tr('Try again')}</Button>
       </>) : (<>
         <p className="text-sm text-muted">{tr('Scan the QR code with your authenticator app, then enter the code it shows.')}</p>
         {qr.failed ? <p className="text-center text-sm text-muted">{tr('The QR code couldn’t be drawn. Use the key below.')}</p> : (

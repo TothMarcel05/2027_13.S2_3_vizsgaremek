@@ -93,10 +93,10 @@ export function Register() {
   })
   return (
     <AuthFrame>
-      <Head title={tr('Create your account')} sub={tr('Free for small teams. No card needed.')} />
+      <Head title={tr('Create your account')} />
       <form className="flex flex-col gap-4" onSubmit={submit(() => register.mutate())} noValidate>
         <Input label={tr('Username')} hint="5–30 characters." autoComplete="username" maxLength={30} value={form.username} onChange={set('username')} />
-        <Input label={tr('Work email')} type="email" autoComplete="email" maxLength={100} value={form.email} onChange={set('email')} />
+        <Input label={tr('Email')} type="email" autoComplete="email" maxLength={100} value={form.email} onChange={set('email')} />
         <Input label={tr('Password')} hint="5–30 characters." type="password" autoComplete="new-password" maxLength={30} value={form.password} onChange={set('password')} />
         <PasswordMeter value={form.password} />
         <Input label={tr('Confirm password')} type="password" autoComplete="new-password" maxLength={30} value={form.confirm} onChange={set('confirm')} />

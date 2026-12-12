@@ -12,7 +12,7 @@ namespace PROTOTYPE_backend.Services.Auth
         Task<AuthResponseDto> RefreshAsync(string refreshToken);
         Task<AuthResponseDto> IssueTokensAsync(AppUser user, string? deviceId = null);
         Task<AuthResponseDto> VerifyTwoFactorAsync(TwoFactorLoginDto dto);
-        Task<TwoFactorSetupDto> BeginTwoFactorSetupAsync(Guid userId);
+        Task<TwoFactorSetupDto> BeginTwoFactorSetupAsync(Guid userId, string password);
         Task<List<string>> EnableTwoFactorAsync(Guid userId, string code);
         Task<PermissionResultDtos> GetPermissionsByCatAsync(string query);
         Task<RolesResultDto> GetRolesAsync(string query);

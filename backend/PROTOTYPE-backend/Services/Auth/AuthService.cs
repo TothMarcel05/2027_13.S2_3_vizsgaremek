@@ -379,7 +379,7 @@ namespace PROTOTYPE_backend.Services.Auth
             return true;
         }
 
-        public async Task<TwoFactorSetupDto> BeginTwoFactorSetupAsync(Guid userId)
+        public async Task<TwoFactorSetupDto> BeginTwoFactorSetupAsync(Guid userId, string password)
         {
             var user = await _context.AppUsers
                 .FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null && u.IsActive == true)
@@ -387,6 +387,12 @@ namespace PROTOTYPE_backend.Services.Auth
 
             if (user.Is2faEnabled)
                 throw new InvalidOperationException("A 2FA már be van kapcsolva!");
+
+            if (string.IsNullOrEmpty(password) || !BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
+            {
+                _logger.LogWarning("TOTP 2FA beállítás elutasítva: hibás jelszó. UserId: {UserId}", userId);
+                throw new UnauthorizedAccessException("Hibás jelszó!");
+            }
 
             string secret;
 
