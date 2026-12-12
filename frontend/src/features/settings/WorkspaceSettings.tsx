@@ -190,7 +190,7 @@ export function WorkspaceSettings() {
   const active: Tab = tab === 'roles' && !canManageRoles ? 'members' : tab
 
   return (
-    <div className="max-w-4xl">
+    <div>
       <PageHeader eyebrow={workspace.name} title={tr('Workspace settings')} description={tr('People, roles, permissions and invitations.')} />
       {readOnly && <p className="row-card mb-4 p-3 text-sm">{tr('You have view-only access to these settings.')}</p>}
       {access.isError && (

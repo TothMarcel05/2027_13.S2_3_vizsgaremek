@@ -12,7 +12,7 @@ import { NewDirectModal, NewRoomModal } from './ChatModals'
 import { RoomIcon, roomName, RoomProjectBadge } from './room'
 import { Thread } from './Thread'
 import { useChatHub } from './useChatHub'
-import { useChatUnread, useMarkRoomRead } from './useChatUnread'
+import { chatRoomKeys, useChatUnread, useMarkRoomRead } from './useChatUnread'
 import { useRoomMessages, type RoomMessages } from './useRoomMessages'
 import { tr, useLanguage } from '../../i18n'
 
@@ -26,10 +26,7 @@ const GROUPS: { label: string; match: (r: ChatRoom) => boolean }[] = [
   { get label() { return tr('Direct messages') }, match: (r) => r.kind === 'direct' },
 ]
 
-const roomKeys = {
-  list: (workspaceId: ID) => ['chat', 'rooms', workspaceId] as const,
-  access: (workspaceId: ID) => ['chat', 'access', workspaceId] as const,
-}
+const roomKeys = chatRoomKeys
 
 const lastActivity = (r: ChatRoom) => Date.parse(r.lastMessage?.createdAt ?? r.createdAt ?? '') || 0
 
@@ -68,7 +65,8 @@ function ChatWorkspace() {
   const [mobileThread, setMobileThread] = useState(!!linked)
   const wide = useMediaQuery('(min-width: 960px)')
   const [dialog, setDialog] = useState<'direct' | 'room' | null>(null)
-  const unread = new Map(useChatUnread().data?.rooms.map((r) => [r.roomId, r.unreadCount]))
+  const unreadQuery = useChatUnread()
+  const unread = new Map(unreadQuery.data?.rooms.map((r) => [r.roomId, r.unreadCount]))
   const historyRef: HistoryRef = useRef(null)
   const listKey = roomKeys.list(workspace.id)
   const reloadRooms = () => void client.invalidateQueries({ queryKey: listKey })
@@ -129,8 +127,10 @@ function ChatWorkspace() {
 
   // Chosen once, so the open conversation doesn't change when another room gets a message. Only while
   // nothing is selected: a room just opened may not be in the list yet.
-  const fallback = rooms[0]?.id
-  if (selected === null && fallback) setSelected(fallback)
+  // The first room with unread messages wins, else the most recent one; this also opens a conversation
+  // that arrives live (a new direct message or room) while nothing is open.
+  const fallback = (rooms.find((r) => unread.get(r.id)) ?? rooms[0])?.id
+  if (selected === null && fallback && !unreadQuery.isPending) setSelected(fallback)
   // The open room is gone from a fresh list (the user left it or was removed): fall back to another.
   if (selected && selected !== linked && query.data && !query.isFetching && !query.data.some((r) => r.id === selected)) setSelected(null)
 

@@ -56,6 +56,7 @@ namespace PROTOTYPE_backend.DTOs.Auth
     public record TwoFactorLoginDto(string TwoFactorToken, string Code, [StringLength(255)] string? DeviceId = null);
     public record TwoFactorSetupDto(string Secret, string OtpAuthUri);
     public record TwoFactorCodeDto(string Code);
+    public record BeginTwoFactorSetupDto(string Password);
 
     public record UserDto
     (
