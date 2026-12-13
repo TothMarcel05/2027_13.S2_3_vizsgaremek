@@ -1124,5 +1124,7 @@
   "“{{title}}” dropped in {{column}}.": "“{{title}}” dropped in {{column}}.",
   "“{{title}}” was dropped outside the board.": "“{{title}}” was dropped outside the board.",
   "Moving “{{title}}” was cancelled.": "Moving “{{title}}” was cancelled.",
-  "To move a task, focus its grip and press Space. Use the left and right arrows to change column, Space to drop, Escape to cancel.": "To move a task, focus its grip and press Space. Use the left and right arrows to change column, Space to drop, Escape to cancel."
+  "To move a task, focus its grip and press Space. Use the left and right arrows to change column, Space to drop, Escape to cancel.": "To move a task, focus its grip and press Space. Use the left and right arrows to change column, Space to drop, Escape to cancel.",
+  "This field is required.": "This field is required.",
+  "The end can’t be before the start.": "The end can’t be before the start."
 }

@@ -9,6 +9,8 @@ import { cn, fmtBytes, fmtDate, saveBlob } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, Segmented, Skeleton, SkeletonGrid } from '../../components/ui/core'
 import { Modal, Popover, useConfirm, useToast } from '../../components/ui/overlay'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
+import * as check from '../auth/validation'
 import { FilePreviewModal, previewItemOf } from '../../components/FilePreviewModal'
 import { tr, useLanguage } from '../../i18n'
 
@@ -119,6 +121,8 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   const [managing, setManaging] = useState<{ id: string; roleIds: string[] } | null>(null)
   const [previewId, setPreviewId] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const folderCheck = useFieldValidation({ name: check.filled(folderDraft?.name ?? '') }, folderDraft !== null)
+  const renameCheck = useFieldValidation({ name: check.filled(renaming?.value ?? '') }, !!renaming)
   const accessQuery = useQuery({ queryKey: storageKeys.access(workspace.id), queryFn: () => storageService.access(workspace.id) })
   const access = accessQuery.data ?? NO_ACCESS
   const query = useQuery({ queryKey: storageKeys.files(workspace.id), queryFn: () => storageService.list(workspace.id), enabled: access.read })
@@ -338,9 +342,9 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
         <FilePreviewModal workspaceId={workspace.id} items={previewItems} index={previewIndex}
           onIndexChange={(i) => setPreviewId(previewItems[i]?.id ?? null)} onClose={() => setPreviewId(null)} />
       )}
-      <Modal open={folderDraft !== null} onClose={() => setFolderDraft(null)} onSubmit={() => createFolder.mutate()} title={tr('New folder')}
-        footer={<><Button variant="ghost" onClick={() => setFolderDraft(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={createFolder.isPending}>{tr('Create folder')}</Button></>}>
-        <Input label={tr('Folder name')} value={folderDraft?.name ?? ''} onChange={(e) => setFolderDraft({ name: e.target.value, roleIds: folderDraft?.roleIds ?? [] })} data-autofocus />
+      <Modal open={folderDraft !== null} onClose={() => setFolderDraft(null)} onSubmit={() => { if (folderCheck.valid && !createFolder.isPending) createFolder.mutate() }} title={tr('New folder')}
+        footer={<><Button variant="ghost" onClick={() => setFolderDraft(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={createFolder.isPending} disabled={!folderCheck.valid}>{tr('Create folder')}</Button></>}>
+        <Input label={tr('Folder name')} value={folderDraft?.name ?? ''} onChange={(e) => setFolderDraft({ name: e.target.value, roleIds: folderDraft?.roleIds ?? [] })} data-autofocus required {...folderCheck.field('name')} />
         {access.share && <RoleField state={rolesState} value={folderDraft?.roleIds ?? []} onChange={(roleIds) => setFolderDraft({ name: folderDraft?.name ?? '', roleIds })} />}
         <FormError error={createFolder.error} />
       </Modal>
@@ -359,9 +363,9 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
         <RoleField state={rolesState} value={managing?.roleIds ?? []} projectDefault={!!managed?.projectId} onChange={(roleIds) => setManaging({ id: managing?.id ?? '', roleIds })} />
         <FormError error={saveRoles.error} />
       </Modal>
-      <Modal open={!!renaming} onClose={() => setRenaming(null)} onSubmit={() => rename.mutate()} title={renaming?.kind === 'folder' ? tr('Rename folder') : tr('Rename file')}
-        footer={<><Button variant="ghost" onClick={() => setRenaming(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={rename.isPending}>{tr('Save name')}</Button></>}>
-        <Input label={tr('Name')} value={renaming?.value ?? ''} onChange={(e) => setRenaming({ ...renaming!, value: e.target.value })} data-autofocus />
+      <Modal open={!!renaming} onClose={() => setRenaming(null)} onSubmit={() => { if (renameCheck.valid && !rename.isPending) rename.mutate() }} title={renaming?.kind === 'folder' ? tr('Rename folder') : tr('Rename file')}
+        footer={<><Button variant="ghost" onClick={() => setRenaming(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={rename.isPending} disabled={!renameCheck.valid}>{tr('Save name')}</Button></>}>
+        <Input label={tr('Name')} value={renaming?.value ?? ''} onChange={(e) => setRenaming({ ...renaming!, value: e.target.value })} data-autofocus required {...renameCheck.field('name')} />
         <FormError error={rename.error} />
       </Modal>
     </div>

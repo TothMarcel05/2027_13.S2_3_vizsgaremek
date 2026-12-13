@@ -11,6 +11,7 @@ import { Avatar, Badge, Button, ErrorState, FormError, Input, PageHeader, Profil
 import { useConfirm, useToast } from '../../components/ui/overlay'
 import { PasswordMeter } from '../auth/components'
 import * as check from '../auth/validation'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import { LanguageSelect } from '../../components/LanguagePicker'
 import { useTheme } from '../../lib/theme'
 import { TwoFactorSettings } from './TwoFactorSettings'
@@ -91,6 +92,10 @@ function Details({ profile }: { profile: UserResponseDto }) {
   const linked = (url: string | null) => (isUploadedAvatar(url) ? '' : url ?? '')
   const [form, setForm] = useState({ name: profile.name, avatarUrl: linked(profile.avatarUrl), bio: profile.bio ?? '' })
   const dirty = form.name.trim() !== profile.name || form.avatarUrl.trim() !== linked(profile.avatarUrl) || form.bio.trim() !== (profile.bio ?? '')
+  const validation = useFieldValidation({
+    name: check.filled(form.name) ?? check.displayName(form.name.trim()),
+    avatarUrl: check.avatarUrl(form.avatarUrl.trim()),
+  })
   const save = useMutation({
     mutationFn: async () => {
       const name = form.name.trim()
@@ -115,7 +120,7 @@ function Details({ profile }: { profile: UserResponseDto }) {
         <div className="min-w-0"><p className="truncate font-semibold">{profile.name}</p><p className="text-sm text-muted">{tr('Member since {{value}}', { value: fmtDate(profile.createdAt, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p></div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input label={tr('Name')} autoComplete="name" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <Input label={tr('Name')} autoComplete="name" maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required {...validation.field('name')} />
         <Input label={tr('Email')} type="email" hint={tr('Your sign-in email can’t be changed here.')} value={profile.email} readOnly />
       </div>
       <div className="mt-4">
@@ -123,9 +128,9 @@ function Details({ profile }: { profile: UserResponseDto }) {
         <p className="mt-1 text-end text-xs text-muted">{form.bio.length}/{BIO_MAX}</p>
       </div>
       <div className="mt-4"><AvatarUpload profile={profile} /></div>
-      <div className="mt-4"><Input label={tr('Picture address (optional)')} type="url" placeholder="https://…" value={form.avatarUrl} onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })} /></div>
+      <div className="mt-4"><Input label={tr('Picture address (optional)')} type="url" placeholder="https://…" value={form.avatarUrl} onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })} {...validation.field('avatarUrl')} /></div>
       <div className="mt-4"><FormError error={save.error} /></div>
-      <div className="mt-4 flex justify-end"><Button type="submit" variant="primary" disabled={!dirty} loading={save.isPending}>{tr('Save changes')}</Button></div>
+      <div className="mt-4 flex justify-end"><Button type="submit" variant="primary" disabled={!dirty || !validation.valid} loading={save.isPending}>{tr('Save changes')}</Button></div>
     </form>
   )
 }
@@ -154,6 +159,11 @@ function Password() {
   const toast = useToast()
   const empty = { current: '', next: '', confirm: '' }
   const [form, setForm] = useState(empty)
+  const validation = useFieldValidation({
+    current: check.filled(form.current),
+    next: check.filled(form.next) ?? check.newPassword(form.next) ?? (form.next === form.current ? tr('The new password must differ from the current one.') : null),
+    confirm: check.filled(form.confirm) ?? check.matches(form.next, form.confirm),
+  })
   const change = useMutation({
     mutationFn: async () => {
       check.assertValid(
@@ -164,18 +174,18 @@ function Password() {
       )
       await userApi.changePassword({ currentPassword: form.current, newPassword: form.next })
     },
-    onSuccess: () => { setForm(empty); toast(tr('Password changed')) },
+    onSuccess: () => { setForm(empty); validation.reset(); toast(tr('Password changed')) },
   })
   const field = (k: keyof typeof form) => ({ value: form[k], onChange: (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value }) })
   return (
     <form className="card flex flex-col gap-4 p-5" onSubmit={(e) => { e.preventDefault(); change.mutate() }} noValidate>
       <SectionTitle title={tr('Change password')} />
-      <Input label={tr('Current password')} type="password" autoComplete="current-password" {...field('current')} />
-      <Input label={tr('New password')} hint="8–100 characters." type="password" autoComplete="new-password" maxLength={100} {...field('next')} />
+      <Input label={tr('Current password')} type="password" autoComplete="current-password" required {...field('current')} {...validation.field('current')} />
+      <Input label={tr('New password')} hint={tr('8–100 characters.')} type="password" autoComplete="new-password" maxLength={100} required {...field('next')} {...validation.field('next')} />
       <PasswordMeter value={form.next} />
-      <Input label={tr('Confirm new password')} type="password" autoComplete="new-password" maxLength={100} {...field('confirm')} />
+      <Input label={tr('Confirm new password')} type="password" autoComplete="new-password" maxLength={100} required {...field('confirm')} {...validation.field('confirm')} />
       <FormError error={change.error} />
-      <Button type="submit" variant="primary" className="self-end" loading={change.isPending}>{tr('Update password')}</Button>
+      <Button type="submit" variant="primary" className="self-end" loading={change.isPending} disabled={!validation.valid}>{tr('Update password')}</Button>
     </form>
   )
 }

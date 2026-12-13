@@ -95,7 +95,7 @@ public class DatabaseUpgradeTests : IAsyncLifetime
         await RunInitializerAsync();
 
         var upgraded = await ReadProjectsAsync();
-        Assert.Equal(10, upgraded.Count);
+        Assert.Equal(16, upgraded.Count); // 15 seedelt projekt + a teszt saját projektje
         Assert.Equal(("MOBV2", "#5C8A72"), (upgraded[SeedProject].Code, upgraded[SeedProject].Color));
         Assert.Matches("^[A-Z0-9]{5}$", upgraded[OwnProject].Code);
         Assert.Equal("#C87D55", upgraded[OwnProject].Color);

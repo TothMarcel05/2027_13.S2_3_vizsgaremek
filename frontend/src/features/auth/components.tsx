@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { CheckCircle2 } from 'lucide-react'
 import { ApiError } from '../../api/errors'
 import { USE_MOCK } from '../../api/client'
-import { Button } from '../../components/ui/core'
+import { Button, RequiredMark } from '../../components/ui/core'
 import { useToast } from '../../components/ui/overlay'
 import { tr, useLanguage } from '../../i18n'
 
@@ -78,7 +78,7 @@ export function CodeInput({ value, onChange, onComplete }: { value: string; onCh
   }
   return (
     <fieldset>
-      <legend className="label mb-1.5">{tr('6-digit code')}</legend>
+      <legend className="label mb-1.5">{tr('6-digit code')}<RequiredMark /></legend>
       <div className="grid grid-cols-6 gap-2">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <input
