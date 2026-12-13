@@ -7,7 +7,7 @@ import { AVATAR_MAX_BYTES, AVATAR_TYPES, isUploadedAvatar, profileQueryKey, user
 import { useMe, useProfile } from '../../lib/data'
 import { cn, fmtDate } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
-import { Avatar, Badge, Button, ErrorState, FormError, Input, PageHeader, ProfileBio, SectionTitle, Segmented, Skeleton, Textarea } from '../../components/ui/core'
+import { Avatar, Badge, Button, ErrorState, FormError, Input, PageHeader, SectionTitle, Segmented, Skeleton, Textarea } from '../../components/ui/core'
 import { useConfirm, useToast } from '../../components/ui/overlay'
 import { PasswordMeter } from '../auth/components'
 import * as check from '../auth/validation'

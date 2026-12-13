@@ -22,8 +22,8 @@ const toNode = (dto: D.StorageNodeResponseDto): FileNode => ({
   kind: dto.type === D.NODE_TYPE.folder ? 'folder' : 'file',
   name: dto.name, size: dto.sizeBytes ?? 0, mime: dto.mimeType ?? '',
   roleIds: dto.roleIds ?? [], projectId: dto.projectId ?? null, isProtected: dto.isProtected ?? false,
-  // The list names no owner and only has the creation time.
-  ownerId: null, updatedAt: dto.createdAt && utc(dto.createdAt),
+  // The list only has the creation time.
+  ownerId: dto.ownerId ?? null, updatedAt: dto.createdAt && utc(dto.createdAt),
 })
 
 const unavailable = () => Promise.reject(new ApiError(0, tr('The server doesn’t support this yet.')))
@@ -83,6 +83,10 @@ export const apiStorageService: StorageService = {
   async rename(workspaceId, id, name) {
     const body: D.ChangeNodeDataDto = { workspaceId, nodeId: id, name }
     await scoped(workspaceId, { method: 'PUT', path: '/storage/nodes/change-data', body })
+  },
+
+  async move(workspaceId, id, parentId) {
+    await scoped(workspaceId, { method: 'PUT', path: `/storage/nodes/${id}/move`, body: { parentId } })
   },
 
   async setRoles(workspaceId, id, roleIds) {
