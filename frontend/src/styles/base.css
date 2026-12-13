@@ -127,6 +127,8 @@ html.dark {
   .label { font-size: .78rem; font-weight: 550; }
   .input { width: 100%; min-height: 2.45rem; border-radius: var(--r-ctl); border: 1px solid var(--sand-2); background: var(--surface); padding: .5rem .75rem; font-size: .875rem; transition: border-color .18s, box-shadow .18s; }
   .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .input[aria-invalid="true"] { border-color: color-mix(in srgb, var(--danger) 70%, transparent); }
+  .input[aria-invalid="true"]:focus { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
   .input:disabled { background: var(--sand); color: var(--muted); }
   .input::placeholder, .composer-input::placeholder, .search-box input::placeholder { color: var(--placeholder); }
   .select { appearance: none; padding-inline-end: 2rem; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2378716C' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .65rem center; }
@@ -221,13 +223,19 @@ html.dark {
 
   /* kanban */
   .kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15.5rem, 1fr); gap: .85rem; overflow-x: auto; padding-bottom: .75rem; align-items: stretch; }
-  .kanban-col { display: flex; min-height: 18rem; flex-direction: column; border-radius: var(--r-card); border: 1px solid transparent; background: var(--sand); padding: .65rem; transition: background-color .2s, border-color .2s; }
-  .kanban-over { border-color: var(--accent); background: var(--accent-soft); }
+  .kanban-col { display: flex; min-height: 18rem; flex-direction: column; border-radius: var(--r-card); border: 2px solid color-mix(in srgb, var(--fg-tone) 50%, transparent); background: var(--sand); padding: .65rem; transition: background-color .2s, border-color .2s; }
+  .kanban-over { border-color: var(--fg-tone); background: color-mix(in srgb, var(--fg-tone) 14%, var(--sand)); }
   /* Phones: one column at a time, with the next one peeking in, snapping as you swipe. */
   @media (max-width: 799px) { .kanban { grid-auto-columns: minmax(15.5rem, 86%); scroll-snap-type: x proximity; } .kanban-col { scroll-snap-align: start; } }
   .column-title { font-size: .8rem; font-weight: 650; }
-  .kanban-card { position: relative; border: 1px solid var(--line); border-radius: var(--r-pop); background: var(--surface); padding: .75rem; box-shadow: var(--shadow); transition: box-shadow .22s, transform .22s; }
-  .kanban-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+  .kanban-card { position: relative; border: 1px solid var(--line); border-inline-start: 2px solid color-mix(in srgb, var(--fg-tone) 60%, transparent); border-radius: var(--r-pop); background: var(--surface); padding: .75rem; box-shadow: var(--shadow); transition: box-shadow .22s, transform .22s, border-color .22s; }
+  .kanban-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); border-color: color-mix(in srgb, var(--fg-tone) 45%, transparent); border-inline-start-color: var(--fg-tone); }
+  /* The card under the pointer: level, slightly lifted. */
+  .kanban-drag .kanban-card { transform: scale(1.02); border-color: var(--fg-tone); box-shadow: 0 14px 30px -10px rgb(0 0 0 / .28), 0 4px 10px -4px rgb(0 0 0 / .18); }
+  .kanban-drag, .kanban-drag * { cursor: grabbing; }
+  /* The slot it left: an empty dashed box of the same size. Contents stay focusable for keyboard drags. */
+  .kanban-ghost .kanban-card { transform: none; border: 2px dashed color-mix(in srgb, var(--fg-tone) 55%, transparent); background: color-mix(in srgb, var(--fg-tone) 7%, transparent); padding: calc(.75rem - 1px); padding-inline-start: .75rem; box-shadow: none; }
+  .kanban-ghost .kanban-card > * { opacity: 0; }
   .grip { cursor: grab; border-radius: 6px; padding: 2px; color: var(--faint); }
   .drop-hint { margin: auto; padding: 1rem; font-size: .75rem; color: var(--muted); }
 

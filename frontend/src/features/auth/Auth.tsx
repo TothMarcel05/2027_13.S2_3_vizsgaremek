@@ -8,6 +8,7 @@ import { authApi } from '../../api/auth'
 import { TWO_FACTOR, type LoginResultDto } from '../../api/authTypes'
 import { USE_MOCK, sessionStore } from '../../api/client'
 import { Button, FormError, Input } from '../../components/ui/core'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import { MOTION } from '../../lib/motion'
 import { AuthFrame } from './AuthFrame'
 import { CodeInput, Head, Hint, Notice, PasswordMeter, ResendEmail } from './components'
@@ -43,6 +44,10 @@ export function Login() {
     if (result.auth) { sessionStore.set(result.auth); return }
     navigate('/two-factor', { state: { twoFactorToken: result.twoFactorToken, twoFactorType: result.twoFactorType } })
   }
+  const validation = useFieldValidation({
+    email: check.filled(email) ?? check.email(email.trim()),
+    password: check.filled(password),
+  })
   const login = useMutation({
     mutationFn: async () => {
       const address = email.trim()
@@ -62,11 +67,11 @@ export function Login() {
       {registered && <Notice>{tr('Your account is ready. Sign in to continue.')}</Notice>}
       {expired && !registered && <p role="status" className="row-card mb-4 p-3 text-sm">{tr('Your session expired. Please sign in again.')}</p>}
       <form className="flex flex-col gap-4" onSubmit={submit(() => login.mutate())} noValidate>
-        <Input label={tr('Email')} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Input label={tr('Password')} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Input label={tr('Email')} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required {...validation.field('email')} />
+        <Input label={tr('Password')} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required {...validation.field('password')} />
         <Link to="/reset" className="link -mt-2 self-end text-sm">{tr('Forgot password?')}</Link>
         <FormError error={login.error} />
-        <Button type="submit" variant="primary" size="lg" loading={login.isPending}>{tr('Sign in')}</Button>
+        <Button type="submit" variant="primary" size="lg" loading={login.isPending} disabled={!validation.valid}>{tr('Sign in')}</Button>
       </form>
       <p className="mt-5 text-center text-sm text-muted">{tr('New here?')}{' '}<Link to="/register" className="link">{tr('Create an account')}</Link></p>
       <Hint>{tr('Demo mode: the fields are pre-filled. Any email and 5+ character password works.')}</Hint>
@@ -79,6 +84,12 @@ export function Register() {
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', email: '', password: '', confirm: '' })
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
+  const validation = useFieldValidation({
+    username: check.filled(form.username) ?? check.username(form.username.trim()),
+    email: check.filled(form.email) ?? check.registerEmail(form.email.trim()),
+    password: check.filled(form.password) ?? check.registerPassword(form.password),
+    confirm: check.filled(form.confirm) ?? check.matches(form.password, form.confirm),
+  })
   const register = useMutation({
     mutationFn: async () => {
       const dto = { username: form.username.trim(), email: form.email.trim(), password: form.password }
@@ -95,13 +106,13 @@ export function Register() {
     <AuthFrame>
       <Head title={tr('Create your account')} />
       <form className="flex flex-col gap-4" onSubmit={submit(() => register.mutate())} noValidate>
-        <Input label={tr('Username')} hint="5–30 characters." autoComplete="username" maxLength={30} value={form.username} onChange={set('username')} />
-        <Input label={tr('Email')} type="email" autoComplete="email" maxLength={100} value={form.email} onChange={set('email')} />
-        <Input label={tr('Password')} hint="5–30 characters." type="password" autoComplete="new-password" maxLength={30} value={form.password} onChange={set('password')} />
+        <Input label={tr('Username')} hint={tr('5–30 characters.')} autoComplete="username" maxLength={30} value={form.username} onChange={set('username')} required {...validation.field('username')} />
+        <Input label={tr('Email')} type="email" autoComplete="email" maxLength={100} value={form.email} onChange={set('email')} required {...validation.field('email')} />
+        <Input label={tr('Password')} hint={tr('5–30 characters.')} type="password" autoComplete="new-password" maxLength={30} value={form.password} onChange={set('password')} required {...validation.field('password')} />
         <PasswordMeter value={form.password} />
-        <Input label={tr('Confirm password')} type="password" autoComplete="new-password" maxLength={30} value={form.confirm} onChange={set('confirm')} />
+        <Input label={tr('Confirm password')} type="password" autoComplete="new-password" maxLength={30} value={form.confirm} onChange={set('confirm')} required {...validation.field('confirm')} />
         <FormError error={register.error} />
-        <Button type="submit" variant="primary" size="lg" loading={register.isPending}>{tr('Create account')}</Button>
+        <Button type="submit" variant="primary" size="lg" loading={register.isPending} disabled={!validation.valid}>{tr('Create account')}</Button>
       </form>
       <p className="mt-5 text-center text-sm text-muted">{tr('Already have an account?')}{' '}<Link to="/login" className="link">{tr('Sign in')}</Link></p>
     </AuthFrame>
@@ -111,6 +122,7 @@ export function Register() {
 export function ForgotPassword() {
   useLanguage()
   const [email, setEmail] = useState('')
+  const validation = useFieldValidation({ email: check.filled(email) ?? check.email(email.trim()) })
   const request = useMutation({
     mutationFn: async (address: string) => {
       check.assertValid(check.email(address))
@@ -127,9 +139,9 @@ export function ForgotPassword() {
       </>) : (<>
         <Head title={tr('Reset your password')} sub={tr('We’ll email you a link to choose a new one.')} />
         <form className="flex flex-col gap-4" onSubmit={submit(() => request.mutate(email.trim()))} noValidate>
-          <Input label={tr('Email')} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input label={tr('Email')} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required {...validation.field('email')} />
           <FormError error={request.error} />
-          <Button type="submit" variant="primary" size="lg" loading={request.isPending}>{tr('Send reset link')}</Button>
+          <Button type="submit" variant="primary" size="lg" loading={request.isPending} disabled={!validation.valid}>{tr('Send reset link')}</Button>
         </form>
       </>)}
       <BackToSignIn />
@@ -146,6 +158,10 @@ export function ResetPassword() {
   const token = params.get('token') ?? ''
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const validation = useFieldValidation({
+    password: check.filled(password) ?? check.newPassword(password),
+    confirm: check.filled(confirm) ?? check.matches(password, confirm),
+  })
   const reset = useMutation({
     mutationFn: async () => {
       check.assertValid(check.newPassword(password), check.matches(password, confirm))
@@ -177,11 +193,11 @@ export function ResetPassword() {
       ) : (<>
         <Head title={tr('Choose a new password')} sub={<Trans i18nKey="For <1>{{email}}</1>" values={{ email }} components={{ 1: <strong className="text-ink" /> }} />} />
         <form className="flex flex-col gap-4" onSubmit={submit(() => reset.mutate())} noValidate>
-          <Input label={tr('New password')} hint="8–100 characters." type="password" autoComplete="new-password" maxLength={100} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Input label={tr('New password')} hint={tr('8–100 characters.')} type="password" autoComplete="new-password" maxLength={100} value={password} onChange={(e) => setPassword(e.target.value)} required {...validation.field('password')} />
           <PasswordMeter value={password} />
-          <Input label={tr('Confirm new password')} type="password" autoComplete="new-password" maxLength={100} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <Input label={tr('Confirm new password')} type="password" autoComplete="new-password" maxLength={100} value={confirm} onChange={(e) => setConfirm(e.target.value)} required {...validation.field('confirm')} />
           <FormError error={reset.error} />
-          <Button type="submit" variant="primary" size="lg" loading={reset.isPending}>{tr('Set new password')}</Button>
+          <Button type="submit" variant="primary" size="lg" loading={reset.isPending} disabled={!validation.valid}>{tr('Set new password')}</Button>
           <Button variant="ghost" onClick={() => navigate('/reset')}>{tr('Request a new link')}</Button>
         </form>
       </>)}
@@ -210,6 +226,10 @@ function TwoFactorForm({ twoFactorToken, twoFactorType }: TwoFactorState) {
     },
     onSuccess: (auth) => sessionStore.set(auth),
   })
+  const validation = useFieldValidation({
+    recovery: check.filled(code) ?? (check.normalizeRecoveryCode(code) ? null : tr('Recovery codes look like ABCD-2345.')),
+  }, recovery)
+  const ready = recovery ? validation.valid : /^\d{6}$/.test(code)
   const send = (value: string) => { if (!verify.isPending) verify.mutate(value) }
   const toggle = () => { setRecovery(!recovery); setCode(''); verify.reset() }
   const Icon = recovery ? KeyRound : byEmail ? Mail : Smartphone
@@ -222,11 +242,11 @@ function TwoFactorForm({ twoFactorToken, twoFactorType }: TwoFactorState) {
       />
       <form className="flex flex-col gap-4" onSubmit={submit(() => send(code))} noValidate>
         {recovery
-          ? <Input label={tr('Recovery code')} placeholder="ABCD-2345" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
+          ? <Input label={tr('Recovery code')} placeholder="ABCD-2345" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} autoFocus required {...validation.field('recovery')} />
           : <CodeInput value={code} onChange={setCode} onComplete={send} />}
         {byEmail && !recovery && <ResendEmail send={() => authApi.resendTwoFactorEmail(twoFactorToken)} />}
         <FormError error={verify.error} />
-        <Button type="submit" variant="primary" size="lg" loading={verify.isPending}>{tr('Verify and continue')}</Button>
+        <Button type="submit" variant="primary" size="lg" loading={verify.isPending} disabled={!ready}>{tr('Verify and continue')}</Button>
         <p className="text-center text-xs text-muted">{tr('This step expires after 5 minutes. After that, go back and sign in again.')}</p>
       </form>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">

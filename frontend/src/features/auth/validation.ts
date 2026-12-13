@@ -12,10 +12,12 @@ export function assertValid(...checks: (string | null)[]) {
   if (message) throw new Error(message)
 }
 
-const length = (value: string, label: string, min: number, max: number) =>
+export const length = (value: string, label: string, min: number, max: number) =>
   value.length < min || value.length > max ? tr('{{label}} must be {{min}}–{{max}} characters.', { label, min, max }) : null
 
 export const required = (value: string, message: string) => (value.trim() ? null : message)
+
+export const filled = (value: string) => required(value, tr('This field is required.'))
 
 export const email = (value: string) => (EMAIL.test(value) ? null : tr('Enter a valid email address.'))
 
