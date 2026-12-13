@@ -292,6 +292,8 @@ export interface ChatRoom {
   createdAt: string | null
   lastMessage: ChatMessage | null
   members: ChatRoomMember[]
+  /** The signed-in user turned this room's notifications off. */
+  isMuted: boolean
 }
 
 /** `GET /chat/unread`: everything unread in the rooms the user belongs to, across workspaces. */
@@ -371,6 +373,7 @@ export interface ChatRoomDto {
   members: ChatRoomMemberDto[]
   projectCode: string | null
   projectColor: string | null
+  isMuted?: boolean
 }
 
 export interface CreateChatRoomDto {
@@ -442,7 +445,7 @@ export interface Notification {
   id: ID
   title: string
   body: string
-  type: 'task' | 'mention' | 'invite' | 'file' | 'system'
+  type: 'task' | 'mention' | 'invite' | 'file' | 'system' | 'broadcast' | 'deadline' | 'chat' | 'role'
   createdAt: string
   read: boolean
   link: string

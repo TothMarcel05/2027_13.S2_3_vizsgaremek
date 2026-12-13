@@ -1,4 +1,4 @@
-/** A full-screen file viewer for Files, a project's files and chat attachments. Mounted only while open. */
+/** A compact in-app file preview dialog for Files, a project's files and chat attachments. Mounted only while open. */
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Download, File, FileArchive, FileAudio, FileImage, FileSpreadsheet, FileText, FileVideo, X } from 'lucide-react'
@@ -137,7 +137,10 @@ export function FilePreviewModal({ workspaceId, items, index, onIndexChange, onC
   else stage = <PreviewBody key={item.id} source={{ name: item.name, blob: current.file.blob }} />
 
   return createPortal(
-    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={tr('Preview of {{name}}', { name: item.name })} className="fixed inset-0 z-[70] flex flex-col bg-[#18181B]/95 text-white outline-none backdrop-blur-md">
+    <div className="fixed inset-0 z-[70] grid place-items-center p-2 sm:p-6">
+    <div className="scrim" onClick={onClose} aria-hidden />
+    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={tr('Preview of {{name}}', { name: item.name })}
+      className="relative flex h-[min(85dvh,42rem)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-[#18181B] text-white shadow-2xl outline-none">
       <header className="flex shrink-0 items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3">
         <button type="button" onClick={onClose} aria-label={tr('Close preview')} className={DARK_BTN}><X size={20} /></button>
         <span className="grid h-7 shrink-0 place-items-center rounded-md bg-white/10 px-2 text-[0.65rem] font-semibold uppercase tracking-wide text-white/80">{extOf(item.name) || <Icon size={14} />}</span>
@@ -158,6 +161,7 @@ export function FilePreviewModal({ workspaceId, items, index, onIndexChange, onC
       </header>
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden"
         onClick={(e) => { const t = e.target as HTMLElement; if (t === e.currentTarget || t.dataset.backdrop !== undefined) onClose() }}>{stage}</main>
+    </div>
     </div>,
     document.body,
   )

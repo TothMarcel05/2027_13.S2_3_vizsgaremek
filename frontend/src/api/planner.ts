@@ -36,7 +36,7 @@ interface DateWriteDto {
   isAllDay: boolean
 }
 
-interface NotificationResultDto { id: ID; content: string; isRead: boolean; createdAt: string | null }
+interface NotificationResultDto { id: ID; content: string; isRead: boolean; createdAt: string | null; type?: string | null; referenceId?: ID | null }
 interface PagedNotificationsDto { items: NotificationResultDto[]; totalCount: number }
 
 interface InvitationResponseDto {
@@ -173,6 +173,24 @@ export const eventDeleteToast = () => USE_MOCK ? tr('Event moved to trash') : tr
 
 /* ---------- Notifications ---------- */
 
+/** How each server notification type (NotificationTypes.cs) is shown and where opening it leads. */
+export function notificationTarget(type: string | null | undefined, referenceId: ID | null | undefined): Pick<Notification, 'type' | 'link'> {
+  const to = (path: string) => (referenceId ? `${path}${referenceId}` : '/')
+  switch (type) {
+    // A broadcast refers to its project; chat notifications to their room.
+    case 'broadcast': return { type: 'broadcast', link: to('/projects/') }
+    case 'chat_message': return { type: 'chat', link: to('/chat?room=') }
+    case 'deadline': return { type: 'deadline', link: '/calendar' }
+    case 'task_assigned': return { type: 'task', link: '/projects' }
+    case 'comment': return { type: 'mention', link: '/projects' }
+    case 'invitation': return { type: 'invite', link: '/' }
+    case 'file_shared': return { type: 'file', link: '/files' }
+    case 'role_assigned':
+    case 'access_removed': return { type: 'role', link: '/' }
+    default: return { type: 'system', link: '/' }
+  }
+}
+
 export interface NotificationFeed {
   items: Notification[]
   /** Server-side count, which also covers notifications beyond the page that was loaded. */
@@ -196,8 +214,8 @@ const apiNotificationService: NotificationService = {
       request<{ count: number }>({ method: 'GET', path: '/notifications/unread-count' }),
     ])
     const items = page.items.map((n): Notification => ({
-      id: n.id, title: n.content, body: '', type: 'system',
-      createdAt: n.createdAt ? utc(n.createdAt) : new Date().toISOString(), read: n.isRead, link: '/',
+      id: n.id, title: n.content, body: '', ...notificationTarget(n.type, n.referenceId),
+      createdAt: n.createdAt ? utc(n.createdAt) : new Date().toISOString(), read: n.isRead,
     }))
     return { items, unread: count.count }
   },

@@ -13,6 +13,9 @@ import { MOTION } from '../../lib/motion'
 import { AuthFrame } from './AuthFrame'
 import { CodeInput, Head, Hint, Notice, PasswordMeter, ResendEmail } from './components'
 import * as check from './validation'
+import { Modal } from '../../components/ui/overlay'
+import { TERMS_TITLE, TERMS_VERSION } from '../legal/terms'
+import { TermsContent } from '../legal/TermsContent'
 import { tr, useLanguage } from '../../i18n'
 
 const submit = (fn: () => void) => (e: FormEvent) => { e.preventDefault(); fn() }
@@ -84,6 +87,8 @@ export function Register() {
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', email: '', password: '', confirm: '' })
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
+  const [accepted, setAccepted] = useState(false)
+  const [showTerms, setShowTerms] = useState(false)
   const validation = useFieldValidation({
     username: check.filled(form.username) ?? check.username(form.username.trim()),
     email: check.filled(form.email) ?? check.registerEmail(form.email.trim()),
@@ -92,7 +97,7 @@ export function Register() {
   })
   const register = useMutation({
     mutationFn: async () => {
-      const dto = { username: form.username.trim(), email: form.email.trim(), password: form.password }
+      const dto = { username: form.username.trim(), email: form.email.trim(), password: form.password, acceptTerms: accepted, termsVersion: TERMS_VERSION }
       check.assertValid(
         check.username(dto.username), check.registerEmail(dto.email),
         check.registerPassword(dto.password), check.matches(dto.password, form.confirm),
@@ -111,9 +116,21 @@ export function Register() {
         <Input label={tr('Password')} hint={tr('5–30 characters.')} type="password" autoComplete="new-password" maxLength={30} value={form.password} onChange={set('password')} required {...validation.field('password')} />
         <PasswordMeter value={form.password} />
         <Input label={tr('Confirm password')} type="password" autoComplete="new-password" maxLength={30} value={form.confirm} onChange={set('confirm')} required {...validation.field('confirm')} />
+        <div className="flex items-start gap-2.5 text-sm">
+          <input id="accept-terms" type="checkbox" className="check mt-0.5" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} required />
+          <span>
+            <label htmlFor="accept-terms">{tr('I have read and accept the Terms of Service.')}</label>{' '}
+            <button type="button" className="link" onClick={() => setShowTerms(true)}>{tr('Read the Terms of Service')}</button>
+          </span>
+        </div>
         <FormError error={register.error} />
-        <Button type="submit" variant="primary" size="lg" loading={register.isPending} disabled={!validation.valid}>{tr('Create account')}</Button>
+        <Button type="submit" variant="primary" size="lg" loading={register.isPending} disabled={!validation.valid || !accepted}>{tr('Create account')}</Button>
       </form>
+      {/* Outside the form: events from a portal still bubble through React, and closing the dialog must not register. */}
+      <Modal wide open={showTerms} onClose={() => setShowTerms(false)} title={TERMS_TITLE}
+        footer={<Button variant="primary" onClick={() => { setAccepted(true); setShowTerms(false) }}>{tr('Accept')}</Button>}>
+        <TermsContent />
+      </Modal>
       <p className="mt-5 text-center text-sm text-muted">{tr('Already have an account?')}{' '}<Link to="/login" className="link">{tr('Sign in')}</Link></p>
     </AuthFrame>
   )

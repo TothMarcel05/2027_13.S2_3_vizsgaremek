@@ -3,10 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  Bell, CalendarDays, Check, ChevronsUpDown, FolderKanban, HardDrive, Home, LogOut, MessagesSquare,
-  Plus, Settings2, ShieldCheck, Trash2, UserRound, AtSign, CheckSquare, Mail, FileText, Info,
-} from 'lucide-react'
+import { Bell, CalendarDays, Check, ChevronsUpDown, FolderKanban, HardDrive, Home, LogOut, MessagesSquare, Plus, Settings2, ShieldCheck, Trash2, UserRound, AtSign, CheckSquare, Mail, FileText, Info, Megaphone, Clock, MessageSquare, type LucideIcon } from 'lucide-react'
 import { BrandLogo } from '../BrandLogo'
 import { invitationInbox, notificationService, type IncomingInvitation } from '../../api/planner'
 import { CreateWorkspaceModal } from './CreateWorkspaceModal'
@@ -152,7 +149,10 @@ function UnreadMessageRow({ m, onOpen }: { m: ChatUnreadMessage; onOpen: () => v
   )
 }
 
-const NOTE_ICON = { task: CheckSquare, mention: AtSign, invite: Mail, file: FileText, system: Info }
+const NOTE_ICON: Record<Notification['type'], LucideIcon> = {
+  task: CheckSquare, mention: AtSign, invite: Mail, file: FileText, system: Info,
+  broadcast: Megaphone, deadline: Clock, chat: MessageSquare, role: ShieldCheck,
+}
 
 function NotificationRow({ n, onOpen, onRead, onRemove }: { n: Notification; onOpen: () => void; onRead: () => void; onRemove: () => void }) {
   useLanguage()

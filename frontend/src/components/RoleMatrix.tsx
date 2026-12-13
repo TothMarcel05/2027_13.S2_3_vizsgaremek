@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Info, Lock, Plus, Search, Trash2 } from 'lucide-react'
 import { useAction } from '../lib/data'
@@ -50,6 +50,7 @@ const permissionInfo = (key: string): PermissionInfo | undefined => {
     case 'project.create': return { title: tr('Create projects'), description: tr('Start new projects in the workspace.') }
     case 'project.edit': return { title: tr('Edit projects'), description: tr('Change project details and settings.') }
     case 'project.delete': return { title: tr('Delete projects'), description: tr('Move projects to the trash.') }
+    case 'project.notifications.send': return { title: tr('Send project notifications'), description: tr('Notify project members, roles or everyone in a project.') }
     case 'project.members.manage': return { title: tr('Manage project members'), description: tr('Add people to projects and remove them.') }
     case 'storage.read': return { title: tr('View files'), description: tr('Open and download files and folders.') }
     case 'storage.write': return { title: tr('Upload and edit files'), description: tr('Upload, rename and move files and folders.') }
@@ -98,19 +99,21 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
   const [query, setQuery] = useState('')
   // A role just created: its name and the ids that existed before, so it can be selected once the list refreshes.
   const [created, setCreated] = useState<{ name: string; before: Set<string> } | null>(null)
-  useEffect(() => {
-    // Keep unsaved toggles when the server list changes (for example after adding a role).
+  // Keep unsaved toggles when the server list changes (for example after adding a role).
+  const [draftSource, setDraftSource] = useState(roles)
+  if (draftSource !== roles) {
+    setDraftSource(roles)
     setDraft((current) => roles.map((r) => current.find((c) => c.id === r.id) ?? r))
-  }, [roles])
-  useEffect(() => {
-    if (!created) return
+  }
+  if (created) {
     const fresh = roles.filter((r) => !created.before.has(r.id))
     const match = fresh.find((r) => r.name.trim().toLowerCase() === created.name) ?? fresh[0]
-    if (!match) return
-    setSelectedId(match.id)
-    setQuery('')
-    setCreated(null)
-  }, [roles, created])
+    if (match) {
+      setSelectedId(match.id)
+      setQuery('')
+      setCreated(null)
+    }
+  }
 
   const key = (r: R) => [...r.permissions].sort().join('|')
   const changes = draft.reduce((n, r) => {

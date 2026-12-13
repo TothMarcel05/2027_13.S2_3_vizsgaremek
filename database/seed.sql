@@ -33,6 +33,7 @@ TRUNCATE TABLE chat_room_member;
 TRUNCATE TABLE chat_room;
 TRUNCATE TABLE storage_node_role;
 TRUNCATE TABLE storage_node;
+TRUNCATE TABLE notification_reminder;
 TRUNCATE TABLE user_notification;
 TRUNCATE TABLE project_activity_log;
 TRUNCATE TABLE project_comment;
@@ -86,7 +87,7 @@ INSERT INTO workspace (id, name, description, owner_id, created_at, deleted_at) 
 -- ============================================================
 -- 2. RBAC (GLOBÁLIS SZEREPKÖR + JOGOSULTSÁG)
 -- ============================================================
--- permission (28 sor: 19 alap + 9 új)
+-- permission (29 sor: 19 alap + 10 új)
 INSERT INTO permission (id, code, scope, name, description, created_at) VALUES
     ('03000000-0000-4000-8000-000000000001', 'workspace.manage', 1, 'Munkaterület kezelése', 'A munkaterület beállításainak módosítása és törlése.', '2026-03-02 08:00:00'),
     ('03000000-0000-4000-8000-000000000002', 'workspace.members.manage', 1, 'Tagok kezelése', 'Tagok meghívása, eltávolítása a munkaterületről.', '2026-03-02 08:00:01'),
@@ -115,7 +116,8 @@ INSERT INTO permission (id, code, scope, name, description, created_at) VALUES
     ('03000000-0000-4000-8000-000000000025', 'system.users.manage', 1, 'Rendszerfelhasználók kezelése', 'Felhasználók listázása, felfüggesztése, törlése és globális szerepkörük módosítása.', '2026-03-02 08:00:24'),
     ('03000000-0000-4000-8000-000000000026', 'system.roles.manage', 1, 'Rendszerszerepkörök kezelése', 'Globális szerepkörök és azok jogosultságainak létrehozása és módosítása.', '2026-03-02 08:00:25'),
     ('03000000-0000-4000-8000-000000000027', 'system.stats.read', 1, 'Rendszerstatisztikák megtekintése', 'Globális rendszerstatisztikák és metrikák lekérdezése.', '2026-03-02 08:00:26'),
-    ('03000000-0000-4000-8000-000000000028', 'system.trash.purge', 1, 'Lejárt lomtár ürítése', 'A megőrzési időn túli, törölt rekordok végleges eltávolítása az adatbázisból.', '2026-03-02 08:00:27');
+    ('03000000-0000-4000-8000-000000000028', 'system.trash.purge', 1, 'Lejárt lomtár ürítése', 'A megőrzési időn túli, törölt rekordok végleges eltávolítása az adatbázisból.', '2026-03-02 08:00:27'),
+    ('03000000-0000-4000-8000-000000000029', 'project.notifications.send', 2, 'Értesítés küldése a projektben', 'Egyéni értesítés küldése a projekt tagjainak, szerepkörökre vagy személyekre.', '2026-03-02 08:00:28');
 
 -- app_role (6 sor)
 INSERT INTO app_role (id, name, description, is_system, created_at) VALUES
@@ -126,7 +128,7 @@ INSERT INTO app_role (id, name, description, is_system, created_at) VALUES
     ('04000000-0000-4000-8000-000000000005', 'Project Manager', 'Projektmenedzser: a projekt teljes körű vezetése.', TRUE, '2026-03-02 08:05:04'),
     ('04000000-0000-4000-8000-000000000006', 'Contributor', 'Közreműködő: feladatok végrehajtása.', TRUE, '2026-03-02 08:05:05');
 
--- role_permission (77 sor)
+-- role_permission (80 sor)
 INSERT INTO role_permission (role_id, permission_id) VALUES
     -- 1. Owner
     ('04000000-0000-4000-8000-000000000001', '03000000-0000-4000-8000-000000000001'),
@@ -153,6 +155,7 @@ INSERT INTO role_permission (role_id, permission_id) VALUES
     ('04000000-0000-4000-8000-000000000001', '03000000-0000-4000-8000-000000000022'),
     ('04000000-0000-4000-8000-000000000001', '03000000-0000-4000-8000-000000000023'),
     ('04000000-0000-4000-8000-000000000001', '03000000-0000-4000-8000-000000000024'),
+    ('04000000-0000-4000-8000-000000000001', '03000000-0000-4000-8000-000000000029'),
 
     -- 2. Admin
     ('04000000-0000-4000-8000-000000000002', '03000000-0000-4000-8000-000000000002'),
@@ -177,6 +180,7 @@ INSERT INTO role_permission (role_id, permission_id) VALUES
     ('04000000-0000-4000-8000-000000000002', '03000000-0000-4000-8000-000000000022'),
     ('04000000-0000-4000-8000-000000000002', '03000000-0000-4000-8000-000000000023'),
     ('04000000-0000-4000-8000-000000000002', '03000000-0000-4000-8000-000000000024'),
+    ('04000000-0000-4000-8000-000000000002', '03000000-0000-4000-8000-000000000029'),
 
     -- 3. Member
     ('04000000-0000-4000-8000-000000000003', '03000000-0000-4000-8000-000000000004'),
@@ -208,6 +212,7 @@ INSERT INTO role_permission (role_id, permission_id) VALUES
     ('04000000-0000-4000-8000-000000000005', '03000000-0000-4000-8000-000000000022'),
     ('04000000-0000-4000-8000-000000000005', '03000000-0000-4000-8000-000000000023'),
     ('04000000-0000-4000-8000-000000000005', '03000000-0000-4000-8000-000000000024'),
+    ('04000000-0000-4000-8000-000000000005', '03000000-0000-4000-8000-000000000029'),
 
     -- 6. Contributor
     ('04000000-0000-4000-8000-000000000006', '03000000-0000-4000-8000-000000000008'),
