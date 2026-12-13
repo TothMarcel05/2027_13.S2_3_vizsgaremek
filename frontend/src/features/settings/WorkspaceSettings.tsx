@@ -7,11 +7,12 @@ import { RoleMatrix } from '../../components/RoleMatrix'
 import { workspaceKeys, workspaceService, type MemberRow, type RoleOption, type SentInvitation } from '../../api/workspaces'
 import type { ID } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
-import { cn, fmtDate, timeAgo } from '../../lib/utils'
+import { fmtDate, timeAgo } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Avatar, Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, SectionTitle, Segmented, Select, SkeletonGrid } from '../../components/ui/core'
 import { useConfirm } from '../../components/ui/overlay'
 import * as check from '../auth/validation'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import { GeneralSettings } from './GeneralSettings'
 import { useWorkspaceAdmin } from './useWorkspaceAdmin'
 import { tr, useLanguage } from '../../i18n'
@@ -39,6 +40,10 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
   if (members.isPending) return <SkeletonGrid count={5} className="space-y-2" item="h-14" />
   if (members.isError) return <ErrorState error={members.error} retry={() => members.refetch()} />
 
+  // Owner first, then the signed-in user, then everyone else by name.
+  const rank = (m: MemberRow) => (m.userId === workspace.ownerId ? 0 : m.userId === myId ? 1 : 2)
+  const sorted = [...members.data].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'hu'))
+
   const roleControl = (m: MemberRow) => {
     // The server refuses to demote or remove the owner (409); the screen shows the owner without controls.
     if (m.userId === workspace.ownerId) return <Badge tone="accent"><Crown size={11} />{' '}{tr('Owner')}</Badge>
@@ -46,7 +51,7 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
     if (!roles.data) return <Badge>{tr('Role hidden')}</Badge>
     if (!canManage) return <Badge>{roleName(roles.data, m.roleId) ?? tr('Role hidden')}</Badge>
     return (
-      <Select aria-label={tr('Role of {{name}}', { name: m.name })} className="!w-auto" value={m.roleId} disabled={m.userId === myId || setRole.isPending}
+      <Select aria-label={tr('Role of {{name}}', { name: m.name })} value={m.roleId} disabled={m.userId === myId || setRole.isPending}
         onChange={(e) => setRole.mutate({ userId: m.userId, roleId: e.target.value })}>
         <RoleOptions roles={roles.data} current={m.roleId} />
       </Select>
@@ -59,24 +64,27 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
       {roles.isError && <div className="mb-3"><FormError error={roles.error} /></div>}
       <ul className="divide-y divide-line">
         <AnimatePresence initial={false}>
-          {members.data.map((m) => (
+          {sorted.map((m) => (
             <motion.li key={m.userId} layout exit={{ opacity: 0, x: 40 }} className="flex flex-wrap items-center gap-3 py-3">
               <UserLink userId={m.userId} label={tr('Open profile of {{name}}', { name: m.name })} className="!rounded-full"><Avatar user={m} size={36} /></UserLink>
               <div className="min-w-0 flex-1 basis-40">
                 <p className="truncate text-sm font-medium" title={m.name}><UserLink userId={m.userId} className="max-w-full truncate !rounded-sm">{m.name}</UserLink>{m.userId === myId && <span className="text-muted">{' '}{tr('(you)')}</span>}</p>
                 <p className="truncate text-xs text-muted" title={m.email ?? undefined}>{m.email && `${m.email} · `}{tr('joined {{value}}', { value: fmtDate(m.joinedAt, { month: 'short', year: 'numeric' }) })}</p>
               </div>
-              {roleControl(m)}
-              <DirectMessageButton userId={m.userId} name={m.name} />
-              {/* Hidden rather than disabled; the invisible one keeps the role column aligned. */}
-              {canManage && (
-                <Button size="sm" variant="ghost" icon={<UserMinus size={15} />} aria-label={tr('Remove {{name}}', { name: m.name })}
-                  className={cn((m.userId === workspace.ownerId || m.userId === myId) && 'invisible')}
-                  disabled={m.userId === workspace.ownerId || m.userId === myId || remove.isPending}
-                  onClick={async () => {
-                    if (await confirm({ title: tr('Remove {{name}}?', { name: m.name }), message: tr('They lose access to this workspace.'), confirmLabel: tr('Remove member'), danger: true })) remove.mutate(m.userId)
-                  }} />
-              )}
+              {/* Fixed widths keep the role column on one edge, whichever actions a row has. */}
+              <div className="ms-auto flex shrink-0 items-center gap-2">
+                <div className="flex h-[2.45rem] w-40 items-center [&>.badge]:h-full [&>.badge]:w-full [&>.badge]:justify-center">{roleControl(m)}</div>
+                <div className="grid size-8 place-items-center"><DirectMessageButton userId={m.userId} name={m.name} /></div>
+                <div className="grid size-8 place-items-center">
+                  {canManage && m.userId !== workspace.ownerId && m.userId !== myId && (
+                    <Button size="sm" variant="ghost" icon={<UserMinus size={15} />} aria-label={tr('Remove {{name}}', { name: m.name })}
+                      disabled={remove.isPending}
+                      onClick={async () => {
+                        if (await confirm({ title: tr('Remove {{name}}?', { name: m.name }), message: tr('They lose access to this workspace.'), confirmLabel: tr('Remove member'), danger: true })) remove.mutate(m.userId)
+                      }} />
+                  )}
+                </div>
+              </div>
             </motion.li>
           ))}
         </AnimatePresence>
@@ -97,13 +105,14 @@ function Invitations({ admin, myId }: { admin: Admin; myId: ID | undefined }) {
   // A role is required: accepting an invitation without one adds no membership.
   const roleId = choices.find((r) => r.id === picked)?.id ?? (choices.find((r) => r.name === 'Member') ?? choices[0])?.id
 
+  const validation = useFieldValidation({ email: check.filled(email) ?? check.email(email.trim()) })
   const invite = useAction(async () => {
     const address = email.trim()
     check.assertValid(check.email(address))
     if (invitations.data?.some((i) => i.email.toLowerCase() === address.toLowerCase())) throw new Error(tr('That address already has a pending invitation.'))
     if (!roleId) throw new Error(tr('Choose a role for the invitation.'))
     await workspaceService.invite(workspace.id, address, roleId)
-  }, { success: tr('Invitation created'), silentError: true, onSuccess: () => setEmail('') })
+  }, { success: tr('Invitation created'), silentError: true, onSuccess: () => { setEmail(''); validation.reset() } })
   const cancel = useAction((id: ID) => workspaceService.cancelInvitation(workspace.id, id), { success: tr('Invitation cancelled') })
 
   if (access.isPending) return <SkeletonGrid count={3} className="space-y-2" item="h-14" />
@@ -113,15 +122,15 @@ function Invitations({ admin, myId }: { admin: Admin; myId: ID | undefined }) {
     i.invitedByName ?? (i.invitedById === myId ? tr('you') : members.data?.find((m) => m.userId === i.invitedById)?.name ?? tr('a former member'))
 
   return (<>
-    <form className="card p-5" onSubmit={(e) => { e.preventDefault(); if (!invite.isPending) invite.mutate() }} noValidate>
+    <form className="card p-5" onSubmit={(e) => { e.preventDefault(); if (validation.valid && !invite.isPending) invite.mutate() }} noValidate>
       <SectionTitle title={tr('Send an invitation')} />
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-52 flex-1"><Input label={tr('Email address')} type="email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <Select aria-label={tr('Invite role')} className="!w-auto" value={roleId ?? ''} onChange={(e) => setPicked(e.target.value)} disabled={!choices.length}>
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-52 flex-1"><Input label={tr('Email address')} type="email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required {...validation.field('email')} /></div>
+        <Select aria-label={tr('Invite role')} className="!w-auto mt-[1.55rem]" value={roleId ?? ''} onChange={(e) => setPicked(e.target.value)} disabled={!choices.length}>
           {!choices.length && <option value="">{tr('No roles available')}</option>}
           <RoleOptions roles={choices} />
         </Select>
-        <Button type="submit" variant="primary" icon={<Send size={14} />} loading={invite.isPending} disabled={!roleId}>{tr('Send invite')}</Button>
+        <Button type="submit" variant="primary" className="mt-[1.6rem]" icon={<Send size={14} />} loading={invite.isPending} disabled={!roleId || !validation.valid}>{tr('Send invite')}</Button>
       </div>
       <div className="mt-3 space-y-2"><FormError error={invite.error} /><FormError error={roles.error} /></div>
     </form>

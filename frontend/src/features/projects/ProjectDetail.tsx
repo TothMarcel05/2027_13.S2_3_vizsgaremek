@@ -13,6 +13,8 @@ import { MOTION } from '../../lib/motion'
 import { DirectMessageButton, UserLink } from '../../components/userProfileContext'
 import { Avatar, Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, PRIORITY, PriorityBadge, PROJECT_STATUS, Progress, Segmented, Select, Skeleton, TASK_STATUS, Textarea } from '../../components/ui/core'
 import { Modal, useConfirm, useToast } from '../../components/ui/overlay'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
+import * as check from '../auth/validation'
 import { ProjectBadge } from '../../components/ui/ProjectBadge'
 import { progressOf, projectKeys, tasksQuery, useDeleteProject, useProjectAccess, useProjects, useWorkspacePeople } from './hooks'
 import { deleteProjectMessage, ProjectFormModal, type EditableProject } from './ProjectModals'
@@ -32,7 +34,7 @@ function CardFace({ task, onOpen, handle }: { task: Task; onOpen?: () => void; h
   const owner = people.avatarOf(task.assigneeId)
   const mine = !!task.assigneeId && task.assigneeId === me?.id
   return (
-    <div className="kanban-card">
+    <div className={`kanban-card tone-${TASK_STATUS[task.status].tone}`}>
       <div className="flex items-start gap-1">
         <button type="button" className="min-w-0 flex-1 text-start text-sm font-medium after:absolute after:inset-0" onClick={onOpen} title={task.title}><span className="line-clamp-3 break-words">{task.title}</span></button>
         {handle}
@@ -59,8 +61,8 @@ function DraggableCard({ task, canMove, onOpen }: { task: Task; canMove: boolean
   const { onKeyDown, ...pointer } = listeners ?? {}
   return (
     <motion.div ref={setNodeRef} layout layoutId={task.id} transition={MOTION.spring}
-      initial={{ opacity: 0, y: 12 }} animate={{ opacity: isDragging ? 0.35 : 1, y: 0 }} exit={{ opacity: 0, scale: 0.94 }}
-      className={cn('relative', canMove && 'cursor-grab touch-manipulation')} {...pointer}>
+      initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94 }}
+      className={cn('relative', canMove && 'cursor-grab touch-manipulation', isDragging && 'kanban-ghost')} {...pointer}>
       <CardFace task={task} onOpen={onOpen} handle={canMove && (
         <button ref={setActivatorNodeRef} type="button" {...attributes} onKeyDown={onKeyDown as never} className="grip relative z-10" aria-label={tr('Move “{{title}}”', { title: task.title })}>
           <GripVertical size={14} />
@@ -74,7 +76,7 @@ function Column({ status, tasks, canMove, onOpen, onAdd }: { status: TaskStatus;
   useLanguage()
   const { setNodeRef, isOver } = useDroppable({ id: status })
   return (
-    <section ref={setNodeRef} className={cn('kanban-col', isOver && 'kanban-over')} aria-label={TASK_STATUS[status].label}>
+    <section ref={setNodeRef} className={cn('kanban-col', `tone-${TASK_STATUS[status].tone}`, isOver && 'kanban-over')} aria-label={TASK_STATUS[status].label}>
       <header className="mb-2.5 flex items-center gap-2 px-1">
         <span className={`status-ring tone-${TASK_STATUS[status].tone}`} />
         <h2 className="column-title">{TASK_STATUS[status].label}</h2>
@@ -113,6 +115,7 @@ export function ProjectDetail() {
   const [editing, setEditing] = useState<EditableProject | null>(null)
   const [draft, setDraft] = useState<typeof BLANK_TASK | null>(null)
   const lastDraft = draft ?? BLANK_TASK
+  const validation = useFieldValidation({ title: check.filled(lastDraft.title) }, !!draft)
 
   const project = useQuery({ queryKey: projectKeys.detail(projectId), queryFn: () => projectApi.get(projectId), retry: false })
   const tasks = useQuery({ ...tasksQuery(projectId), retry: false })
@@ -285,7 +288,7 @@ export function ProjectDetail() {
                       {COLUMNS.map((c) => <Column key={c} status={c} tasks={visible.filter((t) => t.status === c)} canMove={canEditTask} onOpen={setOpenId} onAdd={addTo(c)} />)}
                     </div>
                   </LayoutGroup>
-                  <DragOverlay dropAnimation={null}>{dragging && <div className="rotate-2 cursor-grabbing"><CardFace task={dragging} /></div>}</DragOverlay>
+                  <DragOverlay dropAnimation={null}>{dragging && <div className="kanban-drag"><CardFace task={dragging} /></div>}</DragOverlay>
                 </DndContext>
               ) : !listed.length ? (
                 <div className="card"><EmptyState icon={<List size={18} />} title={all.length ? tr('No tasks match these filters') : tr('No tasks yet')} /></div>
@@ -315,9 +318,9 @@ export function ProjectDetail() {
 
       <ProjectFormModal target={editing} onClose={() => setEditing(null)} />
 
-      <Modal open={!!draft} onClose={closeDraft} onSubmit={() => { if (draft?.title.trim() && !create.isPending) create.mutate() }} title={tr('Add a task')}
-        footer={<><Button variant="ghost" onClick={closeDraft}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={create.isPending} disabled={!lastDraft.title.trim()}>{tr('Add task')}</Button></>}>
-        <Input label={tr('Title')} value={lastDraft.title} maxLength={255} onChange={(e) => setDraft({ ...lastDraft, title: e.target.value })} data-autofocus />
+      <Modal open={!!draft} onClose={closeDraft} onSubmit={() => { if (draft && validation.valid && !create.isPending) create.mutate() }} title={tr('Add a task')}
+        footer={<><Button variant="ghost" onClick={closeDraft}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={create.isPending} disabled={!validation.valid}>{tr('Add task')}</Button></>}>
+        <Input label={tr('Title')} value={lastDraft.title} maxLength={255} onChange={(e) => setDraft({ ...lastDraft, title: e.target.value })} data-autofocus required {...validation.field('title')} />
         <Textarea label={tr('Description')} value={lastDraft.description} onChange={(e) => setDraft({ ...lastDraft, description: e.target.value })} />
         <div className="grid grid-cols-2 gap-3">
           <Select label={tr('Status')} value={lastDraft.status} disabled={!canEditTask} onChange={(e) => setDraft({ ...lastDraft, status: e.target.value as TaskStatus })}>

@@ -5,7 +5,9 @@ import type { ID, Project, ProjectStatus } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { Button, FormError, Input, PROJECT_STATUS, Select, Textarea } from '../../components/ui/core'
 import { Modal } from '../../components/ui/overlay'
-import { DEFAULT_PROJECT_COLOR, isProjectCode, parseHexColor } from '../../lib/projectVisual'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
+import * as check from '../auth/validation'
+import { DEFAULT_PROJECT_COLOR, parseHexColor, projectCodeError } from '../../lib/projectVisual'
 import { ProjectVisualFields } from './ProjectVisualFields'
 import { tr, useLanguage } from '../../i18n'
 
@@ -60,7 +62,8 @@ export function ProjectFormModal({ target, onClose, onCreated }: Props) {
     onSuccess: (createdId) => (createdId && onCreated ? onCreated(createdId) : onClose()),
   })
   const close = () => { save.reset(); onClose() }
-  const valid = !!form.name.trim() && isProjectCode(form.code) && !!parseHexColor(form.color)
+  const validation = useFieldValidation({ name: check.filled(form.name), code: projectCodeError(form.code) }, target)
+  const valid = validation.valid && !!parseHexColor(form.color)
 
   return (
     <Modal open={!!target} onClose={close} onSubmit={() => { if (valid && !save.isPending) save.mutate() }}
@@ -69,8 +72,9 @@ export function ProjectFormModal({ target, onClose, onCreated }: Props) {
         <Button variant="ghost" onClick={close}>{tr('Cancel')}</Button>
         <Button type="submit" variant="primary" loading={save.isPending} disabled={!valid}>{form.id ? tr('Save changes') : tr('Create project')}</Button>
       </>}>
-      <Input label={tr('Name')} value={form.name} maxLength={255} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={tr('e.g. Spring launch')} data-autofocus />
+      <Input label={tr('Name')} value={form.name} maxLength={255} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={tr('e.g. Spring launch')} data-autofocus required {...validation.field('name')} />
       <ProjectVisualFields code={form.code} color={form.color}
+        codeError={validation.field('code').error} onCodeBlur={validation.field('code').onBlur}
         onCode={(code) => setForm((f) => ({ ...f, code }))} onColor={(color) => setForm((f) => ({ ...f, color }))} />
       <Textarea label={tr('Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
       <div className="grid grid-cols-2 gap-3">

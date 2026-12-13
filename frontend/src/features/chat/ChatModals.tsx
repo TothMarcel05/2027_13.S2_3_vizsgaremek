@@ -9,6 +9,8 @@ import { useMe, useWorkspace } from '../../lib/data'
 import { cn } from '../../lib/utils'
 import { Avatar, Button, EmptyState, ErrorState, FormError, Input, Segmented, Skeleton, Switch } from '../../components/ui/core'
 import { Modal } from '../../components/ui/overlay'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
+import * as check from '../auth/validation'
 import { useProjects } from '../projects/hooks'
 import { ProjectPicker } from './ProjectPicker'
 import { tr, useLanguage } from '../../i18n'
@@ -92,8 +94,9 @@ export function NewRoomModal({ onClose, onOpened }: ModalProps) {
   const [isPrivate, setPrivate] = useState(false)
   const [memberIds, setMemberIds] = useState<ID[]>([])
   const create = useMutation({ mutationFn: (input: NewChatRoom) => chatApi.createRoom(workspace.id, input), onSuccess: onOpened })
+  const validation = useFieldValidation({ name: check.filled(name) })
   const submit = () => {
-    if (!name.trim() || create.isPending) return
+    if (!validation.valid || create.isPending) return
     create.mutate({
       kind, name: name.trim(), isPrivate, memberIds,
       projectId: kind === 'project_channel' ? projectId || null : null,
@@ -104,10 +107,10 @@ export function NewRoomModal({ onClose, onOpened }: ModalProps) {
     <Modal open onClose={onClose} title={tr('New room')} onSubmit={submit}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{tr('Cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={!name.trim()} loading={create.isPending}>{tr('Create room')}</Button>
+        <Button type="submit" variant="primary" disabled={!validation.valid} loading={create.isPending}>{tr('Create room')}</Button>
       </>}>
       <Segmented label={tr('Room type')} value={kind} onChange={setKind} options={[{ value: 'group', label: tr('Group chat') }, { value: 'project_channel', label: tr('Channel') }]} />
-      <Input label={tr('Name')} data-autofocus maxLength={MAX_ROOM_NAME} value={name} onChange={(e) => setName(e.target.value)} />
+      <Input label={tr('Name')} data-autofocus maxLength={MAX_ROOM_NAME} value={name} onChange={(e) => setName(e.target.value)} required {...validation.field('name')} />
       {kind === 'project_channel' && (
         <ProjectPicker projects={projects.data ?? []} value={projectId} onChange={setProjectId} loading={projects.isPending} />
       )}

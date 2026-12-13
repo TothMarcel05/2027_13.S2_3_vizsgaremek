@@ -5,6 +5,8 @@ import { useAction } from '../lib/data'
 import { cn } from '../lib/utils'
 import { Button, FormError, Input, Switch } from './ui/core'
 import { Modal, useConfirm } from './ui/overlay'
+import { useFieldValidation } from './ui/useFieldValidation'
+import * as check from '../features/auth/validation'
 import { tr, useLanguage } from '../i18n'
 
 export interface MatrixRole {
@@ -91,6 +93,7 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
   const [draft, setDraft] = useState(roles)
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ name: '', description: '' })
+  const validation = useFieldValidation({ name: check.filled(form.name) }, adding)
   const [selectedId, setSelectedId] = useState<string | undefined>(roles[0]?.id)
   const [query, setQuery] = useState('')
   // A role just created: its name and the ids that existed before, so it can be selected once the list refreshes.
@@ -268,9 +271,9 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
         )}
       </AnimatePresence>
       {onCreate && (
-        <Modal open={adding} onClose={() => setAdding(false)} onSubmit={() => add.mutate()} title={tr('New role')}
-          footer={<><Button variant="ghost" onClick={() => setAdding(false)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={add.isPending}>{tr('Create role')}</Button></>}>
-          <Input label={tr('Role name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-autofocus />
+        <Modal open={adding} onClose={() => setAdding(false)} onSubmit={() => { if (validation.valid && !add.isPending) add.mutate() }} title={tr('New role')}
+          footer={<><Button variant="ghost" onClick={() => setAdding(false)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={add.isPending} disabled={!validation.valid}>{tr('Create role')}</Button></>}>
+          <Input label={tr('Role name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-autofocus required {...validation.field('name')} />
           {withDescription && <Input label={tr('Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />}
           <FormError error={add.error} />
         </Modal>
