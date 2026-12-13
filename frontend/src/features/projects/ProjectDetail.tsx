@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type Announcements, type DragEndEvent } from '@dnd-kit/core'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
-import { Activity, ArrowLeft, Bookmark, CalendarDays, FolderOpen, GripVertical, Columns3, List, Pencil, Plus, Trash2, ListFilter, Users } from 'lucide-react'
+import { Activity, ArrowLeft, Bookmark, CalendarDays, FolderOpen, GripVertical, Columns3, List, Pencil, Plus, Trash2, ListFilter, Users, Megaphone } from 'lucide-react'
 import { ApiError } from '../../api/errors'
 import { projectApi, taskApi } from '../../api/services'
 import type { Priority, ProjectStatus, Task, TaskStatus } from '../../api/types'
@@ -17,6 +17,8 @@ import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import * as check from '../auth/validation'
 import { ProjectBadge } from '../../components/ui/ProjectBadge'
 import { progressOf, projectKeys, tasksQuery, useDeleteProject, useProjectAccess, useProjects, useWorkspacePeople } from './hooks'
+import { BROADCAST_PERMISSION } from '../../api/broadcast'
+import { BroadcastModal } from './BroadcastModal'
 import { deleteProjectMessage, ProjectFormModal, type EditableProject } from './ProjectModals'
 import { ProjectFiles } from '../files/ProjectFiles'
 import { TaskDrawer } from './TaskDrawer'
@@ -124,6 +126,8 @@ export function ProjectDetail() {
   const canDeleteProject = access.can('project.delete', projectId)
   const canCreateTask = access.can('task.create', projectId)
   const canEditTask = access.can('task.edit', projectId)
+  const canNotify = access.can(BROADCAST_PERMISSION, projectId)
+  const [notifying, setNotifying] = useState(false)
   const elsewhere = list.isSuccess && !list.isFetching && !list.data.some((x) => x.id === projectId)
 
   // Optimistic: the card lands immediately and rolls back if the server refuses. Moves are sent in order.
@@ -240,6 +244,7 @@ export function ProjectDetail() {
                 {Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </Select>
             )}
+            {canNotify && <Button variant="ghost" icon={<Megaphone size={15} />} aria-label={tr('Send a notification')} title={tr('Send a notification')} onClick={() => setNotifying(true)} />}
             {canEditProject && <Button variant="ghost" icon={<Pencil size={15} />} aria-label={tr('Edit project')} title={tr('Edit project')} onClick={() => setEditing(p)} />}
             {canDeleteProject && <Button variant="ghost" icon={<Trash2 size={15} />} aria-label={tr('Delete project')} title={tr('Delete project')} loading={remove.isPending} onClick={async () => {
               if (await confirm({ title: tr('Delete project?'), message: deleteProjectMessage(p.name), confirmLabel: tr('Delete project'), danger: true })) remove.mutate(projectId)
@@ -317,6 +322,7 @@ export function ProjectDetail() {
       <TaskDrawer taskId={openId} projectId={projectId} onClose={() => setOpenId(null)} />
 
       <ProjectFormModal target={editing} onClose={() => setEditing(null)} />
+      {notifying && <BroadcastModal workspaceId={workspace.id} projectId={projectId} onClose={() => setNotifying(false)} />}
 
       <Modal open={!!draft} onClose={closeDraft} onSubmit={() => { if (draft && validation.valid && !create.isPending) create.mutate() }} title={tr('Add a task')}
         footer={<><Button variant="ghost" onClick={closeDraft}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={create.isPending} disabled={!validation.valid}>{tr('Add task')}</Button></>}>
