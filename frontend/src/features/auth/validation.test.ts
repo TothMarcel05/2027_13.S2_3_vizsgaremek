@@ -11,6 +11,10 @@ describe('form validation', () => {
     expect(check.username('abcd')).not.toBeNull()
     expect(check.username('abcde')).toBeNull()
     expect(check.username('a'.repeat(31))).not.toBeNull()
+    expect(check.username('Árvíz.tűrő-fúró_1')).toBeNull()
+    for (const bad of ['ab cde', 'user*name', 'user@name', '<user>', '.abcde', 'abcde-']) expect(check.username(bad)).not.toBeNull()
+    expect(check.usernameChars('ab ')).not.toBeNull()
+    expect(check.usernameChars('ab')).toBeNull()
     expect(check.registerPassword('')).not.toBeNull()
     expect(check.registerPassword('12345')).toBeNull()
     expect(check.registerEmail(`${'a'.repeat(95)}@x.io`)).toBeNull() // exactly 100

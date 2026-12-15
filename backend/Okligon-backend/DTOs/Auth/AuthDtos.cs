@@ -39,10 +39,17 @@ namespace Okligon_backend.DTOs.Auth
         [Required] string RefreshToken
     );
 
+    public static class UsernameRules
+    {
+        // 5–30 karakter; betű/szám az elején és a végén, közte betű, szám, '.', '_' vagy '-'.
+        public const string Pattern = @"^[\p{L}0-9](?:[\p{L}0-9._-]{3,28}[\p{L}0-9])\z";
+    }
+
     public record RegisterDto
     (
         [Required]
-        [StringLength(30, MinimumLength =5)]
+        [StringLength(30, MinimumLength =5, ErrorMessage = "A felhasználónév 5–30 karakter hosszú lehet.")]
+        [RegularExpression(UsernameRules.Pattern, ErrorMessage = "A felhasználónév csak betűket, számokat, pontot, kötőjelet vagy aláhúzást tartalmazhat, és betűvel vagy számmal kell kezdődnie és végződnie.")]
         string Username,
         [Required]
         [StringLength (30, MinimumLength = 5)]
