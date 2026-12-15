@@ -18,7 +18,20 @@ public class ApiCollection : ICollectionFixture<ApiFactory>
 public abstract class ApiTestBase
 {
     // bcrypt (cost 13) lassú -> a tokeneket cache-eljük
-    private static readonly ConcurrentDictionary<string, string> TokenCache = new();
+    // A JWT 10 percig él, a teljes futás ennél hosszabb -> a cache-elt tokent 5 perc után eldobjuk.
+    private static readonly ConcurrentDictionary<string, (string Token, DateTime At)> TokenCache = new();
+    private static readonly TimeSpan TokenMaxAge = TimeSpan.FromMinutes(5);
+
+    private static bool TryGetFresh(string key, out string token)
+    {
+        if (TokenCache.TryGetValue(key, out var entry) && DateTime.UtcNow - entry.At < TokenMaxAge)
+        {
+            token = entry.Token;
+            return true;
+        }
+        token = "";
+        return false;
+    }
 
     protected readonly ApiFactory Factory;
 
@@ -36,26 +49,27 @@ public abstract class ApiTestBase
     protected async Task<string> LoginTokenAsync(string email, string password)
     {
         var key = $"login:{email}";
-        if (TokenCache.TryGetValue(key, out var cached)) return cached;
+        if (TryGetFresh(key, out var cached)) return cached;
 
         var res = await Anonymous().PostAsJsonAsync("/api/auth/login", new { email, password });
         res.EnsureSuccessStatusCode();
         var doc = await res.Content.ReadFromJsonAsync<JsonElement>();
         var token = doc.GetProperty("auth").GetProperty("accessToken").GetString()!;
-        return TokenCache[key] = token;
+        TokenCache[key] = (token, DateTime.UtcNow);
+        return token;
     }
 
     protected async Task<string> WorkspaceTokenAsync(string email, string password, Guid workspaceId, bool cache = true)
     {
         var key = $"ws:{email}:{workspaceId}";
-        if (cache && TokenCache.TryGetValue(key, out var cached)) return cached;
+        if (cache && TryGetFresh(key, out var cached)) return cached;
 
         var global = await LoginTokenAsync(email, password);
         var res = await WithToken(global).PostAsync($"/api/workspaces/{workspaceId}/switch", null);
         res.EnsureSuccessStatusCode();
         var doc = await res.Content.ReadFromJsonAsync<JsonElement>();
         var token = doc.GetProperty("workspaceToken").GetString()!;
-        if (cache) TokenCache[key] = token;
+        if (cache) TokenCache[key] = (token, DateTime.UtcNow);
         return token;
     }
 
