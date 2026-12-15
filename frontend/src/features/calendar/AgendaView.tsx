@@ -4,6 +4,7 @@ import type { CalendarEvent, ID, Project, Task } from '../../api/types'
 import { cn, fmtDate, fmtTime, sameDay } from '../../lib/utils'
 import { Avatar, Button, EmptyState, TASK_STATUS, hueStyle } from '../../components/ui/core'
 import { tr, useLanguage } from '../../i18n'
+import { useToday } from '../../lib/useToday'
 
 const STATUS_DOT = { planning: '#b8aea0', in_progress: '#c0804a', ready: '#7a9a73' } as const
 type Avatars = (id: ID | null | undefined) => { name: string; hue: number; avatarUrl?: string | null } | undefined
@@ -25,7 +26,7 @@ export function AgendaView({ days, resetKey, events, tasks, projects, avatarOf, 
 }) {
   useLanguage()
   const [pageState, setPageState] = useState({ key: resetKey, page: 0 })
-  const today = new Date()
+  const today = useToday()
   const project = (id: ID | null) => projects.find((p) => p.id === id)
   const rows = days.map((day) => ({
     day,

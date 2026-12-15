@@ -1,5 +1,5 @@
 /**
- * Mirrors backend/PROTOTYPE-backend/DTOs/Storage/StorageDtos.cs and DTOs/SoftDelete/SoftDeleteDtos.cs,
+ * Mirrors backend/Okligon-backend/DTOs/Storage/StorageDtos.cs and DTOs/SoftDelete/SoftDeleteDtos.cs,
  * as serialised by ASP.NET Core (camelCase).
  */
 
@@ -9,6 +9,8 @@ export const NODE_TYPE = { folder: 1, file: 2 } as const
 export interface StorageNodeResponseDto {
   id: string
   workspaceId: string
+  /** Null for system folders, which belong to nobody. */
+  ownerId?: string | null
   name: string
   type: number
   mimeType: string | null
