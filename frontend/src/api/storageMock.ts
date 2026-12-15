@@ -30,6 +30,7 @@ export const mockStorageService: StorageService = {
   },
 
   async rename(_workspaceId, id, name) { await http.patch(`/files/${id}`, { name }) },
+  async move(_workspaceId, id, parentId) { await http.patch(`/files/${id}`, { parentId }) },
   async setRoles(_workspaceId, id, roleIds) { await http.put(`/files/${id}/roles`, { roleIds }) },
   projectFolder: (_workspaceId, projectId) => http.get<FileNode>(`/projects/${projectId}/folder`),
   remove: (_workspaceId, id) => http.delete<void>(`/files/${id}`),

@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, Eye, FileText, Folder, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react'
+import { ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, Eye, FileText, Folder, FolderInput, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react'
+import { ApiError } from '../../api/errors'
 import { MAX_NAME_LENGTH, storageFeatures, storageKeys, storageService, type StorageAccess, type StorageRole } from '../../api/storage'
 import type { FileNode } from '../../api/types'
-import { useAction, usePeople, useWorkspace } from '../../lib/data'
+import { useAction, useMe, usePeople, useWorkspace } from '../../lib/data'
 import { cn, fmtBytes, fmtDate, saveBlob } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
-import { Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, Segmented, Skeleton, SkeletonGrid } from '../../components/ui/core'
+import { Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, Segmented, Select, Skeleton, SkeletonGrid } from '../../components/ui/core'
 import { Modal, Popover, useConfirm, useToast } from '../../components/ui/overlay'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
+import * as check from '../auth/validation'
 import { FilePreviewModal, previewItemOf } from '../../components/FilePreviewModal'
 import { tr, useLanguage } from '../../i18n'
 
@@ -22,6 +25,8 @@ function kindOf(f: FileNode) {
   return { Icon: File, tone: 'neutral' }
 }
 
+/** No folder picked yet in the move dialog; '' already means the top level. */
+const NOT_CHOSEN = '-'
 const NO_ACCESS: StorageAccess = { read: false, write: false, remove: false, share: false, trash: false }
 
 /** Names go into the database and, for files, onto disk, so they are checked before sending. */
@@ -105,6 +110,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   useLanguage()
   const { workspace } = useWorkspace()
   const people = usePeople()
+  const me = useMe()
   const toast = useToast()
   const confirm = useConfirm()
   const client = useQueryClient()
@@ -118,12 +124,19 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   const [pending, setPending] = useState<{ files: File[]; roleIds: string[] } | null>(null)
   const [managing, setManaging] = useState<{ id: string; roleIds: string[] } | null>(null)
   const [previewId, setPreviewId] = useState<string | null>(null)
+  const [moving, setMoving] = useState<{ id: string; parentId: string } | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const folderCheck = useFieldValidation({ name: check.filled(folderDraft?.name ?? '') }, folderDraft !== null)
+  const renameCheck = useFieldValidation({ name: check.filled(renaming?.value ?? '') }, !!renaming)
   const accessQuery = useQuery({ queryKey: storageKeys.access(workspace.id), queryFn: () => storageService.access(workspace.id) })
   const access = accessQuery.data ?? NO_ACCESS
-  const query = useQuery({ queryKey: storageKeys.files(workspace.id), queryFn: () => storageService.list(workspace.id), enabled: access.read })
+  // Without `storage.read` the server still lists the user's own items, and refuses only if there are none.
+  const query = useQuery({ queryKey: storageKeys.files(workspace.id), queryFn: () => storageService.list(workspace.id), enabled: !!accessQuery.data })
+  const isOwn = (node: FileNode) => !!node.ownerId && node.ownerId === me?.id
+  const ownsAnything = query.data?.some(isOwn) ?? false
+  const canShareSomething = access.share || ownsAnything
   const quota = useQuery({ queryKey: storageKeys.quota(workspace.id), queryFn: () => storageService.quota(workspace.id), enabled: !embedded }).data
-  const rolesQuery = useQuery({ queryKey: storageKeys.roles(workspace.id), queryFn: () => storageService.roles(workspace.id), enabled: access.share })
+  const rolesQuery = useQuery({ queryKey: storageKeys.roles(workspace.id), queryFn: () => storageService.roles(workspace.id), enabled: canShareSomething })
   const rolesState: RolesState = { roles: rolesQuery.data ?? [], loading: rolesQuery.isPending, failed: rolesQuery.isError, retry: () => void rolesQuery.refetch() }
   const roleName = (id: string) => rolesQuery.data?.find((r) => r.id === id)?.name
 
@@ -160,13 +173,38 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   const previewItems = shown.filter((f) => f.kind === 'file').map((f) => previewItemOf(f, f.ownerId ? people.get(f.ownerId)?.name : undefined))
   const previewIndex = previewItems.findIndex((f) => f.id === previewId)
   const managed = all.find((f) => f.id === managing?.id)
+  const currentFolder = all.find((f) => f.id === current)
+  const canCreate = access.write || (!!currentFolder && isOwn(currentFolder))
+
+  const movedNode = all.find((f) => f.id === moving?.id)
+  const isInside = (folder: FileNode, ancestorId: string) => {
+    for (let node: FileNode | undefined = folder, hops = 0; node && hops < 64; node = all.find((x) => x.id === node?.parentId), hops++) if (node.id === ancestorId) return true
+    return false
+  }
+  /** Folders the item can go into: not itself or below it, and only where the user may add things. */
+  const destinations = movedNode
+    ? all
+      .filter((f) => f.kind === 'folder' && f.id !== movedNode.parentId && !isInside(f, movedNode.id) && (access.write || isOwn(f)) && (!rootId || f.id === rootId || inScope(f)))
+      .map((f) => {
+        const names = [f.name]
+        for (let node = all.find((x) => x.id === f.parentId); node && names.length < 64; node = all.find((x) => x.id === node?.parentId)) names.unshift(node.name)
+        return { id: f.id, path: names.join(' / ') }
+      })
+      .sort((a, b) => a.path.localeCompare(b.path))
+    : []
+  // The top level is '' in the select.
+  if (movedNode?.parentId && !rootId && access.write) destinations.unshift({ id: '', path: tr('All files') })
+
+  const destination = destinations.find((d) => d.id === moving?.parentId)?.id ?? destinations[0]?.id ?? ''
 
   const createFolder = useAction(
-    async () => storageService.createFolder(workspace.id, checkName(folderDraft?.name ?? '', 'folder'), current, access.share ? folderDraft?.roleIds ?? [] : []),
+    async () => storageService.createFolder(workspace.id, checkName(folderDraft?.name ?? '', 'folder'), current, canShareSomething ? folderDraft?.roleIds ?? [] : []),
     { success: tr('Folder created'), silentError: true, onSuccess: () => setFolderDraft(null) })
   const rename = useAction(async () => storageService.rename(workspace.id, renaming!.id, checkName(renaming!.value, renaming!.kind)), { success: tr('Renamed'), silentError: true, onSuccess: () => setRenaming(null) })
   const remove = useAction((id: string) => storageService.remove(workspace.id, id), { success: tr('Moved to trash') })
   const saveRoles = useAction(() => storageService.setRoles(workspace.id, managing!.id, managing!.roleIds), { success: tr('Access updated'), silentError: true, onSuccess: () => setManaging(null) })
+
+  const move = useAction(() => storageService.move(workspace.id, moving!.id, destination || null), { success: tr('Moved'), silentError: true, onSuccess: () => setMoving(null) })
 
   const uploadFiles = async (files: File[], roleIds: string[]) => {
     const target = current
@@ -183,8 +221,8 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   /** People who can set access choose it first; everyone else uploads straight away. */
   const choose = (list: FileList | null) => {
     const files = [...(list ?? [])]
-    if (!files.length || !access.write) return
-    if (access.share) { setPending({ files, roleIds: [] }); return }
+    if (!files.length || !canCreate) return
+    if (canShareSomething) { setPending({ files, roleIds: [] }); return }
     void uploadFiles(files, [])
   }
   const download = async (f: FileNode) => {
@@ -198,10 +236,12 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   }
 
   const menu = (f: FileNode) => {
-    const canRename = access.write && !f.isProtected
-    const canRemove = access.remove && !f.isProtected
+    // Owners may do everything with what they created, whatever their role allows.
+    const own = isOwn(f)
+    const canRename = (access.write || own) && !f.isProtected
+    const canRemove = (access.remove || own) && !f.isProtected
     // The Projektek root itself has no say over who sees it; project folders do.
-    const canManage = access.share && !(f.isProtected && !f.projectId)
+    const canManage = (access.share || own) && !(f.isProtected && !f.projectId)
     if (f.kind === 'folder' && !canRename && !canRemove && !canManage) return null
     return (
       <Popover align="right" className="w-52 p-1.5"
@@ -210,6 +250,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
           {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); setPreviewId(f.id) }}><Eye size={15} />{' '}{tr('Preview')}</button>}
           {f.kind === 'file' && <button type="button" className="menu-item" onClick={() => { close(); void download(f) }}><Download size={15} />{' '}{tr('Download')}</button>}
           {canRename && <button type="button" className="menu-item" onClick={() => { close(); rename.reset(); setRenaming({ id: f.id, value: f.name, kind: f.kind }) }}><Pencil size={15} />{' '}{tr('Rename')}</button>}
+          {canRename && <button type="button" className="menu-item" onClick={() => { close(); move.reset(); setMoving({ id: f.id, parentId: NOT_CHOSEN }) }}><FolderInput size={15} />{' '}{tr('Move')}</button>}
           {canManage && <button type="button" className="menu-item" onClick={() => { close(); saveRoles.reset(); setManaging({ id: f.id, roleIds: f.roleIds }) }}><ShieldCheck size={15} />{' '}{tr('Manage access / roles')}</button>}
           {canRemove && <button type="button" className="menu-item text-danger" onClick={() => { close(); void trash(f) }}><Trash2 size={15} />{' '}{tr('Move to trash')}</button>}
         </>)}
@@ -222,7 +263,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
     return tr('{{count}} items', { count: n })
   }
 
-  const actions = access.write ? (
+  const actions = canCreate ? (
     <>
       <Button variant="outline" icon={<FolderPlus size={15} />} onClick={() => { createFolder.reset(); setFolderDraft({ name: '', roleIds: [] }) }}>{tr('New folder')}</Button>
       <Button variant="primary" icon={<UploadCloud size={15} />} onClick={() => input.current?.click()}>{tr('Upload')}</Button>
@@ -239,7 +280,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
     )
 
   if (accessQuery.isError) return <>{header}<ErrorState error={accessQuery.error} retry={() => accessQuery.refetch()} /></>
-  if (accessQuery.data && !access.read) {
+  if (accessQuery.data && !access.read && query.error instanceof ApiError && query.error.status === 403) {
     return <>{header}<div className="card"><EmptyState icon={<Lock size={20} />} title={tr('No access to files')}>{tr('Your role in this workspace can’t view its drive.')}</EmptyState></div></>
   }
 
@@ -247,12 +288,12 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   const pendingNames = pending?.files.map((f) => f.name) ?? []
 
   return (
-    <div onDragOver={(e) => { if (access.write && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
+    <div onDragOver={(e) => { if (canCreate && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
       onDrop={(e) => { e.preventDefault(); setOver(false); choose(e.dataTransfer.files) }}>
       {header}
 
-      {access.write && (
+      {canCreate && (
         <motion.button type="button" onClick={() => input.current?.click()} className={cn('dropzone', over && 'dropzone-over')} animate={{ scale: over ? 1.012 : 1 }}>
           <motion.span animate={{ y: over ? -4 : 0 }}><UploadCloud size={22} /></motion.span>
           <span className="min-w-0 break-words"><strong>{over ? tr('Release to upload') : tr('Drag files here')}</strong> <span className="text-muted">{tr('or click to browse · uploads go to {{uploadTarget}}', { uploadTarget })}</span></span>
@@ -289,7 +330,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
 
       {query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} />
         : accessQuery.isPending || query.isPending ? <SkeletonGrid count={8} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" />
-        : !shown.length ? <div className="card"><EmptyState icon={<Folder size={20} />} title={filtering ? tr('No matching files') : tr('This folder is empty')}>{filtering ? tr('Try another search.') : access.write ? tr('Drop files anywhere on this page.') : tr('Nothing has been added here yet.')}</EmptyState></div>
+        : !shown.length ? <div className="card"><EmptyState icon={<Folder size={20} />} title={filtering ? tr('No matching files') : tr('This folder is empty')}>{filtering ? tr('Try another search.') : canCreate ? tr('Drop files anywhere on this page.') : tr('Nothing has been added here yet.')}</EmptyState></div>
         : (
           <AnimatePresence mode="wait">
             <motion.div key={`${view}-${current}`} initial="hidden" animate="show" exit="exit" variants={MOTION.page}>
@@ -338,10 +379,10 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
         <FilePreviewModal workspaceId={workspace.id} items={previewItems} index={previewIndex}
           onIndexChange={(i) => setPreviewId(previewItems[i]?.id ?? null)} onClose={() => setPreviewId(null)} />
       )}
-      <Modal open={folderDraft !== null} onClose={() => setFolderDraft(null)} onSubmit={() => createFolder.mutate()} title={tr('New folder')}
-        footer={<><Button variant="ghost" onClick={() => setFolderDraft(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={createFolder.isPending}>{tr('Create folder')}</Button></>}>
-        <Input label={tr('Folder name')} value={folderDraft?.name ?? ''} onChange={(e) => setFolderDraft({ name: e.target.value, roleIds: folderDraft?.roleIds ?? [] })} data-autofocus />
-        {access.share && <RoleField state={rolesState} value={folderDraft?.roleIds ?? []} onChange={(roleIds) => setFolderDraft({ name: folderDraft?.name ?? '', roleIds })} />}
+      <Modal open={folderDraft !== null} onClose={() => setFolderDraft(null)} onSubmit={() => { if (folderCheck.valid && !createFolder.isPending) createFolder.mutate() }} title={tr('New folder')}
+        footer={<><Button variant="ghost" onClick={() => setFolderDraft(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={createFolder.isPending} disabled={!folderCheck.valid}>{tr('Create folder')}</Button></>}>
+        <Input label={tr('Folder name')} value={folderDraft?.name ?? ''} onChange={(e) => setFolderDraft({ name: e.target.value, roleIds: folderDraft?.roleIds ?? [] })} data-autofocus required {...folderCheck.field('name')} />
+        {canShareSomething && <RoleField state={rolesState} value={folderDraft?.roleIds ?? []} onChange={(roleIds) => setFolderDraft({ name: folderDraft?.name ?? '', roleIds })} />}
         <FormError error={createFolder.error} />
       </Modal>
       <Modal open={!!pending} onClose={() => setPending(null)} onSubmit={() => { if (pending) { const { files, roleIds } = pending; setPending(null); void uploadFiles(files, roleIds) } }}
@@ -359,9 +400,20 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
         <RoleField state={rolesState} value={managing?.roleIds ?? []} projectDefault={!!managed?.projectId} onChange={(roleIds) => setManaging({ id: managing?.id ?? '', roleIds })} />
         <FormError error={saveRoles.error} />
       </Modal>
-      <Modal open={!!renaming} onClose={() => setRenaming(null)} onSubmit={() => rename.mutate()} title={renaming?.kind === 'folder' ? tr('Rename folder') : tr('Rename file')}
-        footer={<><Button variant="ghost" onClick={() => setRenaming(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={rename.isPending}>{tr('Save name')}</Button></>}>
-        <Input label={tr('Name')} value={renaming?.value ?? ''} onChange={(e) => setRenaming({ ...renaming!, value: e.target.value })} data-autofocus />
+      <Modal open={!!moving} onClose={() => setMoving(null)} onSubmit={() => { if (destinations.length && !move.isPending) move.mutate() }} title={tr('Move')}
+        description={movedNode ? tr('Choose where to put “{{name}}”.', { name: movedNode.name }) : undefined}
+        footer={<><Button variant="ghost" onClick={() => setMoving(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={move.isPending} disabled={!destinations.length}>{tr('Move')}</Button></>}>
+        {destinations.length ? (
+          <Select label={tr('Destination folder')} value={destination}
+            onChange={(e) => setMoving({ id: moving?.id ?? '', parentId: e.target.value })}>
+            {destinations.map((d) => <option key={d.id} value={d.id}>{d.path}</option>)}
+          </Select>
+        ) : <p className="text-sm text-muted">{tr('There is no other folder to move it to.')}</p>}
+        <FormError error={move.error} />
+      </Modal>
+      <Modal open={!!renaming} onClose={() => setRenaming(null)} onSubmit={() => { if (renameCheck.valid && !rename.isPending) rename.mutate() }} title={renaming?.kind === 'folder' ? tr('Rename folder') : tr('Rename file')}
+        footer={<><Button variant="ghost" onClick={() => setRenaming(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={rename.isPending} disabled={!renameCheck.valid}>{tr('Save name')}</Button></>}>
+        <Input label={tr('Name')} value={renaming?.value ?? ''} onChange={(e) => setRenaming({ ...renaming!, value: e.target.value })} data-autofocus required {...renameCheck.field('name')} />
         <FormError error={rename.error} />
       </Modal>
     </div>
