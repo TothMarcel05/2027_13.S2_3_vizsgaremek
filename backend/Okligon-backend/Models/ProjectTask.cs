@@ -83,6 +83,8 @@ public partial class ProjectTask
 
     [System.Text.Json.Serialization.JsonIgnore] public virtual ICollection<ProjectActivityLog> ProjectActivityLogs { get; set; } = new List<ProjectActivityLog>();
 
+    [System.Text.Json.Serialization.JsonIgnore] public virtual ICollection<StorageNode> StorageNodes { get; set; } = new List<StorageNode>();
+
     public virtual ICollection<ProjectComment> ProjectComments { get; set; } = new List<ProjectComment>();
 
 }

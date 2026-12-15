@@ -1165,5 +1165,22 @@
   "Everyone with file access": "Everyone with file access",
   "Reset filters": "Reset filters",
   "Try another search or filter.": "Try another search or filter.",
-  "Total: {{size}}": "Total: {{size}}"
+  "Total: {{size}}": "Total: {{size}}",
+  "Attachments": "Attachments",
+  "No files attached to this task yet.": "No files attached to this task yet.",
+  "Upload to folder": "Upload to folder",
+  "Project root folder": "Project root folder",
+  "Link an existing project file": "Link an existing project file",
+  "Choose a file…": "Choose a file…",
+  "No other project files": "No other project files",
+  "or click to browse": "or click to browse",
+  "Detach from task": "Detach from task",
+  "Delete file": "Delete file",
+  "File attached to the task": "File attached to the task",
+  "File detached from the task": "File detached from the task",
+  "Your role can’t change attachments.": "Your role can’t change attachments.",
+  "Add context, steps or acceptance criteria…": "Add context, steps or acceptance criteria…",
+  "Task properties": "Task properties",
+  "Created": "Created",
+  "“{{name}}” can be restored from the trash for 30 days.": "“{{name}}” can be restored from the trash for 30 days."
 }

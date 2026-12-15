@@ -381,11 +381,21 @@ on('POST', '/workspaces/:ws/folders', ({ p, body }) => {
   db.files.push(f)
   return f
 })
+on('GET', '/tasks/:id/files', ({ p }) => db.files.filter((f) => f.taskId === p[0] && f.kind === 'file'))
 on('POST', '/workspaces/:ws/files', ({ p, body }) => {
   const file = body.file as File
   const w = find(db.workspaces, p[0])
   if (w.storageUsed + file.size > w.storageLimit) fail('This upload would exceed the storage limit.', 413)
-  const f: T.FileNode = { id: uid('f'), workspaceId: p[0], parentId: body.parentId ?? null, kind: 'file', name: file.name, size: file.size, mime: file.type, roleIds: cleanRoles(body.roleIds), projectId: null, isProtected: false, ownerId: ME, updatedAt: now() }
+  // A file attached to a task belongs to its project and goes to the project's folder unless another one is chosen.
+  let parentId: string | null = body.parentId ?? null
+  let projectId: string | null = null
+  if (body.taskId) {
+    const task = find(db.tasks, body.taskId)
+    const project = find(db.projects, task.projectId)
+    projectId = project.id
+    if (!parentId) parentId = ensureProjectFolder(project).id
+  }
+  const f: T.FileNode = { id: uid('f'), workspaceId: p[0], parentId, kind: 'file', name: file.name, size: file.size, mime: file.type, roleIds: cleanRoles(body.roleIds), projectId, isProtected: false, ownerId: ME, updatedAt: now(), taskId: body.taskId ?? null }
   blobs.set(f.id, file)
   db.files.push(f)
   w.storageUsed += file.size
@@ -395,7 +405,12 @@ on('PATCH', '/files/:id', ({ p, body }) => {
   const f = find(db.files, p[0])
   protectedFile(f)
   const parentId = body.parentId !== undefined ? body.parentId : f.parentId
-  return Object.assign(f, { name: body.name ?? f.name, parentId, updatedAt: now() })
+  if (body.taskId) {
+    find(db.tasks, body.taskId)
+    if (f.kind !== 'file') fail('Only files can be attached to a task.')
+  }
+  const taskId = body.taskId !== undefined ? body.taskId : f.taskId ?? null
+  return Object.assign(f, { name: body.name ?? f.name, parentId, taskId, updatedAt: now() })
 })
 on('PUT', '/files/:id/roles', ({ p, body }) => {
   const f = find(db.files, p[0])

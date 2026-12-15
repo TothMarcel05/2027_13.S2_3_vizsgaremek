@@ -21,7 +21,7 @@ import { BROADCAST_PERMISSION } from '../../api/broadcast'
 import { BroadcastModal } from './BroadcastModal'
 import { deleteProjectMessage, ProjectFormModal, type EditableProject } from './ProjectModals'
 import { ProjectFiles } from '../files/ProjectFiles'
-import { TaskDrawer } from './TaskDrawer'
+import { TaskDetailModal } from './TaskDetailModal'
 import { ProjectActivity, ProjectMembers } from './ProjectPeople'
 import { TaskRoleBadge, TaskRoleSelect } from './TaskRoleFields'
 import { tr, useLanguage } from '../../i18n'
@@ -319,7 +319,7 @@ export function ProjectDetail() {
           </AnimatePresence>
         )}
 
-      <TaskDrawer taskId={openId} projectId={projectId} onClose={() => setOpenId(null)} />
+      <TaskDetailModal taskId={openId} projectId={projectId} onClose={() => setOpenId(null)} />
 
       <ProjectFormModal target={editing} onClose={() => setEditing(null)} />
       {notifying && <BroadcastModal workspaceId={workspace.id} projectId={projectId} onClose={() => setNotifying(false)} />}

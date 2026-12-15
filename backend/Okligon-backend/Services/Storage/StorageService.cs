@@ -49,8 +49,26 @@ namespace Okligon_backend.Services.Storage
                 throw new KeyNotFoundException("A megadott munkaterület nem található.");
             }
 
+            // Feladathoz csatolt feltöltés: a projekt a feladaté, a célmappa alapértelmezetten a projektmappa
+            if (dto.TaskId is { } uploadTaskId)
+            {
+                var taskProjectId = await GetTaskProjectIdAsync(uploadTaskId, dto.WorkspaceId);
+                if (dto.ProjectId != null && dto.ProjectId != taskProjectId)
+                    throw new ArgumentException("A megadott projekt nem egyezik a feladat projektjével.");
+                if (dto.ParentId == null)
+                {
+                    var project = await _context.Projects.FirstAsync(p => p.Id == taskProjectId);
+                    var projectFolder = await ProjectFolders.EnsureFolderAsync(_context, project, dto.UserId);
+                    dto = dto with { ProjectId = taskProjectId, ParentId = projectFolder.Id };
+                }
+                else
+                    dto = dto with { ProjectId = taskProjectId };
+            }
+
             await EnsureSameWorkspaceAsync(dto.WorkspaceId, dto.ProjectId, dto.ParentId);
             var parent = await EnsureParentAccessibleAsync(dto.WorkspaceId, dto.ParentId, dto.UserId, isSystemAdmin);
+            if (dto.TaskId != null && parent != null && parent.ProjectId != dto.ProjectId)
+                throw new ArgumentException("A célmappa nem a feladat projektjéhez tartozik.");
             var roles = await LoadRolesAsync(dto.RoleIds, dto.WorkspaceId);
 
             var fileName = GetSafeFileName(dto.File.FileName);
@@ -91,6 +109,7 @@ namespace Okligon_backend.Services.Storage
                     WorkspaceId = dto.WorkspaceId,
                     ProjectId = dto.ProjectId ?? parent?.ProjectId,
                     ParentId = dto.ParentId,
+                    TaskId = dto.TaskId,
                     Name = fileName,
                     Type = 2,
                     MimeType = dto.File.ContentType,
@@ -122,7 +141,8 @@ namespace Okligon_backend.Services.Storage
                     node.ParentId,
                     roles.Select(r => r.Id).ToList(),
                     node.ProjectId,
-                    OwnerId: node.CreatedBy
+                    OwnerId: node.CreatedBy,
+                    TaskId: node.TaskId
                 );
             }
             catch (Exception ex)
@@ -312,7 +332,8 @@ namespace Okligon_backend.Services.Storage
             n.ProjectId,
             IsSystemFolder(n, rootId),
             // A rendszer által kezelt mappáknak nincs "tulajdonosuk" a kliens szemében.
-            IsSystemFolder(n, rootId) ? null : n.CreatedBy);
+            IsSystemFolder(n, rootId) ? null : n.CreatedBy,
+            n.TaskId);
 
         // ---------- Szerepkör-alapú láthatóság ----------
 
@@ -604,6 +625,68 @@ namespace Okligon_backend.Services.Storage
             return workspaceUsers.Concat(projectUsers).ToHashSet();
         }
 
+        // A feladat projektjének azonosítója; 404, ha a feladat nem létezik / törölt, 400, ha más munkaterületé
+        private async Task<Guid> GetTaskProjectIdAsync(Guid taskId, Guid workspaceId)
+        {
+            var task = await _context.ProjectTasks.AsNoTracking()
+                .Where(t => t.Id == taskId && t.DeletedAt == null && t.Project.DeletedAt == null)
+                .Select(t => new { t.ProjectId, t.Project.WorkspaceId })
+                .FirstOrDefaultAsync()
+                ?? throw new KeyNotFoundException("A megadott feladat nem található.");
+            if (task.WorkspaceId != workspaceId)
+                throw new ArgumentException("A megadott feladat nem ehhez a munkaterülethez tartozik.");
+            return task.ProjectId;
+        }
+
+        /// <summary>Egy feladathoz csatolt, a hívó számára látható fájlok.</summary>
+        public async Task<IReadOnlyList<StorageNodeResponseDto>> GetTaskFilesAsync(Guid taskId, Guid viewerId, bool isSystemAdmin)
+        {
+            var workspaceId = await _context.ProjectTasks.AsNoTracking()
+                .Where(t => t.Id == taskId && t.DeletedAt == null)
+                .Select(t => (Guid?)t.Project.WorkspaceId)
+                .FirstOrDefaultAsync()
+                ?? throw new KeyNotFoundException("A megadott feladat nem található.");
+
+            var all = await _context.StorageNodes.AsNoTracking()
+                .Where(n => n.WorkspaceId == workspaceId && n.DeletedAt == null)
+                .Include(n => n.Roles)
+                .ToListAsync();
+            var rootId = all.FirstOrDefault(ProjectFolders.IsRoot)?.Id;
+            var visible = (await FilterVisibleAsync(workspaceId, all, viewerId, isSystemAdmin)).Select(n => n.Id).ToHashSet();
+
+            return all.Where(n => n.TaskId == taskId && n.Type == 2 && visible.Contains(n.Id))
+                .OrderBy(n => n.CreatedAt)
+                .Select(n => ToDto(n, rootId))
+                .ToList();
+        }
+
+        /// <summary>Meglévő projektfájl csatolása egy feladathoz, vagy leválasztása (taskId = null).</summary>
+        public async Task<StorageNodeResponseDto> SetNodeTaskAsync(Guid nodeId, Guid? taskId, Guid userId, bool isSystemAdmin)
+        {
+            var node = await _context.StorageNodes.Include(n => n.Roles)
+                .FirstOrDefaultAsync(n => n.Id == nodeId && n.DeletedAt == null)
+                ?? throw new KeyNotFoundException("A fájl nem található.");
+            if (node.Type != 2)
+                throw new ArgumentException("Csak fájl csatolható feladathoz.");
+
+            if (taskId is { } id)
+            {
+                var projectId = await GetTaskProjectIdAsync(id, node.WorkspaceId);
+                if (node.ProjectId != projectId)
+                    throw new ArgumentException("Csak a feladat projektjéhez tartozó fájl csatolható.");
+            }
+
+            node.TaskId = taskId;
+            node.UpdatedBy = userId;
+            node.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Fájl feladathoz csatolva / leválasztva. NodeId: {NodeId}, TaskId: {TaskId}, UserId: {UserId}", nodeId, taskId, userId);
+            var rootId = await _context.StorageNodes.AsNoTracking()
+                .Where(n => n.WorkspaceId == node.WorkspaceId && n.DeletedAt == null).ToListAsync();
+            return ToDto(node, rootId.FirstOrDefault(ProjectFolders.IsRoot)?.Id);
+        }
+
         /// <summary>Elem áthelyezése másik mappába (null = a tárhely gyökere). A projektkötés a célmappát követi.</summary>
         public async Task<StorageNodeResponseDto> MoveNodeAsync(Guid nodeId, Guid? parentId, Guid userId, bool isSystemAdmin)
         {
@@ -632,6 +715,7 @@ namespace Okligon_backend.Services.Storage
             while (queue.Count > 0)
             {
                 var current = queue.Dequeue();
+                if (current.TaskId != null && current.ProjectId != projectId) current.TaskId = null;
                 current.ProjectId = projectId;
                 foreach (var child in children[current.Id]) queue.Enqueue(child);
             }
