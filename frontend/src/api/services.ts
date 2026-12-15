@@ -192,10 +192,12 @@ const toChatRoom = (dto: T.ChatRoomDto): T.ChatRoom => ({
   kind: fromCode(CHAT_ROOM_TYPE, dto.type, 'group'), isPrivate: dto.isPrivate,
   createdAt: dto.createdAt && utc(dto.createdAt),
   lastMessage: dto.lastMessage && toChatMessage(dto.lastMessage), members: dto.members,
-  projectCode: dto.projectCode, projectColor: dto.projectColor,
+  projectCode: dto.projectCode, projectColor: dto.projectColor, isMuted: dto.isMuted ?? false,
 })
 
 export const chatApi = {
+  /** Turns this room's message notifications off or on for the signed-in user. */
+  setMuted: (roomId: T.ID, muted: boolean) => request<void>({ method: 'PUT', path: `/chat/rooms/${roomId}/mute`, body: { muted } }),
   /** The user's rooms; a system admin also gets every non-direct room of the workspace. */
   async rooms(workspaceId: T.ID): Promise<T.ChatRoom[]> {
     const rows = await request<T.ChatRoomDto[]>({ method: 'GET', path: '/chat/rooms', query: { workspaceId } })
