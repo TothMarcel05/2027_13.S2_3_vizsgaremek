@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/Okligon-backend.Tests/Okligon-backend.Tests.csproj" />
+  </Folder>
+  <Project Path="Okligon-backend/Okligon-backend.csproj" />
+</Solution>

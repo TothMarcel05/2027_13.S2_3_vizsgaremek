@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Info, Lock, Plus, Search, Trash2 } from 'lucide-react'
 import { useAction } from '../lib/data'
 import { cn } from '../lib/utils'
 import { Button, FormError, Input, Switch } from './ui/core'
 import { Modal, useConfirm } from './ui/overlay'
+import { useFieldValidation } from './ui/useFieldValidation'
+import * as check from '../features/auth/validation'
 import { tr, useLanguage } from '../i18n'
 
 export interface MatrixRole {
@@ -48,6 +50,7 @@ const permissionInfo = (key: string): PermissionInfo | undefined => {
     case 'project.create': return { title: tr('Create projects'), description: tr('Start new projects in the workspace.') }
     case 'project.edit': return { title: tr('Edit projects'), description: tr('Change project details and settings.') }
     case 'project.delete': return { title: tr('Delete projects'), description: tr('Move projects to the trash.') }
+    case 'project.notifications.send': return { title: tr('Send project notifications'), description: tr('Notify project members, roles or everyone in a project.') }
     case 'project.members.manage': return { title: tr('Manage project members'), description: tr('Add people to projects and remove them.') }
     case 'storage.read': return { title: tr('View files'), description: tr('Open and download files and folders.') }
     case 'storage.write': return { title: tr('Upload and edit files'), description: tr('Upload, rename and move files and folders.') }
@@ -91,23 +94,26 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
   const [draft, setDraft] = useState(roles)
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ name: '', description: '' })
+  const validation = useFieldValidation({ name: check.filled(form.name) }, adding)
   const [selectedId, setSelectedId] = useState<string | undefined>(roles[0]?.id)
   const [query, setQuery] = useState('')
   // A role just created: its name and the ids that existed before, so it can be selected once the list refreshes.
   const [created, setCreated] = useState<{ name: string; before: Set<string> } | null>(null)
-  useEffect(() => {
-    // Keep unsaved toggles when the server list changes (for example after adding a role).
+  // Keep unsaved toggles when the server list changes (for example after adding a role).
+  const [draftSource, setDraftSource] = useState(roles)
+  if (draftSource !== roles) {
+    setDraftSource(roles)
     setDraft((current) => roles.map((r) => current.find((c) => c.id === r.id) ?? r))
-  }, [roles])
-  useEffect(() => {
-    if (!created) return
+  }
+  if (created) {
     const fresh = roles.filter((r) => !created.before.has(r.id))
     const match = fresh.find((r) => r.name.trim().toLowerCase() === created.name) ?? fresh[0]
-    if (!match) return
-    setSelectedId(match.id)
-    setQuery('')
-    setCreated(null)
-  }, [roles, created])
+    if (match) {
+      setSelectedId(match.id)
+      setQuery('')
+      setCreated(null)
+    }
+  }
 
   const key = (r: R) => [...r.permissions].sort().join('|')
   const changes = draft.reduce((n, r) => {
@@ -268,9 +274,9 @@ export function RoleMatrix<R extends MatrixRole>({ roles, permissions, onSave, o
         )}
       </AnimatePresence>
       {onCreate && (
-        <Modal open={adding} onClose={() => setAdding(false)} onSubmit={() => add.mutate()} title={tr('New role')}
-          footer={<><Button variant="ghost" onClick={() => setAdding(false)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={add.isPending}>{tr('Create role')}</Button></>}>
-          <Input label={tr('Role name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-autofocus />
+        <Modal open={adding} onClose={() => setAdding(false)} onSubmit={() => { if (validation.valid && !add.isPending) add.mutate() }} title={tr('New role')}
+          footer={<><Button variant="ghost" onClick={() => setAdding(false)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={add.isPending} disabled={!validation.valid}>{tr('Create role')}</Button></>}>
+          <Input label={tr('Role name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-autofocus required {...validation.field('name')} />
           {withDescription && <Input label={tr('Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />}
           <FormError error={add.error} />
         </Modal>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, LogOut, MonitorSmartphone } from 'lucide-react'
 import { adminApi } from '../../api/services'
@@ -32,7 +32,8 @@ export function AdminSessions() {
 
   const total = query.data?.totalCount ?? 0
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  useEffect(() => { if (page > pages) setPage(pages) }, [page, pages])
+  // The last page can disappear, for example when its only row is filtered out.
+  if (page > pages) setPage(pages)
 
   const onRevoke = async (s: AdminSession) => {
     if (await confirm({ title: tr('Revoke this session?'), message: tr('{{userName}} will have to sign in again on {{value}}. An access token already issued stays valid until it expires.', { userName: s.userName, value: describeDevice(s.deviceInfo) }), confirmLabel: tr('Revoke session'), danger: true })) revoke.mutate(s.sessionId)

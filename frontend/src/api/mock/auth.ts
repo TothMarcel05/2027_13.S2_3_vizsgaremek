@@ -3,6 +3,7 @@ import { ApiError } from '../errors'
 import type * as D from '../authTypes'
 import { GLOBAL_ROLE, TWO_FACTOR } from '../authTypes'
 import type { User } from '../types'
+import { TERMS_VERSION } from '../../features/legal/terms'
 
 export interface MockContext {
   params: string[]
@@ -51,6 +52,9 @@ export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: s
   })
 
   on('POST', '/auth/register', ({ body }): D.UserDto => {
+    const { acceptTerms, termsVersion } = body as Partial<D.RegisterDto>
+    if (acceptTerms !== true) fail('You must accept the Terms of Service to register.')
+    if (termsVersion !== TERMS_VERSION) fail('The Terms of Service have changed. Reload the page and try again.')
     if (emailTaken(field(body, 'email'))) fail('An account with this email already exists.', 409)
     Object.assign(me(), { name: field(body, 'username'), email: field(body, 'email'), twoFactor: null })
     return userDto()
@@ -72,9 +76,10 @@ export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: s
     if (query.get('token') === 'expired') fail('The reset link is invalid or has expired.')
     return { message: 'Password changed.' }
   })
-  on('POST', '/auth/2fa/setup', (): D.TwoFactorSetupDto => {
+  on('POST', '/auth/2fa/setup', ({ body }): D.TwoFactorSetupDto => {
+    requirePassword(field(body, 'password'))
     const secret = 'JBSWY3DPEHPK3PXP'
-    return { secret, otpAuthUri: `otpauth://totp/PROTOTYPE:${encodeURIComponent(me().email)}?secret=${secret}&issuer=PROTOTYPE` }
+    return { secret, otpAuthUri: `otpauth://totp/Okligon:${encodeURIComponent(me().email)}?secret=${secret}&issuer=Okligon` }
   })
   on('POST', '/auth/2fa/enable', ({ body }) => {
     checkCode(field(body, 'code'), 400)
