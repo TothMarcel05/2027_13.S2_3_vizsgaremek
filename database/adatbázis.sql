@@ -365,6 +365,7 @@ CREATE TABLE storage_node (
     id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Node azonosító (UUID)',
     workspace_id    CHAR(36)     NOT NULL COMMENT 'Workspace',
     project_id      CHAR(36)     NULL COMMENT 'Projekt',
+    task_id         CHAR(36)     NULL COMMENT 'Feladat, amelyhez a fájl csatolva van',
     parent_id       CHAR(36)     NULL COMMENT 'Szülő mappa (NULL = gyökér)',
     name            VARCHAR(255) NOT NULL COMMENT 'Fájl vagy mappa neve',
     type            TINYINT      NOT NULL DEFAULT 1 COMMENT '1 = folder, 2 = file',
@@ -380,12 +381,14 @@ CREATE TABLE storage_node (
     CONSTRAINT fk_sn_workspace FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE CASCADE,
     CONSTRAINT fk_sn_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE,
     CONSTRAINT fk_sn_parent FOREIGN KEY (parent_id) REFERENCES storage_node(id) ON DELETE CASCADE,
+    CONSTRAINT fk_sn_task FOREIGN KEY (task_id) REFERENCES project_task(id) ON DELETE SET NULL,
     CONSTRAINT fk_sn_creator FOREIGN KEY (created_by) REFERENCES app_user(id) ON DELETE SET NULL,
     CONSTRAINT fk_sn_updater FOREIGN KEY (updated_by) REFERENCES app_user(id) ON DELETE SET NULL
 ) ENGINE=InnoDB COMMENT='Fájlok és mappák fastruktúrája';
 
 CREATE INDEX idx_sn_parent ON storage_node(parent_id);
 CREATE INDEX idx_sn_project ON storage_node(project_id);
+CREATE INDEX idx_sn_task ON storage_node(task_id);
 CREATE INDEX idx_sn_workspace_type ON storage_node(workspace_id, type);
 
 CREATE TABLE storage_node_role (

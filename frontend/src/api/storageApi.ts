@@ -23,7 +23,7 @@ const toNode = (dto: D.StorageNodeResponseDto): FileNode => ({
   name: dto.name, size: dto.sizeBytes ?? 0, mime: dto.mimeType ?? '',
   roleIds: dto.roleIds ?? [], projectId: dto.projectId ?? null, isProtected: dto.isProtected ?? false,
   // The list only has the creation time.
-  ownerId: dto.ownerId ?? null, updatedAt: dto.createdAt && utc(dto.createdAt),
+  ownerId: dto.ownerId ?? null, updatedAt: dto.createdAt && utc(dto.createdAt), taskId: dto.taskId ?? null,
 })
 
 const unavailable = () => Promise.reject(new ApiError(0, tr('The server doesn’t support this yet.')))
@@ -78,6 +78,28 @@ export const apiStorageService: StorageService = {
     roleIds.forEach((roleId) => body.append('RoleIds', roleId))
     body.append('File', file, file.name)
     await scoped(workspaceId, { method: 'POST', path: '/storage/upload', body, timeout: TRANSFER_TIMEOUT })
+  },
+
+  async uploadToTask(workspaceId, file, taskId, parentId) {
+    if (!file.size) throw new ApiError(0, tr('“{{name}}” is empty, so it can’t be uploaded.', { name: file.name }))
+    assertUploadSize(file)
+    if (file.size > MAX_UPLOAD_BYTES) throw new ApiError(0, tr('“{{name}}” is too large. The limit is about 29 MB.', { name: file.name }))
+    const body = new FormData()
+    body.append('WorkspaceId', workspaceId)
+    body.append('TaskId', taskId)
+    if (parentId) body.append('ParentId', parentId)
+    body.append('File', file, file.name)
+    await scoped(workspaceId, { method: 'POST', path: '/storage/upload', body, timeout: TRANSFER_TIMEOUT })
+  },
+
+  async taskFiles(workspaceId, taskId) {
+    const rows = await scoped<D.StorageNodeResponseDto[]>(workspaceId, { method: 'GET', path: `/storage/tasks/${taskId}/files` })
+    return rows.map(toNode)
+  },
+
+  async setTask(workspaceId, id, taskId) {
+    const body: D.SetNodeTaskDto = { taskId }
+    await scoped(workspaceId, { method: 'PUT', path: `/storage/nodes/${id}/task`, body })
   },
 
   async rename(workspaceId, id, name) {

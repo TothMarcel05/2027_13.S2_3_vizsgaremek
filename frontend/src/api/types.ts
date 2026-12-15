@@ -439,6 +439,8 @@ export interface FileNode {
   ownerId: ID | null
   /** The backend only sends the creation time. */
   updatedAt: string | null
+  /** The task this file is attached to, if any. */
+  taskId?: ID | null
 }
 
 export interface Notification {
