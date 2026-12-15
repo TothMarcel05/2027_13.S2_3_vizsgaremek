@@ -45,6 +45,12 @@ export interface StorageService {
   /** An empty `roleIds` leaves the folder visible to every member. */
   createFolder: (workspaceId: ID, name: string, parentId: ID | null, roleIds: ID[]) => Promise<void>
   upload: (workspaceId: ID, file: File, parentId: ID | null, roleIds: ID[]) => Promise<void>
+  /** Uploads a file attached to a task. A null folder means the project's own folder. */
+  uploadToTask: (workspaceId: ID, file: File, taskId: ID, parentId: ID | null) => Promise<void>
+  /** The files attached to a task. */
+  taskFiles: (workspaceId: ID, taskId: ID) => Promise<FileNode[]>
+  /** Attaches an existing project file to a task; null detaches it. */
+  setTask: (workspaceId: ID, id: ID, taskId: ID | null) => Promise<void>
   rename: (workspaceId: ID, id: ID, name: string) => Promise<void>
   /** Puts an item into another folder; null is the top level. */
   move: (workspaceId: ID, id: ID, parentId: ID | null) => Promise<void>
@@ -97,4 +103,5 @@ export const storageKeys = {
   roles: (id: ID) => ['files', id, 'roles'] as const,
   trash: (id: ID) => ['trash', id] as const,
   projectFolder: (id: ID, projectId: ID) => ['files', id, 'project-folder', projectId] as const,
+  taskFiles: (id: ID, taskId: ID) => ['files', id, 'task', taskId] as const,
 }

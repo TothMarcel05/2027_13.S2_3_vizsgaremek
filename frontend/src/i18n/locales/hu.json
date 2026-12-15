@@ -1165,5 +1165,22 @@
   "Everyone with file access": "Mindenki, aki fér a fájlokhoz",
   "Reset filters": "Szűrők törlése",
   "Try another search or filter.": "Próbálj másik keresést vagy szűrőt.",
-  "Total: {{size}}": "Összesen: {{size}}"
+  "Total: {{size}}": "Összesen: {{size}}",
+  "Attachments": "Csatolmányok",
+  "No files attached to this task yet.": "Ehhez a feladathoz még nincs csatolt fájl.",
+  "Upload to folder": "Feltöltés mappába",
+  "Project root folder": "Projekt gyökérmappája",
+  "Link an existing project file": "Meglévő projektfájl csatolása",
+  "Choose a file…": "Válassz fájlt…",
+  "No other project files": "Nincs más projektfájl",
+  "or click to browse": "vagy kattints a tallózáshoz",
+  "Detach from task": "Leválasztás a feladatról",
+  "Delete file": "Fájl törlése",
+  "File attached to the task": "A fájl csatolva a feladathoz",
+  "File detached from the task": "A fájl leválasztva a feladatról",
+  "Your role can’t change attachments.": "A szerepköröd nem módosíthatja a csatolmányokat.",
+  "Add context, steps or acceptance criteria…": "Adj meg háttért, lépéseket vagy elfogadási feltételeket…",
+  "Task properties": "Feladat tulajdonságai",
+  "Created": "Létrehozva",
+  "“{{name}}” can be restored from the trash for 30 days.": "A(z) „{{name}}” 30 napig visszaállítható a lomtárból."
 }

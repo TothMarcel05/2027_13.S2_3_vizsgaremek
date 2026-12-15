@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, Eye, FileText, Folder, FolderInput, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronRight, Download, Eye, Folder, FolderInput, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react'
 import { ApiError } from '../../api/errors'
 import { MAX_NAME_LENGTH, storageFeatures, storageKeys, storageService, type StorageAccess, type StorageRole } from '../../api/storage'
 import type { FileNode } from '../../api/types'
@@ -14,16 +14,9 @@ import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import * as check from '../auth/validation'
 import { FilePreviewModal, previewItemOf } from '../../components/FilePreviewModal'
 import { tr, useLanguage } from '../../i18n'
+import { fileVisual } from '../../lib/fileVisuals'
 
-function kindOf(f: FileNode) {
-  if (f.kind === 'folder') return { Icon: Folder, tone: 'amber' }
-  const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
-  if (f.mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'svg', 'fig', 'gif', 'webp'].includes(ext)) return { Icon: FileImage, tone: 'accent' }
-  if (['xls', 'xlsx', 'csv'].includes(ext)) return { Icon: FileSpreadsheet, tone: 'sage' }
-  if (['zip', 'rar', 'gz'].includes(ext)) return { Icon: FileArchive, tone: 'neutral' }
-  if (['pdf', 'doc', 'docx', 'txt', 'md'].includes(ext)) return { Icon: FileText, tone: 'blue' }
-  return { Icon: File, tone: 'neutral' }
-}
+const kindOf = (f: FileNode) => fileVisual(f.name, f.mime, f.kind === 'folder')
 
 type Category = 'documents' | 'images' | 'spreadsheets' | 'archives' | 'other'
 const CATEGORIES: Category[] = ['documents', 'images', 'spreadsheets', 'archives', 'other']
@@ -394,11 +387,11 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
               {view === 'grid' ? (
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
                   {shown.map((f, i) => {
-                    const { Icon, tone } = kindOf(f)
+                    const { Icon, tone, badge } = kindOf(f)
                     return (
                       <motion.div key={f.id} className="card card-hover relative flex flex-col items-stretch" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}>
                         <button type="button" className="flex min-w-0 flex-1 flex-col items-stretch justify-start p-3 text-start" onClick={() => openNode(f)} title={f.kind === 'folder' ? tr('Open {{name}}', { name: f.name }) : tr('Preview {{name}}', { name: f.name })}>
-                          <span className={`file-art w-full shrink-0 tone-${tone}`}><Icon size={30} strokeWidth={1.5} /></span>
+                          <span className={`file-art w-full shrink-0 ${tone}`}><Icon size={30} strokeWidth={1.5} />{badge && <span className="file-ext">{badge}</span>}</span>
                           <span className="mt-2.5 block truncate text-sm font-medium">{f.name}</span>
                           <span className="block truncate text-xs text-muted">{meta(f)} · {fmtDate(f.updatedAt)}</span>
                         </button>
@@ -416,7 +409,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
                     const { Icon, tone } = kindOf(f)
                     return (
                       <div key={f.id} className="list-row px-3">
-                        <span className={`file-mini shrink-0 tone-${tone}`}><Icon size={16} /></span>
+                        <span className={`file-mini shrink-0 ${tone}`}><Icon size={16} /></span>
                         <button type="button" className="min-w-0 flex-1 truncate text-start text-sm font-medium" title={f.name} onClick={() => openNode(f)}>{f.name}</button>
                         <span className="hidden w-44 shrink-0 gap-1 overflow-hidden lg:flex"><AccessBadges node={f} roleName={roleName} /></span>
                         {f.ownerId && <span className="hidden w-32 shrink-0 truncate text-xs text-muted md:block" title={people.get(f.ownerId)?.name}>{people.get(f.ownerId)?.name}</span>}

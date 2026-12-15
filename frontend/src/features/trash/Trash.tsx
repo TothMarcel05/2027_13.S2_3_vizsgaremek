@@ -10,6 +10,7 @@ import { fmtDate, timeAgo } from '../../lib/utils'
 import { Button, EmptyState, ErrorState, PageHeader, Segmented, SkeletonGrid } from '../../components/ui/core'
 import { useConfirm } from '../../components/ui/overlay'
 import { tr, useLanguage } from '../../i18n'
+import { fileVisual } from '../../lib/fileVisuals'
 
 const ICONS = { project: FolderKanban, task: CheckSquare, file: File, folder: Folder, event: CalendarDays, workspace: Building2 }
 const DAY = 86_400_000
@@ -69,10 +70,11 @@ export function Trash() {
           <ul className="flex flex-col gap-2.5">
             <AnimatePresence>
               {shown.map((item, i) => {
-                const Icon = ICONS[item.type]
+                const fv = item.type === 'file' ? fileVisual(item.name) : null
+                const Icon = fv ? fv.Icon : ICONS[item.type]
                 return (
                   <motion.li key={item.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.04 } }} exit={{ opacity: 0, x: 60 }} className="row-card flex flex-wrap items-center gap-3 p-3">
-                    <span className="empty-icon !size-10"><Icon size={17} /></span>
+                    <span className={fv ? `file-mini !size-10 ${fv.tone}` : 'empty-icon !size-10'}><Icon size={17} /></span>
                     <div className="min-w-0 flex-1 basis-40">
                       <p className="truncate text-sm font-semibold" title={item.name}>{item.name}</p>
                       <p className="break-words text-xs text-muted"><span className="capitalize">{tr(item.type)}</span>{' '}{tr('· deleted {{value}}', { value: timeAgo(item.deletedAt) })}{item.deletedBy && <>{' '}{tr('by')}{' '}{people.get(item.deletedBy)?.name ?? tr('a former member')}</>} · {storageFeatures.purge ? tr('removed on') : tr('restorable until')} {fmtDate(new Date(expiryOf(item)).toISOString())}</p>

@@ -12,7 +12,7 @@ import { Modal, useConfirm } from '../../components/ui/overlay'
 import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import * as check from '../auth/validation'
 import { useTasksByProject, useWorkspacePeople } from '../projects/hooks'
-import { TaskDrawer } from '../projects/TaskDrawer'
+import { TaskDetailModal } from '../projects/TaskDetailModal'
 import { DayView } from './DayView'
 import { GanttView, type GanttFilter } from './GanttView'
 import { AgendaView } from './AgendaView'
@@ -265,7 +265,7 @@ export function CalendarView() {
         </div>
       )}
 
-      <TaskDrawer taskId={taskOpen?.id ?? null} projectId={taskOpen?.projectId ?? null} onClose={() => setTaskOpen(null)} />
+      <TaskDetailModal taskId={taskOpen?.id ?? null} projectId={taskOpen?.projectId ?? null} onClose={() => setTaskOpen(null)} />
 
       <Modal open={!!draft} onClose={() => setDraft(null)} onSubmit={() => { if (!locked && validation.valid && !save.isPending) save.mutate() }} title={form.id ? tr('Edit event') : tr('New event')}
         footer={<>

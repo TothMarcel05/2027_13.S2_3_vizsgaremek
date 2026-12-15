@@ -145,7 +145,7 @@ html.dark {
   .swatch { width: 1.75rem; height: 1.75rem; border-radius: 99px; background: hsl(var(--h) 48% 55%); transition: filter 150ms ease, box-shadow 150ms ease; }
   .swatch:hover { filter: brightness(.94); }
   .swatch-on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
-  .title-input { display: block; field-sizing: content; max-height: 11rem; resize: none; overflow-wrap: anywhere; width: 100%; border-radius: 6px; font-family: var(--display); font-weight: var(--display-weight); font-size: 1.45rem; line-height: 1.3; background: transparent; margin-inline-start: -.35rem; padding: .1rem .35rem; }
+  .title-input { display: block; field-sizing: content; max-height: 11rem; resize: none; overflow-wrap: anywhere; width: 100%; border-radius: 6px; font-family: var(--display); font-weight: var(--display-weight); font-size: 1.45rem; line-height: 1.35; background: transparent; margin-inline-start: -.35rem; padding: .15rem .35rem; }
   .title-input:hover, .title-input:focus { background: var(--sand); outline: none; }
 
   /* tabs */
@@ -220,7 +220,7 @@ html.dark {
   .note-icon { display: grid; width: 1.8rem; height: 1.8rem; flex-shrink: 0; place-items: center; border-radius: 99px; background: var(--accent-soft); color: var(--accent-ink); }
 
   /* task drawer */
-  .reserve-box { display: flex; flex-direction: column; gap: .85rem; border: 1px solid var(--sand-2); border-radius: var(--r-pop); background: var(--bg); padding: .9rem; transition: background-color .3s, border-color .3s; }
+  .reserve-box { display: flex; flex-direction: column; gap: .6rem; border: 1px solid var(--sand-2); border-radius: var(--r-pop); background: var(--bg); padding: .7rem; transition: background-color .3s, border-color .3s; }
   .reserve-mine { border-color: var(--accent); background: var(--accent-soft); }
 
   /* kanban */
@@ -299,6 +299,47 @@ html.dark {
   .dropzone:hover, .dropzone-over { border-color: var(--accent); background: var(--accent-soft); }
   .file-art { display: grid; height: 5.25rem; place-items: center; border-radius: var(--r-ctl); background: var(--bg-tone); color: var(--fg-tone); }
   .file-mini { display: grid; width: 2rem; height: 2rem; flex-shrink: 0; place-items: center; border-radius: var(--r-ctl); background: var(--bg-tone); color: var(--fg-tone); }
+  /* file-type tints: light pair (bg/fg) + dark pair */
+  .ft-pdf { --bg-tone: #f6e1db; --fg-tone: #a63a28; }
+  .ft-text { --bg-tone: #e9ecf0; --fg-tone: #4f5b69; }
+  .ft-doc { --bg-tone: #e0e8f8; --fg-tone: #2c54a6; }
+  .ft-sheet { --bg-tone: #e0f0e6; --fg-tone: #217a4b; }
+  .ft-slides { --bg-tone: #fbe8d2; --fg-tone: #b25a12; }
+  .ft-archive { --bg-tone: #ece3f5; --fg-tone: #6b3fa0; }
+  .ft-code { --bg-tone: #def1f2; --fg-tone: #167884; }
+  .ft-image { --bg-tone: #f4e6e8; --fg-tone: #a0485a; }
+  .ft-video { --bg-tone: #e6e4f6; --fg-tone: #5148a8; }
+  .ft-audio { --bg-tone: #f6e4f0; --fg-tone: #9a3f80; }
+  .ft-cs { --bg-tone: #ece4f8; --fg-tone: #6a37b8; }
+  .ft-sql { --bg-tone: #e2e6fa; --fg-tone: #3a46b0; }
+  .ft-ts { --bg-tone: #dfeefa; --fg-tone: #1f6fb2; }
+  .ft-js { --bg-tone: #faf0d2; --fg-tone: #8f6a05; }
+  .ft-html { --bg-tone: #fbe5dc; --fg-tone: #c4482a; }
+  .ft-css { --bg-tone: #dcf0f8; --fg-tone: #0f78a6; }
+  .ft-data { --bg-tone: #dff1ea; --fg-tone: #2a7a63; }
+  .ft-shell { --bg-tone: #e6e9ee; --fg-tone: #37424f; }
+  .ft-folder { --bg-tone: var(--tone-amber-bg); --fg-tone: var(--tone-amber-fg); }
+  .ft-other { --bg-tone: var(--tone-neutral-bg); --fg-tone: var(--tone-neutral-fg); }
+  html.dark .ft-cs { --bg-tone: #2e2445; --fg-tone: #cfb2f5; }
+  html.dark .ft-sql { --bg-tone: #222744; --fg-tone: #a4aef2; }
+  html.dark .ft-ts { --bg-tone: #1b2e42; --fg-tone: #8cc6f2; }
+  html.dark .ft-js { --bg-tone: #3a3217; --fg-tone: #efd36f; }
+  html.dark .ft-html { --bg-tone: #3d241c; --fg-tone: #f4a58c; }
+  html.dark .ft-css { --bg-tone: #172f3b; --fg-tone: #7fd0ee; }
+  html.dark .ft-data { --bg-tone: #1a3329; --fg-tone: #86d6b8; }
+  html.dark .ft-shell { --bg-tone: #2a2f36; --fg-tone: #c3ccd8; }
+  html.dark .ft-pdf { --bg-tone: #3c2220; --fg-tone: #f0a595; }
+  html.dark .ft-text { --bg-tone: #2a2e33; --fg-tone: #b5c0cc; }
+  html.dark .ft-doc { --bg-tone: #1f2a3f; --fg-tone: #9ab8ee; }
+  html.dark .ft-sheet { --bg-tone: #1d3126; --fg-tone: #8fd1a9; }
+  html.dark .ft-slides { --bg-tone: #3b2a18; --fg-tone: #efb67c; }
+  html.dark .ft-archive { --bg-tone: #2e2540; --fg-tone: #c7a8ef; }
+  html.dark .ft-code { --bg-tone: #1b3235; --fg-tone: #86d3dc; }
+  html.dark .ft-image { --bg-tone: #3a2428; --fg-tone: #ebaab7; }
+  html.dark .ft-video { --bg-tone: #28264a; --fg-tone: #b2acf0; }
+  html.dark .ft-audio { --bg-tone: #3a2336; --fg-tone: #e8aad5; }
+  .file-art { position: relative; }
+  .file-ext { position: absolute; right: .4rem; bottom: .4rem; border-radius: 99px; padding: .05rem .45rem; font-size: .62rem; font-weight: 700; letter-spacing: .06em; line-height: 1.4; background: color-mix(in srgb, var(--fg-tone) 14%, var(--surface)); color: var(--fg-tone); }
   .crumb { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; padding: .15rem .4rem; color: var(--muted); }
   .crumb:hover { background: var(--sand); }
   .crumb-on { color: var(--ink); font-weight: 600; }

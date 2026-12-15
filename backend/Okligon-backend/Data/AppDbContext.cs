@@ -1016,6 +1016,8 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => e.ProjectId, "idx_sn_project");
 
+            entity.HasIndex(e => e.TaskId, "idx_sn_task");
+
             entity.HasIndex(e => new { e.WorkspaceId, e.Type }, "idx_sn_workspace_type");
 
             entity.Property(e => e.Id)
@@ -1055,6 +1057,9 @@ public partial class AppDbContext : DbContext
                 .HasMaxLength(500)
                 .HasComment("Fájl fizikai helye")
                 .HasColumnName("storage_path");
+            entity.Property(e => e.TaskId)
+                .HasComment("Feladat, amelyhez a fájl csatolva van")
+                .HasColumnName("task_id");
             entity.Property(e => e.Type)
                 .HasDefaultValueSql("'1'")
                 .HasComment("1 = folder, 2 = file")
@@ -1086,6 +1091,11 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade)
                 .HasConstraintName("fk_sn_project");
+
+            entity.HasOne(d => d.Task).WithMany(p => p.StorageNodes)
+                .HasForeignKey(d => d.TaskId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_sn_task");
 
             entity.HasOne(d => d.UpdatedByNavigation).WithMany(p => p.StorageNodeUpdatedByNavigations)
                 .HasForeignKey(d => d.UpdatedBy)

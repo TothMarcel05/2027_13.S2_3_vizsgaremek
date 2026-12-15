@@ -9,7 +9,7 @@ import { useMe, useWorkspace } from '../../lib/data'
 import { daysUntil, dueLabel, fmtBytes, fmtDate, fmtTime, extractGivenName } from '../../lib/utils'
 import { Button, Card, EmptyState, ErrorState, Item, PageHeader, PriorityBadge, Progress, SectionTitle, Skeleton, SkeletonGrid, Stagger, TASK_STATUS, hueStyle } from '../../components/ui/core'
 import { progressOf, useProjectAccess, useProjects, useTasksByProject } from '../projects/hooks'
-import { TaskDrawer } from '../projects/TaskDrawer'
+import { TaskDetailModal } from '../projects/TaskDetailModal'
 import { tr, useLanguage } from '../../i18n'
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? tr('Good morning') : h < 18 ? tr('Good afternoon') : tr('Good evening') }
@@ -200,7 +200,7 @@ export function Dashboard() {
           {storage ? <StorageBar storage={storage} /> : sample.isError ? <p className="text-sm text-muted">{tr('Storage figures aren’t available.')}</p> : <Skeleton className="h-24" />}
         </Panel>
       </Stagger>
-      <TaskDrawer taskId={openTask?.id ?? null} projectId={openTask?.projectId ?? null} onClose={() => setOpenTask(null)} />
+      <TaskDetailModal taskId={openTask?.id ?? null} projectId={openTask?.projectId ?? null} onClose={() => setOpenTask(null)} />
     </>
   )
 }

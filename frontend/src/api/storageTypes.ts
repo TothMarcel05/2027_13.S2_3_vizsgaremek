@@ -21,6 +21,13 @@ export interface StorageNodeResponseDto {
   roleIds: string[]
   projectId: string | null
   isProtected: boolean
+  /** The task the file is attached to. */
+  taskId?: string | null
+}
+
+/** `PUT /storage/nodes/{id}/task`; a null `taskId` detaches the file. */
+export interface SetNodeTaskDto {
+  taskId: string | null
 }
 
 /** `GET /storage/roles` */

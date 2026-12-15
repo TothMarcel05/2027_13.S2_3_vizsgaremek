@@ -6,6 +6,7 @@ using Okligon_backend.Authorization;
 using Okligon_backend.DTOs.SoftDelete;
 using Okligon_backend.DTOs.Storage;
 using Okligon_backend.Extensions;
+using Okligon_backend.Services.Projects;
 using Okligon_backend.Services.SoftDelete;
 using Okligon_backend.Services.Storage;
 
@@ -21,13 +22,16 @@ namespace Okligon_backend.Controllers
         private readonly ILogger<StorageController> _logger;
 
         private readonly IAuthorizationService _authorizationService;
+        private readonly IProjectService _projectService;
 
         public StorageController(
             IStorageService storageService,
             ISoftDeleteService softDeleteService,
             ILogger<StorageController> logger,
-            IAuthorizationService authorizationService)
+            IAuthorizationService authorizationService,
+            IProjectService projectService)
         {
+            _projectService = projectService;
             _authorizationService = authorizationService;
             _storageService = storageService;
             _softDeleteService = softDeleteService;
@@ -109,6 +113,8 @@ namespace Okligon_backend.Controllers
 
             // Az új fájl a feltöltőé, ezért a láthatóságát külön storage.share jog nélkül is beállíthatja.
             await EnsureCanCreateInAsync(dto.WorkspaceId, dto.ParentId, dto.ProjectId);
+            if (dto.TaskId is { } linkTaskId)
+                await EnsureCanAccessTaskAsync(linkTaskId);
 
             var userId = User.GetUserId();
             var updatedDto = dto with { UserId = userId };
@@ -170,6 +176,45 @@ namespace Okligon_backend.Controllers
             var result = await _storageService.ChangeNodeData(dto);
             return Ok(result);
             
+        }
+
+        // 5/a. FELADATHOZ CSATOLT FÁJLOK (a feladatot és a projektet látó tagoknak, szerepkör-láthatóság szerint szűrve)
+        [HttpGet("tasks/{taskId:guid}/files")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetTaskFiles(Guid taskId)
+        {
+            await EnsureCanAccessTaskAsync(taskId);
+            return Ok(await _storageService.GetTaskFilesAsync(taskId, User.GetUserId(), User.IsSystemAdmin()));
+        }
+
+        // 5/a-2. MEGLÉVŐ PROJEKTFÁJL CSATOLÁSA FELADATHOZ / LEVÁLASZTÁSA (TaskId = null)
+        [HttpPut("nodes/{id:guid}/task")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> SetNodeTask(Guid id, [FromBody] SetNodeTaskDto dto)
+        {
+            await _authorizationService.EnsurePermissionOnAsync(User, "storage.write", "StorageNode", id);
+            await _storageService.EnsureNodeVisibleAsync(id, User.GetUserId(), User.IsSystemAdmin());
+            if (dto.TaskId is { } taskId)
+                await EnsureCanAccessTaskAsync(taskId);
+
+            return Ok(await _storageService.SetNodeTaskAsync(id, dto.TaskId, User.GetUserId(), User.IsSystemAdmin()));
+        }
+
+        // A feladat projektjének tagja (vagy SystemAdmin) és a feladat számára látható
+        private async Task EnsureCanAccessTaskAsync(Guid taskId)
+        {
+            var task = await _projectService.GetProjectTaskAsync(taskId)
+                ?? throw new KeyNotFoundException("A megadott feladat nem található.");
+            if (!User.IsSystemAdmin())
+            {
+                await _projectService.EnsureProjectAccessAsync(task.projectId, User.GetUserId());
+                await _projectService.EnsureTaskVisibleAsync(taskId, User.GetUserId());
+            }
         }
 
         // 5/b. ÁTHELYEZÉS MÁSIK MAPPÁBA

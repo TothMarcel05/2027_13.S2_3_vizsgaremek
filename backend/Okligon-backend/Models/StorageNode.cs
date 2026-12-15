@@ -24,6 +24,11 @@ public partial class StorageNode
     public Guid? ProjectId { get; set; }
 
     /// <summary>
+    /// Feladat, amelyhez a fájl csatolva van (NULL = nincs csatolva)
+    /// </summary>
+    public Guid? TaskId { get; set; }
+
+    /// <summary>
     /// Szülő mappa (NULL = gyökér)
     /// </summary>
     public Guid? ParentId { get; set; }
@@ -87,6 +92,8 @@ public partial class StorageNode
     public virtual StorageNode? Parent { get; set; }
 
     public virtual Project? Project { get; set; }
+
+    public virtual ProjectTask? Task { get; set; }
 
 
     public virtual AppUser? UpdatedByNavigation { get; set; }

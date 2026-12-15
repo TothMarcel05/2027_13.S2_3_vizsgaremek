@@ -57,7 +57,7 @@ interface PanelProps {
 }
 
 export function Modal({ open, onClose, title, description, children, footer, wide, onSubmit, alert }: PanelProps & {
-  wide?: boolean; onSubmit?: () => void
+  wide?: boolean | 'xl'; onSubmit?: () => void
   /** A confirmation that interrupts the user: announced as an alert dialog. */
   alert?: boolean
 }) {
@@ -75,18 +75,18 @@ export function Modal({ open, onClose, title, description, children, footer, wid
           <motion.form
             ref={ref} tabIndex={-1} role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby={titleId}
             aria-describedby={description ? descriptionId : undefined} onSubmit={submit} noValidate
-            className={cn('modal', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
+            className={cn('modal', wide === 'xl' ? 'sm:max-w-5xl' : wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
             initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98, transition: { duration: 0.15 } }}
             transition={MOTION.spring}
           >
-            <div className="flex items-start justify-between gap-4 px-5 pt-5">
+            <div className="flex items-start justify-between gap-4 px-5 pt-4">
               <div className="min-w-0">
                 <h2 id={titleId} className="section-title break-words text-lg">{title}</h2>
                 {description && <p id={descriptionId} className="mt-1 break-words text-sm text-muted">{description}</p>}
               </div>
               <span className="shrink-0"><Button variant="ghost" size="sm" icon={<X size={16} />} aria-label={tr('Close')} onClick={onClose} /></span>
             </div>
-            <div className="flex min-w-0 flex-col gap-4 overflow-y-auto px-5 py-4">{children}</div>
+            <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto px-5 pb-4 pt-3">{children}</div>
             {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3.5">{footer}</div>}
           </motion.form>
         </div>

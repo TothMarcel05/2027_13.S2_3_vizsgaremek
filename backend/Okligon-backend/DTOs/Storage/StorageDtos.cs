@@ -15,7 +15,8 @@ namespace Okligon_backend.DTOs.Storage
         Guid? ParentId,
         [Required] IFormFile File,
         [Required] Guid UserId,
-        List<Guid>? RoleIds = null
+        List<Guid>? RoleIds = null,
+        Guid? TaskId = null
     );
 
     public record CreateFolderDto(
@@ -48,8 +49,12 @@ public record SetNodeRolesDto(List<Guid>? RoleIds);
         List<Guid>? RoleIds = null,
         Guid? ProjectId = null,
         bool IsProtected = false,
-        Guid? OwnerId = null
+        Guid? OwnerId = null,
+        Guid? TaskId = null
     );
+
+    /// <summary>Fájl csatolása egy feladathoz; TaskId = null leválasztja a fájlt a feladatról.</summary>
+    public record SetNodeTaskDto(Guid? TaskId);
 
     /// <summary>Áthelyezés: a célmappa azonosítója, null = a tárhely gyökere.</summary>
     public record MoveNodeDto(Guid? ParentId);

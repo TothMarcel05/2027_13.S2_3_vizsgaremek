@@ -27,6 +27,9 @@ namespace Okligon_backend.Services.Storage
         /// <summary>Elem áthelyezése másik mappába (null = gyökér).</summary>
         Task<StorageNodeResponseDto> MoveNodeAsync(Guid nodeId, Guid? parentId, Guid userId, bool isSystemAdmin);
 
+        Task<IReadOnlyList<StorageNodeResponseDto>> GetTaskFilesAsync(Guid taskId, Guid viewerId, bool isSystemAdmin);
+        Task<StorageNodeResponseDto> SetNodeTaskAsync(Guid nodeId, Guid? taskId, Guid userId, bool isSystemAdmin);
+
         Task<bool> SoftDeleteNodeAsync(Guid nodeId, Guid userId);
         Task<bool> RestoreNodeAsync(Guid nodeId);
     }

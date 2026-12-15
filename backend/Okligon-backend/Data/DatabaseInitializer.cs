@@ -23,6 +23,7 @@ public static class DatabaseInitializer
     private const string TermsMigrationFile = "migration_terms.sql";
     private const string ChatMuteMigrationFile = "migration_chat_mute.sql";
     private const string NotificationMigrationFile = "migration_notifications.sql";
+    private const string TaskFilesMigrationFile = "migration_task_files.sql";
 
     public static async Task InitializeAsync(IServiceProvider services, IHostEnvironment env)
     {
@@ -144,6 +145,8 @@ public static class DatabaseInitializer
             await RunMigrationAsync(conn, databaseDir, ChatMuteMigrationFile, logger);
         if (await TableMissingAsync(conn, "notification_reminder"))
             await RunMigrationAsync(conn, databaseDir, NotificationMigrationFile, logger);
+        if (await ColumnMissingAsync(conn, "storage_node", "task_id"))
+            await RunMigrationAsync(conn, databaseDir, TaskFilesMigrationFile, logger);
 
         // 4. Tesztadatok csak akkor, ha az app_user tábla létezik és üres
         var hasUserTable = await ScalarAsync(conn,
