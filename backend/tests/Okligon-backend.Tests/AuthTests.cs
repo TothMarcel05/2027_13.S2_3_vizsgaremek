@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Okligon_backend.Tests.Infrastructure;
@@ -55,10 +55,39 @@ public class AuthTests : ApiTestBase
     [Fact]
     public async Task Register_DuplicateUsername_Returns409()
     {
+        var name = "dup" + Guid.NewGuid().ToString("N")[..8];
+        var first = await Anonymous().PostAsJsonAsync("/api/auth/register",
+            new { username = name, password = "Jelszo1234!", email = $"{Guid.NewGuid():N}@test.example.com", acceptTerms = true });
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+
         var res = await Anonymous().PostAsJsonAsync("/api/auth/register",
-            new { username = "Tóth Marcel", password = "Jelszo1234!", email = $"{Guid.NewGuid():N}@test.example.com", acceptTerms = true });
+            new { username = name, password = "Jelszo1234!", email = $"{Guid.NewGuid():N}@test.example.com", acceptTerms = true });
 
         await AssertError(res, HttpStatusCode.Conflict, "UTKOZES");
+    }
+
+    [Theory]
+    [InlineData("ab cde")]
+    [InlineData("user*name")]
+    [InlineData("user@name")]
+    [InlineData("<user>")]
+    [InlineData(".username")]
+    [InlineData("username-")]
+    public async Task Register_DisallowedUsernameCharacters_Returns400(string username)
+    {
+        var res = await Anonymous().PostAsJsonAsync("/api/auth/register",
+            new { username, password = "Jelszo1234!", email = $"{Guid.NewGuid():N}@test.example.com", acceptTerms = true });
+
+        await AssertError(res, HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
+    }
+
+    [Fact]
+    public async Task Register_AccentedUsername_Returns201()
+    {
+        var res = await Anonymous().PostAsJsonAsync("/api/auth/register",
+            new { username = "Őrült.Ürge_" + Guid.NewGuid().ToString("N")[..6], password = "Jelszo1234!", email = $"{Guid.NewGuid():N}@test.example.com", acceptTerms = true });
+
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
     }
 
     // ---------- Bejelentkezés ----------
