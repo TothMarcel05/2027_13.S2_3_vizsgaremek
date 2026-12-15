@@ -1,6 +1,6 @@
 /**
- * Okligon Általános Szerződési Feltételek. Hungarian is the authoritative (and only) language of the text,
- * so it is not routed through the translator. `TERMS_VERSION` must match `TermsOfService.CurrentVersion`
+ * Okligon Általános Szerződési Feltételek. Hungarian is the authoritative text; an English translation lives in
+ * `termsEn.ts` and is not routed through the translator. `TERMS_VERSION` must match `TermsOfService.CurrentVersion`
  * in the backend: registration is rejected for any other version.
  */
 export const TERMS_VERSION = '1.0'
@@ -18,12 +18,12 @@ export const TERMS_SECTIONS: TermsSection[] = [
     title: '1. A szolgáltató adatai',
     paragraphs: ['Az Okligon platform üzemeltetője (a továbbiakban: Szolgáltató):'],
     items: [
-      'Név: [kitöltendő]',
-      'Székhely: [kitöltendő]',
-      'Cégjegyzékszám / nyilvántartási szám: [kitöltendő]',
-      'Adószám: [kitöltendő]',
-      'Elektronikus elérhetőség: [kitöltendő]',
-      'Tárhelyszolgáltató: [kitöltendő]',
+      'Név: Okligon Platform (Demonstrációs üzemeltető)',
+      'Székhely: 1051 Budapest, Példa utca 1.',
+      'Cégjegyzékszám / nyilvántartási szám: 01-00-000000',
+      'Adószám: 00000000-0-00',
+      'Elektronikus elérhetőség: support@okligon.app',
+      'Tárhelyszolgáltató: Okligon Cloud Hosting Kft., 1117 Budapest, Tárhely köz 2.',
     ],
   },
   {
@@ -43,7 +43,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     paragraphs: [
       'Az ÁSZF a Szolgáltató és a Felhasználó között a Platform használatára létrejövő jogviszonyt szabályozza. A szerződés a regisztrációval, határozatlan időre jön létre.',
       'A regisztráció feltétele, hogy a Felhasználó az ÁSZF-et a regisztrációs űrlapon kifejezetten elfogadja. A Platform rögzíti az elfogadás időpontját és az elfogadott változat számát. Elfogadás nélkül fiók nem hozható létre.',
-      'A szerződés nyelve magyar. A Szolgáltató a szerződést nem iktatja külön okiratként; a mindenkor hatályos szöveg a Platformon elérhető.',
+      'Az ÁSZF magyar és angol nyelven érhető el. A két nyelvi változat közötti eltérés esetén a magyar változat az irányadó. A Szolgáltató a szerződést nem iktatja külön okiratként; a mindenkor hatályos szöveg a Platformon elérhető.',
     ],
   },
   {
@@ -103,7 +103,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     title: '10. Adatkezelés',
     paragraphs: [
       'A Szolgáltató a személyes adatokat az Európai Parlament és a Tanács (EU) 2016/679 rendelete (GDPR) és a 2011. évi CXII. törvény (Infotv.) szerint kezeli. A Platform a fiók működtetéséhez többek között a felhasználónevet, az e-mail-címet, a jelszó visszafejthetetlen kivonatát, a munkamenet- és naplóadatokat, valamint a Felhasználó által megadott Tartalmat kezeli.',
-      'Az adatkezelés részletes szabályait (jogalapok, megőrzési idők, adatfeldolgozók) a külön Adatkezelési tájékoztató tartalmazza: [kitöltendő].',
+      'Az adatkezelés részletes szabályait (jogalapok, megőrzési idők, adatfeldolgozók) a külön Adatkezelési tájékoztató tartalmazza, amely a Platformon és a support@okligon.app címen kérhető.',
       'A Felhasználó kérheti adataihoz való hozzáférést, azok helyesbítését, törlését vagy kezelésének korlátozását, tiltakozhat az adatkezelés ellen, és panasszal fordulhat a Nemzeti Adatvédelmi és Információszabadság Hatósághoz (NAIH).',
     ],
   },
@@ -119,6 +119,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     title: '12. A szerződés megszűnése, fiók felfüggesztése',
     paragraphs: [
       'A Felhasználó a fiókját bármikor megszüntetheti a fiókbeállításokban vagy a Szolgáltatónak küldött kérelemmel.',
+      'A fiók törlésekor a Felhasználó személyes adatai és a megmaradó Tartalom véglegesen törlődnek, a jogszabályi megőrzési kötelezettségek kivételével.',
       'A Szolgáltató az ÁSZF súlyos vagy ismételt megsértése, illetve biztonsági kockázat esetén a fiókot felfüggesztheti vagy a szerződést azonnali hatállyal felmondhatja, erről a Felhasználót értesítve.',
     ],
   },

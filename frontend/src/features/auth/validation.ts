@@ -22,7 +22,18 @@ export const filled = (value: string) => required(value, tr('This field is requi
 export const email = (value: string) => (EMAIL.test(value) ? null : tr('Enter a valid email address.'))
 
 // RegisterDto
-export const username = (value: string) => length(value, tr('Username'), 5, 30)
+// Mirrors UsernameRules.Pattern on the backend: letters (any language), digits, '.', '_' and '-'.
+const USERNAME = /^[\p{L}0-9](?:[\p{L}0-9._-]{3,28}[\p{L}0-9])$/u
+const USERNAME_CHARS = /^[\p{L}0-9._-]*$/u
+
+/** Flags a disallowed character (a space, `*`, `@` ...) as soon as it is typed, before any length rule. */
+export const usernameChars = (value: string) =>
+  USERNAME_CHARS.test(value) ? null : tr('Use only letters, numbers, dots, hyphens or underscores.')
+
+export const username = (value: string) =>
+  usernameChars(value) ??
+  length(value, tr('Username'), 5, 30) ??
+  (USERNAME.test(value) ? null : tr('The username must start and end with a letter or number.'))
 export const registerPassword = (value: string) =>
   required(value, tr('Enter a password.')) ?? length(value, tr('Password'), 5, 30)
 export const registerEmail = (value: string) => email(value) ?? length(value, tr('Email'), 5, 100)

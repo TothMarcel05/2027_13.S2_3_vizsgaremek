@@ -14,7 +14,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
   const ThemeIcon = theme === 'dark' ? Sun : Moon
   const themeLabel = theme === 'dark' ? tr('Switch to light mode') : tr('Switch to dark mode')
   const content = (
-    <motion.div initial="hidden" animate="show" variants={MOTION.page} className="w-full max-w-sm">{children}</motion.div>
+    <motion.div initial="hidden" animate="show" variants={MOTION.page} className="w-full max-w-[23rem]">{children}</motion.div>
   )
 
   return (
@@ -40,7 +40,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <p className="mt-3 max-w-sm text-sm text-muted">{tr('Projects, conversations, files and plans in one calm workspace.')}</p>
         </div>
       </aside>
-      <main className="relative flex flex-col items-center justify-center gap-6 px-5 py-10">
+      <main className="relative flex flex-col items-center justify-center gap-0 px-5 pb-4 pt-14 sm:py-4">
         <div className="absolute end-4 top-4 flex items-center gap-1">
           <LanguagePicker />
           <button type="button" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}
@@ -48,7 +48,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <ThemeIcon size={18} />
           </button>
         </div>
-        <BrandLogo />
+        <span className="auth-logo"><BrandLogo /></span>
         {content}
       </main>
     </div>

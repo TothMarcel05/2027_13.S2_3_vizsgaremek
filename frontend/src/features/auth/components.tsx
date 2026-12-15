@@ -10,8 +10,8 @@ import { tr, useLanguage } from '../../i18n'
 export function Head({ title, sub }: { title: string; sub?: ReactNode }) {
   useLanguage()
   return (
-    <div className="mb-6 text-center">
-      <h1 className="page-title text-center">{title}</h1>
+    <div className="mb-3 text-center">
+      <h1 className="page-title text-center !text-[1.7rem]">{title}</h1>
       {sub && <p className="mt-2 text-sm text-muted">{sub}</p>}
     </div>
   )
@@ -36,7 +36,7 @@ export function PasswordMeter({ value }: { value: string }) {
   useLanguage()
   const score = strength(value)
   return (
-    <div className="-mt-2 flex items-center gap-2">
+    <div className="-mt-2 mb-1.5 flex items-center gap-2">
       <div className="grid flex-1 grid-cols-4 gap-1" aria-hidden>
         {[0, 1, 2, 3].map((i) => <span key={i} className={`h-1 rounded-full transition-colors duration-300 ${i < score ? (score < 3 ? 'bg-[#c8935a]' : 'bg-[#6f8f6c]') : 'bg-sand-2'}`} />)}
       </div>

@@ -7,15 +7,15 @@ import { ArrowLeft, CheckCircle2, KeyRound, Mail, Smartphone } from 'lucide-reac
 import { authApi } from '../../api/auth'
 import { TWO_FACTOR, type LoginResultDto } from '../../api/authTypes'
 import { USE_MOCK, sessionStore } from '../../api/client'
-import { Button, FormError, Input } from '../../components/ui/core'
+import { Button, FormError, Input, RequiredMark } from '../../components/ui/core'
 import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import { MOTION } from '../../lib/motion'
 import { AuthFrame } from './AuthFrame'
 import { CodeInput, Head, Hint, Notice, PasswordMeter, ResendEmail } from './components'
 import * as check from './validation'
 import { Modal } from '../../components/ui/overlay'
-import { TERMS_TITLE, TERMS_VERSION } from '../legal/terms'
-import { TermsContent } from '../legal/TermsContent'
+import { TERMS_VERSION } from '../legal/terms'
+import { TermsContent, termsTitle, useTermsLang } from '../legal/TermsContent'
 import { tr, useLanguage } from '../../i18n'
 
 const submit = (fn: () => void) => (e: FormEvent) => { e.preventDefault(); fn() }
@@ -89,6 +89,7 @@ export function Register() {
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
   const [accepted, setAccepted] = useState(false)
   const [showTerms, setShowTerms] = useState(false)
+  const termsLang = useTermsLang()
   const validation = useFieldValidation({
     username: check.filled(form.username) ?? check.username(form.username.trim()),
     email: check.filled(form.email) ?? check.registerEmail(form.email.trim()),
@@ -110,28 +111,28 @@ export function Register() {
   return (
     <AuthFrame>
       <Head title={tr('Create your account')} />
-      <form className="flex flex-col gap-4" onSubmit={submit(() => register.mutate())} noValidate>
-        <Input label={tr('Username')} hint={tr('5–30 characters.')} autoComplete="username" maxLength={30} value={form.username} onChange={set('username')} required {...validation.field('username')} />
+      <form className="auth-compact flex flex-col gap-3" onSubmit={submit(() => register.mutate())} noValidate>
+        <Input label={tr('Username')} hint={tr('5–30 characters: letters, numbers, dots, hyphens, or underscores.')} autoComplete="username" maxLength={30} value={form.username} onChange={set('username')} required {...validation.field('username')} error={check.usernameChars(form.username) ?? validation.field('username').error} />
         <Input label={tr('Email')} type="email" autoComplete="email" maxLength={100} value={form.email} onChange={set('email')} required {...validation.field('email')} />
         <Input label={tr('Password')} hint={tr('5–30 characters.')} type="password" autoComplete="new-password" maxLength={30} value={form.password} onChange={set('password')} required {...validation.field('password')} />
         <PasswordMeter value={form.password} />
         <Input label={tr('Confirm password')} type="password" autoComplete="new-password" maxLength={30} value={form.confirm} onChange={set('confirm')} required {...validation.field('confirm')} />
-        <div className="flex items-start gap-2.5 text-sm">
+        <div className="flex items-start gap-2.5 text-[0.8125rem] leading-snug">
           <input id="accept-terms" type="checkbox" className="check mt-0.5" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} required />
           <span>
-            <label htmlFor="accept-terms">{tr('I have read and accept the Terms of Service.')}</label>{' '}
-            <button type="button" className="link" onClick={() => setShowTerms(true)}>{tr('Read the Terms of Service')}</button>
+            <label htmlFor="accept-terms" className="inline">{tr('I have read and accept the Terms of Service.')}<RequiredMark /></label>{' '}
+            <button type="button" className="link inline" onClick={() => setShowTerms(true)}>{tr('Read the Terms of Service')}</button>
           </span>
         </div>
         <FormError error={register.error} />
         <Button type="submit" variant="primary" size="lg" loading={register.isPending} disabled={!validation.valid || !accepted}>{tr('Create account')}</Button>
       </form>
       {/* Outside the form: events from a portal still bubble through React, and closing the dialog must not register. */}
-      <Modal wide open={showTerms} onClose={() => setShowTerms(false)} title={TERMS_TITLE}
+      <Modal wide open={showTerms} onClose={() => setShowTerms(false)} title={termsTitle(termsLang)}
         footer={<Button variant="primary" onClick={() => { setAccepted(true); setShowTerms(false) }}>{tr('Accept')}</Button>}>
-        <TermsContent />
+        <TermsContent lang={termsLang} />
       </Modal>
-      <p className="mt-5 text-center text-sm text-muted">{tr('Already have an account?')}{' '}<Link to="/login" className="link">{tr('Sign in')}</Link></p>
+      <p className="mt-3 text-center text-sm text-muted">{tr('Already have an account?')}{' '}<Link to="/login" className="link">{tr('Sign in')}</Link></p>
     </AuthFrame>
   )
 }
