@@ -29,6 +29,13 @@ export const mockStorageService: StorageService = {
     await http.post(`/workspaces/${workspaceId}/files`, { file, parentId, roleIds })
   },
 
+  async uploadToTask(workspaceId, file, taskId, parentId) {
+    assertUploadSize(file)
+    await http.post(`/workspaces/${workspaceId}/files`, { file, parentId, roleIds: [], taskId })
+  },
+  taskFiles: (_workspaceId, taskId) => http.get<FileNode[]>(`/tasks/${taskId}/files`),
+  async setTask(_workspaceId, id, taskId) { await http.patch(`/files/${id}`, { taskId }) },
+
   async rename(_workspaceId, id, name) { await http.patch(`/files/${id}`, { name }) },
   async move(_workspaceId, id, parentId) { await http.patch(`/files/${id}`, { parentId }) },
   async setRoles(_workspaceId, id, roleIds) { await http.put(`/files/${id}/roles`, { roleIds }) },
