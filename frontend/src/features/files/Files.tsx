@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, Eye, FileText, Folder, FolderInput, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronRight, Download, File, FileArchive, FileImage, FileSpreadsheet, Eye, FileText, Folder, FolderInput, FolderPlus, LayoutGrid, List, Lock, MoreHorizontal, Pencil, Search, ShieldCheck, Trash2, UploadCloud } from 'lucide-react'
 import { ApiError } from '../../api/errors'
 import { MAX_NAME_LENGTH, storageFeatures, storageKeys, storageService, type StorageAccess, type StorageRole } from '../../api/storage'
 import type { FileNode } from '../../api/types'
@@ -24,6 +24,24 @@ function kindOf(f: FileNode) {
   if (['pdf', 'doc', 'docx', 'txt', 'md'].includes(ext)) return { Icon: FileText, tone: 'blue' }
   return { Icon: File, tone: 'neutral' }
 }
+
+type Category = 'documents' | 'images' | 'spreadsheets' | 'archives' | 'other'
+const CATEGORIES: Category[] = ['documents', 'images', 'spreadsheets', 'archives', 'other']
+const extOf = (name: string) => (name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : '')
+
+/** Groups a file by its format, from its MIME type and extension. */
+function categoryOf(f: FileNode): Category {
+  const ext = extOf(f.name)
+  if (f.mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'svg', 'fig', 'gif', 'webp'].includes(ext)) return 'images'
+  if (['xls', 'xlsx', 'csv', 'ods'].includes(ext)) return 'spreadsheets'
+  if (['zip', 'rar', 'gz', '7z', 'tar'].includes(ext)) return 'archives'
+  if (['pdf', 'doc', 'docx', 'txt', 'md', 'odt', 'rtf', 'ppt', 'pptx'].includes(ext)) return 'documents'
+  return 'other'
+}
+const categoryLabel = (c: Category) => ({ documents: tr('Documents'), images: tr('Images'), spreadsheets: tr('Spreadsheets'), archives: tr('Archives'), other: tr('Other') })[c]
+
+type SortKey = 'name' | 'type' | 'size' | 'date'
+const EVERYONE = '__everyone__'
 
 /** No folder picked yet in the move dialog; '' already means the top level. */
 const NOT_CHOSEN = '-'
@@ -117,6 +135,10 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   const [folderId, setFolderId] = useState<string | null>(rootId ?? null)
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [search, setSearch] = useState('')
+  const [sortKey, setSortKey] = useState<SortKey>('name')
+  const [sortDesc, setSortDesc] = useState(false)
+  const [typeFilter, setTypeFilter] = useState<'all' | Category>('all')
+  const [roleFilter, setRoleFilter] = useState('all')
   const [over, setOver] = useState(false)
   const [uploads, setUploads] = useState<{ key: string; name: string }[]>([])
   const [folderDraft, setFolderDraft] = useState<{ name: string; roleIds: string[] } | null>(null)
@@ -166,9 +188,24 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   }
   // The text filter searches the whole drive (or the whole root folder); otherwise show the open folder.
   const filtering = !!search
+  const dir = sortDesc ? -1 : 1
+  const compare = (a: FileNode, b: FileNode) => {
+    const byName = a.name.localeCompare(b.name)
+    let r = 0
+    if (sortKey === 'type') r = extOf(a.name).localeCompare(extOf(b.name)) || categoryOf(a).localeCompare(categoryOf(b))
+    else if (sortKey === 'size') r = a.size - b.size
+    else if (sortKey === 'date') r = (a.updatedAt ?? '').localeCompare(b.updatedAt ?? '')
+    else r = byName
+    return r * dir || byName
+  }
+  // Folders stay visible so the tree can still be navigated; type and role filters narrow files only.
+  const passesFilters = (f: FileNode) => f.kind === 'folder'
+    || ((typeFilter === 'all' || categoryOf(f) === typeFilter)
+      && (roleFilter === 'all' || (roleFilter === EVERYONE ? !f.roleIds.length : f.roleIds.includes(roleFilter))))
+  const filtersOn = typeFilter !== 'all' || roleFilter !== 'all'
   const shown = all
-    .filter((f) => (filtering ? inScope(f) && f.name.toLowerCase().includes(search.toLowerCase()) : f.parentId === current))
-    .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1))
+    .filter((f) => (filtering ? inScope(f) && f.name.toLowerCase().includes(search.toLowerCase()) : f.parentId === current) && passesFilters(f))
+    .sort((a, b) => (a.kind === b.kind ? compare(a, b) : a.kind === 'folder' ? -1 : 1))
   // Previous and Next move through the files being listed.
   const previewItems = shown.filter((f) => f.kind === 'file').map((f) => previewItemOf(f, f.ownerId ? people.get(f.ownerId)?.name : undefined))
   const previewIndex = previewItems.findIndex((f) => f.id === previewId)
@@ -218,12 +255,11 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
     }
     if (ok) toast(tr('{{count}} files uploaded', { count: ok }))
   }
-  /** People who can set access choose it first; everyone else uploads straight away. */
+  /** Every upload is reviewed first; people who can set access also choose it there. */
   const choose = (list: FileList | null) => {
     const files = [...(list ?? [])]
     if (!files.length || !canCreate) return
-    if (canShareSomething) { setPending({ files, roleIds: [] }); return }
-    void uploadFiles(files, [])
+    setPending({ files, roleIds: [] })
   }
   const download = async (f: FileNode) => {
     try { saveBlob(await storageService.download(workspace.id, f.id), f.name) } catch (e) { toast((e as Error).message, 'error') }
@@ -285,7 +321,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
   }
 
   const uploadTarget = trail.at(-1)?.name ?? (rootId ? tr('this folder') : tr('All files'))
-  const pendingNames = pending?.files.map((f) => f.name) ?? []
+  const pendingCount = pending?.files.length ?? 0
 
   return (
     <div onDragOver={(e) => { if (canCreate && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
@@ -326,11 +362,32 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
           <Segmented label={tr('Layout')} value={view} onChange={setView} options={[{ value: 'grid', label: <><LayoutGrid size={14} /><span className="sr-only">{tr('Grid')}</span></> }, { value: 'list', label: <><List size={14} /><span className="sr-only">{tr('List')}</span></> }]} />
         </div>
       </div>
+      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={tr('Sort and filter')}>
+        <Select aria-label={tr('Sort by')} className="!w-auto" value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
+          <option value="name">{tr('Name')}</option>
+          <option value="type">{tr('Type')}</option>
+          <option value="size">{tr('Size')}</option>
+          <option value="date">{tr('Date')}</option>
+        </Select>
+        <Button variant="outline" icon={sortDesc ? <ArrowDownWideNarrow size={15} /> : <ArrowUpNarrowWide size={15} />} onClick={() => setSortDesc((d) => !d)} aria-label={sortDesc ? tr('Descending') : tr('Ascending')} title={sortDesc ? tr('Descending') : tr('Ascending')}>{sortDesc ? tr('Descending') : tr('Ascending')}</Button>
+        <Select aria-label={tr('File type')} className="!w-auto" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as 'all' | Category)}>
+          <option value="all">{tr('All types')}</option>
+          {CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+        </Select>
+        {!!rolesQuery.data?.length && (
+          <Select aria-label={tr('Access role')} className="!w-auto" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+            <option value="all">{tr('All roles')}</option>
+            <option value={EVERYONE}>{tr('Everyone with file access')}</option>
+            {rolesQuery.data.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </Select>
+        )}
+        {filtersOn && <button type="button" className="link text-xs" onClick={() => { setTypeFilter('all'); setRoleFilter('all') }}>{tr('Reset filters')}</button>}
+      </div>
       {filtering && <div className="mb-4"><button type="button" className="link text-xs" onClick={() => setSearch('')}>{tr('Clear search')}</button></div>}
 
       {query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} />
         : accessQuery.isPending || query.isPending ? <SkeletonGrid count={8} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4" />
-        : !shown.length ? <div className="card"><EmptyState icon={<Folder size={20} />} title={filtering ? tr('No matching files') : tr('This folder is empty')}>{filtering ? tr('Try another search.') : canCreate ? tr('Drop files anywhere on this page.') : tr('Nothing has been added here yet.')}</EmptyState></div>
+        : !shown.length ? <div className="card"><EmptyState icon={<Folder size={20} />} title={filtering || filtersOn ? tr('No matching files') : tr('This folder is empty')}>{filtering || filtersOn ? tr('Try another search or filter.') : canCreate ? tr('Drop files anywhere on this page.') : tr('Nothing has been added here yet.')}</EmptyState></div>
         : (
           <AnimatePresence mode="wait">
             <motion.div key={`${view}-${current}`} initial="hidden" animate="show" exit="exit" variants={MOTION.page}>
@@ -386,13 +443,19 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
         <FormError error={createFolder.error} />
       </Modal>
       <Modal open={!!pending} onClose={() => setPending(null)} onSubmit={() => { if (pending) { const { files, roleIds } = pending; setPending(null); void uploadFiles(files, roleIds) } }}
-        title={tr('Upload {{count}} files', { count: pendingNames.length })} description={tr('To {{uploadTarget}}.', { uploadTarget })}
+        title={tr('Upload {{count}} files', { count: pendingCount })} description={tr('To {{uploadTarget}}.', { uploadTarget })}
         footer={<><Button variant="ghost" onClick={() => setPending(null)}>{tr('Cancel')}</Button><Button type="submit" variant="primary" icon={<UploadCloud size={15} />}>{tr('Upload')}</Button></>}>
-        <ul className="max-h-32 space-y-0.5 overflow-y-auto text-sm">
-          {pendingNames.slice(0, 5).map((n, i) => <li key={`${n}-${i}`} className="truncate" title={n}>{n}</li>)}
-          {pendingNames.length > 5 && <li className="text-muted">{tr('and')}{' '}{pendingNames.length - 5}{' '}{tr('more')}</li>}
+        <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-lg border border-line text-sm">
+          {(pending?.files ?? []).map((f, i) => (
+            <li key={`${f.name}-${i}`} className="flex min-w-0 items-center gap-2 px-3 py-1.5">
+              <span className="min-w-0 flex-1 truncate" title={f.name}>{f.name}</span>
+              <Badge>{extOf(f.name).toUpperCase() || tr('Other')}</Badge>
+              <span className="w-16 shrink-0 text-end text-xs text-muted">{fmtBytes(f.size)}</span>
+            </li>
+          ))}
         </ul>
-        <RoleField state={rolesState} value={pending?.roleIds ?? []} onChange={(roleIds) => setPending({ files: pending?.files ?? [], roleIds })} />
+        <p className="text-xs text-muted">{tr('Total: {{size}}', { size: fmtBytes((pending?.files ?? []).reduce((n, f) => n + f.size, 0)) })}</p>
+        {canShareSomething && <RoleField state={rolesState} value={pending?.roleIds ?? []} onChange={(roleIds) => setPending({ files: pending?.files ?? [], roleIds })} />}
       </Modal>
       <Modal open={!!managing} onClose={() => setManaging(null)} onSubmit={() => saveRoles.mutate()} title={tr('Manage access / roles')}
         description={managed ? tr('Who can see “{{name}}”.', { name: managed.name }) : undefined}

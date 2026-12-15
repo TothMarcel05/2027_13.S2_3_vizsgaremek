@@ -1152,5 +1152,18 @@
   "Moved": "Áthelyezve",
   "Choose where to put “{{name}}”.": "Válaszd ki, hová kerüljön: „{{name}}”.",
   "Destination folder": "Célmappa",
-  "There is no other folder to move it to.": "Nincs másik mappa, ahová áthelyezhető."
+  "There is no other folder to move it to.": "Nincs másik mappa, ahová áthelyezhető.",
+  "Sort and filter": "Rendezés és szűrés",
+  "Sort by": "Rendezés",
+  "Ascending": "Növekvő",
+  "Descending": "Csökkenő",
+  "File type": "Fájltípus",
+  "All types": "Minden típus",
+  "Spreadsheets": "Táblázatok",
+  "Archives": "Archívumok",
+  "Access role": "Hozzáférési szerepkör",
+  "Everyone with file access": "Mindenki, aki fér a fájlokhoz",
+  "Reset filters": "Szűrők törlése",
+  "Try another search or filter.": "Próbálj másik keresést vagy szűrőt.",
+  "Total: {{size}}": "Összesen: {{size}}"
 }

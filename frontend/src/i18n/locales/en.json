@@ -1152,5 +1152,18 @@
   "Moved": "Moved",
   "Choose where to put “{{name}}”.": "Choose where to put “{{name}}”.",
   "Destination folder": "Destination folder",
-  "There is no other folder to move it to.": "There is no other folder to move it to."
+  "There is no other folder to move it to.": "There is no other folder to move it to.",
+  "Sort and filter": "Sort and filter",
+  "Sort by": "Sort by",
+  "Ascending": "Ascending",
+  "Descending": "Descending",
+  "File type": "File type",
+  "All types": "All types",
+  "Spreadsheets": "Spreadsheets",
+  "Archives": "Archives",
+  "Access role": "Access role",
+  "Everyone with file access": "Everyone with file access",
+  "Reset filters": "Reset filters",
+  "Try another search or filter.": "Try another search or filter.",
+  "Total: {{size}}": "Total: {{size}}"
 }
