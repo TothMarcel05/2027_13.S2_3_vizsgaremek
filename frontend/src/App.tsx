@@ -27,6 +27,7 @@ import { Profile } from './features/settings/Profile'
 import { WorkspaceSettings } from './features/settings/WorkspaceSettings'
 import { Admin } from './features/admin/Admin'
 import { InvitePage, pendingInvite } from './features/invitations/InvitePage'
+import { TermsPage } from './features/legal/TermsPage'
 import { tr, useLanguage } from './i18n'
 
 const Loading = () => (
@@ -126,6 +127,7 @@ function Workspace({ signOut }: { signOut: () => void }) {
 }
 
 const AUTH_PATHS = ['/login', '/register', '/reset', '/two-factor']
+const TERMS_PATHS = ['/aszf', '/terms']
 
 export function App() {
   useLanguage()
@@ -137,6 +139,8 @@ export function App() {
     authApi.logout().catch(() => toast(tr('Signed out here, but the server couldn’t end the session.'), 'error'))
     navigate('/login')
   }
+  // Public, signed in or not.
+  if (TERMS_PATHS.includes(pathname)) return <ErrorBoundary scope="root"><TermsPage /></ErrorBoundary>
   // Reached from an emailed link, signed in or not. Handled first so it stays mounted if the session ends.
   if (pathname === '/reset-password') return <ErrorBoundary scope="root"><ResetPassword /></ErrorBoundary>
   if (pathname.startsWith('/invite/')) return <ErrorBoundary scope="root"><Routes><Route path="/invite/:token" element={<InvitePage />} /></Routes></ErrorBoundary>

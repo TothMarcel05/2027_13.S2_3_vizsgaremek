@@ -3,7 +3,7 @@
  * notifications); sending and deleting go through REST.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr'
+import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr'
 import { API_BASE, sessionStore } from '../../api/client'
 import { userApi } from '../../api/users'
 import { CHAT_AVAILABLE, toChatMessage } from '../../api/services'
@@ -49,6 +49,15 @@ type Subscriber = { handlers: () => ChatHubHandlers }
 const subscribers = new Set<Subscriber>()
 let isLive = false
 let disconnect: (() => void) | null = null
+let activeConnection: HubConnection | null = null
+/** The conversation on screen. The server doesn't raise notifications for it. */
+let viewedRoom: string | null = null
+
+/** Tells the hub which room this connection is looking at. A failure only means an extra notification. */
+function callRoom(method: 'JoinRoom' | 'LeaveRoom', roomId: string) {
+  if (activeConnection?.state !== HubConnectionState.Connected) return
+  void activeConnection.invoke(method, roomId).catch(() => { /* re-sent after reconnecting */ })
+}
 const liveListeners = new Set<() => void>()
 
 function watchLive(listener: () => void) {
@@ -70,6 +79,7 @@ function connect() {
     .withAutomaticReconnect()
     .configureLogging(LogLevel.None)
     .build()
+  activeConnection = connection
   let stopped = false
   let retry: number | undefined
 
@@ -87,6 +97,7 @@ function connect() {
 
   const connected = () => {
     setAllLive(true)
+    if (viewedRoom && !document.hidden) callRoom('JoinRoom', viewedRoom)
     each((s) => s.handlers().onResync?.())
   }
   const start = async () => {
@@ -114,6 +125,22 @@ function connect() {
     window.clearTimeout(retry)
     void connection.stop()
   }
+}
+
+/** Reports `roomId` as being read while it is on screen in a visible tab. */
+export function useViewedRoom(roomId: string | null) {
+  useEffect(() => {
+    if (!roomId) return
+    viewedRoom = roomId
+    const sync = () => callRoom(document.hidden ? 'LeaveRoom' : 'JoinRoom', roomId)
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      if (viewedRoom === roomId) viewedRoom = null
+      callRoom('LeaveRoom', roomId)
+    }
+  }, [roomId])
 }
 
 /** Resolves to whether live updates are arriving. While they aren't, the caller polls. */

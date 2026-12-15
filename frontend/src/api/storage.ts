@@ -7,7 +7,7 @@ import { apiStorageFeatures, apiStorageService, apiTrashService } from './storag
 import { mockStorageFeatures, mockStorageService, mockTrashService } from './storageMock'
 import type { FileNode, ID, TrashItem } from './types'
 
-/** What the signed-in user may do with one workspace's drive. */
+/** What the signed-in user's role allows on one workspace's drive. On their own files and folders they may do everything regardless. */
 export interface StorageAccess {
   read: boolean
   /** Creating folders, uploading and renaming. */
@@ -46,6 +46,8 @@ export interface StorageService {
   createFolder: (workspaceId: ID, name: string, parentId: ID | null, roleIds: ID[]) => Promise<void>
   upload: (workspaceId: ID, file: File, parentId: ID | null, roleIds: ID[]) => Promise<void>
   rename: (workspaceId: ID, id: ID, name: string) => Promise<void>
+  /** Puts an item into another folder; null is the top level. */
+  move: (workspaceId: ID, id: ID, parentId: ID | null) => Promise<void>
   /** Replaces who can see an item. Empty: every member with `storage.read`. Needs `share`. */
   setRoles: (workspaceId: ID, id: ID, roleIds: ID[]) => Promise<void>
   /** A project's folder inside `Projektek`, created on first use. */

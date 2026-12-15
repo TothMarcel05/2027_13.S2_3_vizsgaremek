@@ -113,11 +113,11 @@ function StorageBar({ storage }: { storage: DashboardData['storage'] }) {
   )
 }
 
-function Panel({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+function Panel({ id, title, action, children, className }: { id?: string; title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   useLanguage()
   return (
     <Item className={className}>
-      <section className="card h-full p-4 sm:p-5">
+      <section id={id} className="card h-full scroll-mt-4 p-4 sm:p-5">
         <SectionTitle title={title} action={action} />
         {children}
       </section>
@@ -151,10 +151,10 @@ export function Dashboard() {
   const tasksReady = projectsReady && !!me && !tasks.isPending && !tasks.error
   const storage = sample.data?.storage
   const stats = [
-    { label: tr('Active projects'), value: projectsReady ? active.length : '—', icon: FolderKanban },
-    { label: tr('My open tasks'), value: tasksReady ? mine.length : '—', icon: CheckCircle2 },
-    { label: tr('Due this week'), value: tasksReady ? mine.filter((t) => t.dueDate && daysUntil(t.dueDate) <= 7).length : '—', icon: CalendarDays },
-    { label: tr('Storage used'), value: storage ? `${percent(storage)}%` : '—', icon: Cloud },
+    { label: tr('Active projects'), value: projectsReady ? active.length : '—', icon: FolderKanban, to: '/projects' },
+    { label: tr('My open tasks'), value: tasksReady ? mine.length : '—', icon: CheckCircle2, scrollTo: 'dashboard-my-tasks' },
+    { label: tr('Due this week'), value: tasksReady ? mine.filter((t) => t.dueDate && daysUntil(t.dueDate) <= 7).length : '—', icon: CalendarDays, to: '/calendar' },
+    { label: tr('Storage used'), value: storage ? `${percent(storage)}%` : '—', icon: Cloud, to: '/files' },
   ]
   const taskError = projects.error ?? tasks.error
 
@@ -164,14 +164,21 @@ export function Dashboard() {
         actions={<Button variant="primary" icon={<FolderKanban size={15} />} disabled={!access.can('project.create')} onClick={() => navigate('/projects?new=1')}>{tr('New project')}</Button>} />
       <Stagger className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-3 lg:grid-cols-4">
-          {stats.map((s) => (
-            <Item key={s.label}>
-              <Card hover className="flex items-center justify-between gap-2 p-4">
+          {stats.map((s) => {
+            const body = (
+              <Card hover className="flex h-full items-center justify-between gap-2 p-4">
                 <div className="min-w-0"><p className="text-xs leading-tight text-muted">{s.label}</p><p className="display mt-1 text-3xl">{s.value}</p></div>
                 <span className="empty-icon shrink-0 max-[525px]:hidden"><s.icon size={17} /></span>
               </Card>
-            </Item>
-          ))}
+            )
+            const scrollTo = s.scrollTo
+            return (
+              <Item key={s.label}>
+                {s.to ? <Link to={s.to} className="block h-full cursor-pointer text-start">{body}</Link>
+                  : <button type="button" className="block h-full w-full cursor-pointer text-start" onClick={() => document.getElementById(scrollTo ?? '')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{body}</button>}
+              </Item>
+            )
+          })}
         </div>
         <Item className="lg:col-span-3">
           <SectionTitle title={tr('Active projects')} action={more('/projects', tr('All projects'))} />
@@ -180,7 +187,7 @@ export function Dashboard() {
             : active.length ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{active.map((p) => <ProjectCard key={p.id} p={p} tasks={tasks.byProject.get(p.id)} />)}</div>
             : <div className="card"><EmptyState icon={<FolderKanban size={18} />} title={tr('No active projects yet')} /></div>}
         </Item>
-        <Panel title={tr('My tasks')} className="lg:col-span-2 lg:row-span-2">
+        <Panel id="dashboard-my-tasks" title={tr('My tasks')} className="lg:col-span-2 lg:row-span-2">
           {taskError ? <ErrorState error={taskError} retry={() => { void projects.refetch(); tasks.refetch() }} />
             : !tasksReady ? <RowsSkeleton />
             : <TaskRows tasks={mine} projects={all} onOpen={(t) => setOpenTask({ id: t.id, projectId: t.projectId })} />}

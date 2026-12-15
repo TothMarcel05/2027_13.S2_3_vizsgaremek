@@ -59,7 +59,7 @@ export const mockProjectService: ProjectService = {
     const role = members.find((m) => m.userId === me.userId)?.role
     const work = ['task.create', 'task.edit', 'task.reserve']
     const permissions = role === 'owner' || role === 'admin'
-      ? [...work, 'task.delete', 'project.create', 'project.edit', 'project.delete']
+      ? [...work, 'task.delete', 'project.create', 'project.edit', 'project.delete', 'project.notifications.send']
       : role === 'member' ? [...work, 'project.create'] : []
     return {
       isSystemAdmin: false,

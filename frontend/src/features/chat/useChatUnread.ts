@@ -12,8 +12,27 @@ const NOTIFICATIONS_KEY = ['notifications'] as const
 /** How often notifications are reloaded while the hub is unreachable. */
 const NOTIFICATION_POLL_MS = 30_000
 
+export const chatRoomKeys = {
+  list: (workspaceId: ID) => ['chat', 'rooms', workspaceId] as const,
+  access: (workspaceId: ID) => ['chat', 'access', workspaceId] as const,
+}
+const ROOMS_PREFIX = ['chat', 'rooms'] as const
+
 export function useChatUnread() {
   return useQuery({ queryKey: UNREAD_KEY, queryFn: chatApi.unread, enabled: CHAT_AVAILABLE })
+}
+
+/**
+ * The unread count for the active workspace only. The server counts every room the user belongs to,
+ * but the chat screen lists one workspace's rooms (plus system-admin direct rooms), so the badge
+ * counts just those, sharing the room list's query with the chat screen.
+ */
+export function useWorkspaceChatUnread(workspaceId: ID): number {
+  const summary = useChatUnread().data
+  const rooms = useQuery({ queryKey: chatRoomKeys.list(workspaceId), queryFn: () => chatApi.rooms(workspaceId), enabled: CHAT_AVAILABLE })
+  if (!summary || !rooms.data) return 0
+  const visible = new Set(rooms.data.map((r) => r.id))
+  return summary.rooms.reduce((sum, r) => (visible.has(r.roomId) ? sum + r.unreadCount : sum), 0)
 }
 
 /**
@@ -22,7 +41,11 @@ export function useChatUnread() {
  */
 export function useChatUnreadSync() {
   const client = useQueryClient()
-  const reload = useCallback(() => void client.invalidateQueries({ queryKey: UNREAD_KEY }), [client])
+  // Rooms are reloaded too: the badge only counts rooms of the active workspace's list.
+  const reload = useCallback(() => {
+    void client.invalidateQueries({ queryKey: UNREAD_KEY })
+    void client.invalidateQueries({ queryKey: ROOMS_PREFIX })
+  }, [client])
   const reloadNotifications = useCallback(() => void client.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }), [client])
   const live = useChatHub({
     onMessage: reload, onDeleted: reload, onRoom: reload, onRead: reload,

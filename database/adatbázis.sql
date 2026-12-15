@@ -69,7 +69,11 @@ INSERT INTO enum_lookup (category, code, name, description) VALUES
 -- Chat Room Type (chat_room)
 ('chat_room_type', 1, 'direct', 'Közvetlen csevegés'),
 ('chat_room_type', 2, 'group', 'Csoportos csevegés'),
-('chat_room_type', 3, 'project_channel', 'Projekt csatorna');
+('chat_room_type', 3, 'project_channel', 'Projekt csatorna'),
+
+-- Reminder entity type (notification_reminder)
+('reminder_entity_type', 1, 'task', 'Feladat határidő'),
+('reminder_entity_type', 2, 'calendar_event', 'Naptáresemény kezdete');
 
 -- ============================================================
 -- 1. APP USER & WORKSPACE
@@ -95,7 +99,11 @@ CREATE TABLE app_user (
 
     -- Fiókzárolás sikertelen bejelentkezések után
     failed_login_count          INT          NOT NULL DEFAULT 0 COMMENT 'Egymást követő sikertelen bejelentkezések száma',
-    lockout_until               TIMESTAMP    NULL DEFAULT NULL COMMENT 'Zárolás vége, NULL = nincs zárolva'
+    lockout_until               TIMESTAMP    NULL DEFAULT NULL COMMENT 'Zárolás vége, NULL = nincs zárolva',
+
+    -- ÁSZF elfogadás
+    terms_accepted_at           TIMESTAMP    NULL DEFAULT NULL COMMENT 'Az ÁSZF elfogadásának ideje, NULL = a fiók az ÁSZF bevezetése előtt jött létre',
+    terms_version               VARCHAR(20)  NULL COMMENT 'Az elfogadott ÁSZF verziója'
 ) ENGINE=InnoDB COMMENT='Alkalmazás felhasználói és 2FA beállításaik';
 
 CREATE TABLE password_reset_token (
@@ -338,6 +346,18 @@ CREATE TABLE user_notification (
 
 CREATE INDEX idx_notif_user_read ON user_notification(user_id, is_read);
 
+CREATE TABLE notification_reminder (
+    user_id     CHAR(36)  NOT NULL COMMENT 'Címzett felhasználó',
+    entity_type TINYINT   NOT NULL COMMENT '1 = task, 2 = calendar_event',
+    entity_id   CHAR(36)  NOT NULL COMMENT 'Feladat vagy esemény azonosítója',
+    due_at      DATETIME  NOT NULL COMMENT 'Az a határidő, amelyre az emlékeztető szólt',
+    sent_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Kiküldés ideje',
+
+    PRIMARY KEY (user_id, entity_type, entity_id, due_at),
+
+    CONSTRAINT fk_reminder_user FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Elküldött határidő-emlékeztetők (ismétlés ellen)';
+
 -- ============================================================
 -- 5. STORAGE & DRIVE MODULE
 -- ============================================================
@@ -401,6 +421,7 @@ CREATE TABLE chat_room_member (
     user_id              CHAR(36)  NOT NULL COMMENT 'Tag',
     joined_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Csatlakozás ideje',
     last_read_at         TIMESTAMP NULL DEFAULT NULL COMMENT 'Az utolsó elolvasott üzenet ideje',
+    is_muted             BOOLEAN   NOT NULL DEFAULT FALSE COMMENT 'Némított szoba: nem készül értesítés az új üzenetekről',
 
     PRIMARY KEY (room_id, user_id),
 

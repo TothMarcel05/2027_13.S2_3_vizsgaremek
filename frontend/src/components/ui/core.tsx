@@ -32,23 +32,33 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   )
 })
 
-export function Field({ label, hint, children, className }: { label: string; hint?: string; children: (id: string) => ReactNode; className?: string }) {
+/** The asterisk beside a required field's label. Assistive technology hears `required` from the control. */
+export const RequiredMark = () => <span className="text-danger ms-0.5" aria-hidden="true">*</span>
+
+export interface ControlProps { required?: boolean; 'aria-invalid'?: true; 'aria-describedby'?: string }
+
+/** `error` takes the hint's place while it is set. */
+export function Field({ label, hint, error, required, children, className }: {
+  label: string; hint?: string; error?: string | null; required?: boolean; className?: string
+  children: (id: string, control: ControlProps) => ReactNode
+}) {
   useLanguage()
   const id = useId()
+  const note = error || hint
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="label">{label}</label>
-      {children(id)}
-      {hint && <p className="text-xs text-muted">{hint}</p>}
+      <label htmlFor={id} className="label">{label}{required && <RequiredMark />}</label>
+      {children(id, { required, 'aria-invalid': error ? true : undefined, 'aria-describedby': note ? `${id}-note` : undefined })}
+      {note && <p id={`${id}-note`} role={error ? 'alert' : undefined} className={cn('text-xs', error ? 'text-danger' : 'text-muted')}>{note}</p>}
     </div>
   )
 }
 
-type InputProps = InputHTMLAttributes<HTMLInputElement> & { label?: string; hint?: string }
-export function Input({ label, hint, className, ...rest }: InputProps) {
+type InputProps = InputHTMLAttributes<HTMLInputElement> & { label?: string; hint?: string; error?: string | null }
+export function Input({ label, hint, error, required, className, ...rest }: InputProps) {
   useLanguage()
-  if (!label) return <input className={cn('input', className)} {...rest} />
-  return <Field label={label} hint={hint}>{(id) => <input id={id} className={cn('input', className)} {...rest} />}</Field>
+  if (!label) return <input className={cn('input', className)} required={required} {...rest} />
+  return <Field label={label} hint={hint} error={error} required={required}>{(id, control) => <input id={id} className={cn('input', className)} {...control} {...rest} />}</Field>
 }
 
 export function Textarea({ label, className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
@@ -56,10 +66,10 @@ export function Textarea({ label, className, ...rest }: TextareaHTMLAttributes<H
   return <Field label={label}>{(id) => <textarea id={id} rows={3} className={cn('input resize-none', className)} {...rest} />}</Field>
 }
 
-export function Select({ label, className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label?: string }) {
+export function Select({ label, error, required, className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label?: string; error?: string | null }) {
   useLanguage()
-  if (!label) return <select className={cn('input select', className)} {...rest}>{children}</select>
-  return <Field label={label}>{(id) => <select id={id} className={cn('input select', className)} {...rest}>{children}</select>}</Field>
+  if (!label) return <select className={cn('input select', className)} required={required} {...rest}>{children}</select>
+  return <Field label={label} error={error} required={required}>{(id, control) => <select id={id} className={cn('input select', className)} {...control} {...rest}>{children}</select>}</Field>
 }
 
 export function Card({ hover, className, children, ...rest }: HTMLMotionProps<'div'> & { hover?: boolean }) {

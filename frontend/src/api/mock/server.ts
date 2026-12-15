@@ -394,7 +394,8 @@ on('POST', '/workspaces/:ws/files', ({ p, body }) => {
 on('PATCH', '/files/:id', ({ p, body }) => {
   const f = find(db.files, p[0])
   protectedFile(f)
-  return Object.assign(f, { name: body.name ?? f.name, updatedAt: now() })
+  const parentId = body.parentId !== undefined ? body.parentId : f.parentId
+  return Object.assign(f, { name: body.name ?? f.name, parentId, updatedAt: now() })
 })
 on('PUT', '/files/:id/roles', ({ p, body }) => {
   const f = find(db.files, p[0])

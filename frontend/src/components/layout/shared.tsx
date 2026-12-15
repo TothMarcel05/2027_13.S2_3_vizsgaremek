@@ -3,15 +3,12 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  Bell, CalendarDays, Check, ChevronsUpDown, FolderKanban, HardDrive, Home, LogOut, MessagesSquare,
-  Plus, Settings2, ShieldCheck, Trash2, UserRound, AtSign, CheckSquare, Mail, FileText, Info,
-} from 'lucide-react'
+import { Bell, CalendarDays, Check, ChevronsUpDown, FolderKanban, HardDrive, Home, LogOut, MessagesSquare, Plus, Settings2, ShieldCheck, Trash2, UserRound, AtSign, CheckSquare, Mail, FileText, Info, Megaphone, Clock, MessageSquare, type LucideIcon } from 'lucide-react'
 import { BrandLogo } from '../BrandLogo'
 import { invitationInbox, notificationService, type IncomingInvitation } from '../../api/planner'
 import { CreateWorkspaceModal } from './CreateWorkspaceModal'
 import type { ChatUnreadMessage, Notification } from '../../api/types'
-import { useChatUnread } from '../../features/chat/useChatUnread'
+import { useChatUnread, useWorkspaceChatUnread } from '../../features/chat/useChatUnread'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { cn, hueFrom, timeAgo } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
@@ -125,7 +122,8 @@ const capped = (count: number) => (count > 99 ? '99+' : count)
 /** The unread-message count beside a navigation entry; nothing for other entries or when all is read. */
 export function NavBadge({ to, className }: { to: string; className?: string }) {
   useLanguage()
-  const count = useChatUnread().data?.totalCount ?? 0
+  const { workspace } = useWorkspace()
+  const count = useWorkspaceChatUnread(workspace.id)
   if (to !== '/chat' || !count) return null
   return <span className={cn('count-badge', className)} aria-label={tr('{{count}} unread messages', { count })}>{capped(count)}</span>
 }
@@ -151,7 +149,10 @@ function UnreadMessageRow({ m, onOpen }: { m: ChatUnreadMessage; onOpen: () => v
   )
 }
 
-const NOTE_ICON = { task: CheckSquare, mention: AtSign, invite: Mail, file: FileText, system: Info }
+const NOTE_ICON: Record<Notification['type'], LucideIcon> = {
+  task: CheckSquare, mention: AtSign, invite: Mail, file: FileText, system: Info,
+  broadcast: Megaphone, deadline: Clock, chat: MessageSquare, role: ShieldCheck,
+}
 
 function NotificationRow({ n, onOpen, onRead, onRemove }: { n: Notification; onOpen: () => void; onRead: () => void; onRemove: () => void }) {
   useLanguage()

@@ -12,8 +12,9 @@ import type { ID } from '../../api/types'
 import { useMe, useWorkspace } from '../../lib/data'
 import { timeAgo } from '../../lib/utils'
 import { UserLink } from '../../components/userProfileContext'
-import { Avatar, Badge, Button, EmptyState, ErrorState, FormError, SectionTitle, Select, Skeleton } from '../../components/ui/core'
+import { Avatar, Badge, Button, EmptyState, ErrorState, FormError, RequiredMark, SectionTitle, Select, Skeleton } from '../../components/ui/core'
 import { Modal, useConfirm, useToast } from '../../components/ui/overlay'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import { projectKeys, useProjectAccess, useWorkspacePeople } from './hooks'
 import { tr, useLanguage } from '../../i18n'
 
@@ -52,6 +53,7 @@ function MemberRolesModal({ projectId, editing, members, onClose }: { projectId:
   const toggle = (id: ID) => setDraft({ ...current, roleIds: current.roleIds.includes(id) ? current.roleIds.filter((x) => x !== id) : [...current.roleIds, id] })
   const name = members.find((m) => m.userId === current.userId)?.name
   const ready = !!current.userId && current.roleIds.length > 0
+  const validation = useFieldValidation({ userId: current.userId ? null : tr('This field is required.') }, editing)
 
   return (
     <Modal open={!!editing} onClose={close} onSubmit={() => ready && !save.isPending && save.mutate(current)}
@@ -59,14 +61,14 @@ function MemberRolesModal({ projectId, editing, members, onClose }: { projectId:
       description={tr('Project roles add to what someone can do through their workspace role.')}
       footer={<><Button variant="ghost" onClick={close}>{tr('Cancel')}</Button><Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>{adding ? tr('Add member') : tr('Save')}</Button></>}>
       {adding && (
-        <Select label={tr('Workspace member')} value={current.userId ?? ''} onChange={(e) => setDraft({ ...current, userId: e.target.value || null })} data-autofocus>
+        <Select label={tr('Workspace member')} value={current.userId ?? ''} onChange={(e) => setDraft({ ...current, userId: e.target.value || null })} data-autofocus required {...validation.field('userId')}>
           <option value="">{tr('Choose a member…')}</option>
           {candidates.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
         </Select>
       )}
       {adding && !people.isPending && !people.error && !candidates.length && <p className="text-xs text-muted">{tr('Everyone in this workspace is already on the project.')}</p>}
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 text-sm font-medium">{tr('Roles')}</legend>
+        <legend className="mb-1.5 text-sm font-medium">{tr('Roles')}<RequiredMark /></legend>
         {roles.isPending ? <Skeleton className="h-20" />
           : roles.isError ? <FormError error={roles.error} />
           : options.map((r) => (

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CalendarDays, CheckSquare, Building2, File, Folder, FolderKanban, Lock, RotateCcw, Trash2, X } from 'lucide-react'
+import { ApiError } from '../../api/errors'
 import { storageFeatures, storageKeys, storageService, trashService } from '../../api/storage'
 import type { TrashItem } from '../../api/types'
 import { useAction, usePeople, useWorkspace } from '../../lib/data'
@@ -37,8 +38,9 @@ export function Trash() {
   const confirm = useConfirm()
   const [filter, setFilter] = useState<'all' | TrashItem['type']>('all')
   const accessQuery = useQuery({ queryKey: storageKeys.access(workspace.id), queryFn: () => storageService.access(workspace.id) })
-  const allowed = accessQuery.data?.trash === true
-  const query = useQuery({ queryKey: storageKeys.trash(workspace.id), queryFn: () => trashService.list(workspace.id), enabled: allowed })
+  // Without the trash permission the server lists only the user's own files, and refuses if there are none.
+  const query = useQuery({ queryKey: storageKeys.trash(workspace.id), queryFn: () => trashService.list(workspace.id), enabled: !!accessQuery.data })
+  const refused = accessQuery.data?.trash === false && query.error instanceof ApiError && query.error.status === 403
   const restore = useAction((item: TrashItem) => trashService.restore(workspace.id, item), { success: tr('Restored') })
   const purge = useAction((id: string) => trashService.purge(id), { success: tr('Deleted permanently') })
   const all = query.data ?? []
@@ -47,7 +49,7 @@ export function Trash() {
   const header = <PageHeader eyebrow={workspace.name} title={tr('Trash')} description={storageFeatures.purge
     ? tr('Deleted items stay here for 30 days, then they’re removed for good.')
     : tr('Deleted files, folders, projects and workspaces that you created or own. They can be restored for 30 days.')} />
-  if (accessQuery.data && !allowed) {
+  if (refused) {
     return <>{header}<div className="card"><EmptyState icon={<Lock size={20} />} title={tr('No access to the trash')}>{tr('Your role in this workspace can’t view or restore deleted items.')}</EmptyState></div></>
   }
   return (

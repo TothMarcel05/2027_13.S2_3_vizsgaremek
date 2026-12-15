@@ -9,6 +9,8 @@ import type { ID, Workspace } from '../../api/types'
 import { useAction, useWorkspace } from '../../lib/data'
 import { Button, FormError, Input, SectionTitle, Select, Textarea } from '../../components/ui/core'
 import { Modal, useConfirm, useToast } from '../../components/ui/overlay'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
+import * as check from '../auth/validation'
 import { tr, useLanguage } from '../../i18n'
 
 function RenameForm({ allowed }: { allowed: boolean }) {
@@ -22,6 +24,7 @@ function RenameForm({ allowed }: { allowed: boolean }) {
     { success: tr('Workspace saved'), silentError: true, onSuccess: () => { setName(null); setDescription('') } },
   )
   const current = name ?? workspace.name
+  const validation = useFieldValidation({ name: check.filled(current) }, workspace.id)
   // The demo has no descriptions. The real server stores one but never sends it back.
   const dirty = current.trim() !== workspace.name || (!USE_MOCK && !!description.trim())
   const submit = async (e: FormEvent) => {
@@ -37,7 +40,7 @@ function RenameForm({ allowed }: { allowed: boolean }) {
     <form className="card p-5" onSubmit={submit} noValidate>
       <SectionTitle title={tr('Workspace details')} />
       <div className="flex flex-col gap-4">
-        <Input label={tr('Workspace name')} maxLength={255} value={current} onChange={(e) => setName(e.target.value)} disabled={!allowed} />
+        <Input label={tr('Workspace name')} maxLength={255} value={current} onChange={(e) => setName(e.target.value)} disabled={!allowed} required {...validation.field('name')} />
         {!USE_MOCK && (
           <div>
             <Textarea label={tr('New description')} value={description} onChange={(e) => setDescription(e.target.value)} disabled={!allowed} />

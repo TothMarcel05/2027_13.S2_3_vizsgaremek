@@ -26,6 +26,11 @@ export const formatProjectCode = (value: string) =>
 
 export const isProjectCode = (value: string) => /^[A-Z0-9]{5}$/.test(value)
 
+export const projectCodeError = (code: string) =>
+  isProjectCode(code) ? null
+    : code ? tr('Enter exactly {{PROJECT_CODE_LENGTH}} characters ({{value}} more).', { PROJECT_CODE_LENGTH, value: PROJECT_CODE_LENGTH - code.length })
+      : tr('This field is required.')
+
 /** `#RRGGBB` in uppercase, or null. The leading `#` may be left out while typing. */
 export function parseHexColor(value: string): string | null {
   const hex = value.trim().replace(/^#/, '')

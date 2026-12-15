@@ -12,6 +12,7 @@ import { ThemeToggle } from '../../lib/theme'
 import { useChatUnreadSync } from '../../features/chat/useChatUnread'
 import { Brand, isActive, NavBadge, NotificationBell, useNavItems, UserMenu, WorkspaceSwitcher } from './shared'
 import { dateLocale, tr, useLanguage } from '../../i18n'
+import { useToday } from '../../lib/useToday'
 
 interface ShellProps { children: ReactNode; signOut: () => void }
 
@@ -19,7 +20,12 @@ function useNavDrawer() {
   useLanguage()
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
-  useEffect(() => setOpen(false), [pathname])
+  // Following a link closes the drawer.
+  const [openedOn, setOpenedOn] = useState(pathname)
+  if (openedOn !== pathname) {
+    setOpenedOn(pathname)
+    setOpen(false)
+  }
   return { open, setOpen }
 }
 
@@ -61,6 +67,7 @@ function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string })
 
 export function Shell({ children, signOut }: ShellProps) {
   useLanguage()
+  const today = useToday()
   const [preference, setPreference] = useState(() => {
     const stored = localStorage.getItem('ws.sidebar')
     return stored ? stored === 'collapsed' : window.matchMedia('(max-width: 1375px)').matches
@@ -86,7 +93,7 @@ export function Shell({ children, signOut }: ShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="topbar">
           <Button variant="ghost" icon={wide ? (collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />) : <PanelLeft size={19} />} aria-label={wide ? (collapsed ? tr('Expand sidebar') : tr('Collapse sidebar')) : tr('Open navigation')} title={wide ? (collapsed ? tr('Expand sidebar') : tr('Collapse sidebar')) : tr('Open navigation')} onClick={() => (wide ? toggle() : nav.setOpen(true))} />
-          <p className="text-sm text-muted max-md:hidden">{new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <p className="text-sm text-muted max-md:hidden">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
           <div className="ms-auto flex items-center gap-2"><LanguagePicker /><ThemeToggle /><NotificationBell /><UserMenu signOut={signOut} /></div>
         </header>
         <main className="app-main">{children}</main>

@@ -1,5 +1,5 @@
 /**
- * Mirrors backend/PROTOTYPE-backend/DTOs/Auth/AuthDtos.cs and DTOs/Users/UserDtos.cs
+ * Mirrors backend/Okligon-backend/DTOs/Auth/AuthDtos.cs and DTOs/Users/UserDtos.cs
  * as serialised by ASP.NET Core (camelCase).
  */
 
@@ -21,6 +21,10 @@ export interface RegisterDto {
   username: string
   password: string
   email: string
+  /** Registration is rejected unless the ÁSZF is accepted. */
+  acceptTerms: boolean
+  /** The version of the ÁSZF that was shown; must be the current one. */
+  termsVersion: string
 }
 
 export interface LoginDto {

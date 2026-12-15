@@ -1,7 +1,7 @@
 /** The code and colour inputs of the project form, with a preview of the resulting badge. */
 import { Check } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { DEFAULT_PROJECT_COLOR, formatProjectCode, isProjectCode, parseHexColor, PROJECT_CODE_LENGTH, PROJECT_COLORS } from '../../lib/projectVisual'
+import { DEFAULT_PROJECT_COLOR, formatProjectCode, isProjectCode, parseHexColor, PROJECT_CODE_LENGTH, projectCodeError, PROJECT_COLORS } from '../../lib/projectVisual'
 import { Field } from '../../components/ui/core'
 import { ProjectBadge } from '../../components/ui/ProjectBadge'
 import { tr, useLanguage } from '../../i18n'
@@ -12,30 +12,33 @@ interface Props {
   color: string
   onCode: (code: string) => void
   onColor: (color: string) => void
+  /** The code's validation message, set once the field has been left. */
+  codeError: string | null
+  onCodeBlur: () => void
 }
 
-export function ProjectVisualFields({ code, color, onCode, onColor }: Props) {
+export function ProjectVisualFields({ code, color, onCode, onColor, codeError, onCodeBlur }: Props) {
   useLanguage()
   const parsed = parseHexColor(color)
   const complete = isProjectCode(code)
   return (
     <>
-      <Field label={tr('Project code')}>
+      <Field label={tr('Project code')} required>
         {(id) => (
           <>
             <div className="relative">
               {/* No maxLength: it would cut a pasted "web-01" short before the dash is removed. */}
               <input id={id} className="input !pe-12 font-semibold tracking-[0.14em]" value={code} placeholder="WEB01" required
                 autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-describedby={`${id}-help`}
-                aria-invalid={!!code && !complete} onChange={(e) => onCode(formatProjectCode(e.target.value))} />
-              <span className={cn('pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs tabular-nums', complete ? 'text-muted' : code ? 'text-danger' : 'text-muted')} aria-hidden>
+                aria-invalid={!!codeError} onBlur={onCodeBlur} onChange={(e) => onCode(formatProjectCode(e.target.value))} />
+              <span className={cn('pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs tabular-nums', codeError ? 'text-danger' : 'text-muted')} aria-hidden>
                 {code.length}/{PROJECT_CODE_LENGTH}
               </span>
             </div>
-            <p id={`${id}-help`} className={cn('text-xs', code && !complete ? 'text-danger' : 'text-muted')}>
-              {code && !complete
-                ? tr('Enter exactly {{PROJECT_CODE_LENGTH}} characters ({{value}} more).', { PROJECT_CODE_LENGTH, value: PROJECT_CODE_LENGTH - code.length })
-                : tr('Exactly 5 letters or digits. Shown beside the colour dot on the project and its chat channels.')}
+            <p id={`${id}-help`} role={codeError ? 'alert' : undefined} className={cn('text-xs', codeError ? 'text-danger' : 'text-muted')}>
+              {codeError ?? (code && !complete
+                ? projectCodeError(code)
+                : tr('Exactly 5 letters or digits. Shown beside the colour dot on the project and its chat channels.'))}
             </p>
           </>
         )}

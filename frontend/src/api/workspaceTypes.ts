@@ -1,5 +1,5 @@
 /**
- * Mirrors backend/PROTOTYPE-backend/DTOs/Workspace/WorkspaceDtos.cs, DTOs/Invitations/InvitationDtos.cs,
+ * Mirrors backend/Okligon-backend/DTOs/Workspace/WorkspaceDtos.cs, DTOs/Invitations/InvitationDtos.cs,
  * DTOs/Admin/AdminDtos.cs (UserRoleResponseDto) and DTOs/Auth/AuthDtos.cs (WorkspaceTokenDto),
  * as serialised by ASP.NET Core (camelCase).
  */

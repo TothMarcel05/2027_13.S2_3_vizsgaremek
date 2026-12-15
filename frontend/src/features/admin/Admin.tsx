@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BarChart3, ChevronLeft, ChevronRight, KeyRound, MonitorSmartphone, ScrollText, Search, ShieldCheck, Users } from 'lucide-react'
@@ -34,7 +34,8 @@ function UserTable({ roles }: { roles: Role[] }) {
   const update = useAction((v: { id: string; patch: Partial<User> }) => adminApi.updateUser(v.id, v.patch), { success: tr('User updated') })
   const total = query.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  useEffect(() => { if (page > pages) setPage(pages) }, [page, pages])
+  // The last page can disappear, for example when its only row is filtered out.
+  if (page > pages) setPage(pages)
 
   const toggle = async (u: User) => {
     if (u.active && !(await confirm({ title: tr('Suspend {{name}}?', { name: u.name }), message: tr('They won’t be able to sign in until reactivated.'), confirmLabel: tr('Suspend user'), danger: true }))) return

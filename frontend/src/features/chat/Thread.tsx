@@ -1,7 +1,7 @@
 /** One open conversation: its history and the composer. */
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { motion } from 'framer-motion'
-import { ArrowLeft, CornerUpLeft, FileText, MessagesSquare, Paperclip, SendHorizontal, Trash2, Users, X } from 'lucide-react'
+import { ArrowLeft, CornerUpLeft, FileText, MessagesSquare, Paperclip, SendHorizontal, Trash2, Users, X, Bell, BellOff } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import { chatApi } from '../../api/services'
 import type { ChatMessage, ChatRoom, FileNode, ID } from '../../api/types'
@@ -13,6 +13,7 @@ import { useConfirm, useToast } from '../../components/ui/overlay'
 import { UserLink } from '../../components/userProfileContext'
 import { AttachmentCard, StoragePicker, useStorageAccess } from './attachments'
 import { RoomMembers } from './RoomMembers'
+import { useViewedRoom } from './useChatHub'
 import { RoomIcon, roomTitle, RoomProjectBadge } from './room'
 import type { RoomMessages } from './useRoomMessages'
 import { tr, useLanguage } from '../../i18n'
@@ -118,6 +119,17 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
     }
   }
 
+  useViewedRoom(room.id)
+
+  const toggleMute = async () => {
+    try {
+      await chatApi.setMuted(room.id, !room.isMuted)
+      onChanged()
+    } catch (error) {
+      toast(error instanceof Error ? error.message : tr('The notification setting couldn’t be changed.'), 'error')
+    }
+  }
+
   const remove = async (m: ChatMessage) => {
     if (!await confirm({ title: tr('Delete message?'), message: tr('It disappears for everyone in this conversation. Replies to it stay.'), confirmLabel: tr('Delete'), danger: true })) return
     try {
@@ -152,6 +164,11 @@ export function Thread({ room, history, onBack, onChanged }: Props) {
             {room.isPrivate && room.kind !== 'direct' && ` · ${tr('Private')}`}
           </p>
         </div>
+        <button type="button" className="icon-btn" onClick={() => void toggleMute()} aria-pressed={room.isMuted}
+          aria-label={room.isMuted ? tr('Turn on notifications for this conversation') : tr('Mute notifications for this conversation')}
+          title={room.isMuted ? tr('Turn on notifications for this conversation') : tr('Mute notifications for this conversation')}>
+          {room.isMuted ? <BellOff size={18} /> : <Bell size={18} />}
+        </button>
         <button type="button" className="icon-btn" onClick={() => setShowMembers(true)} aria-label={tr('Show members')} title={tr('Members')}><Users size={18} /></button>
       </header>
       <RoomMembers room={room} open={showMembers} onClose={() => setShowMembers(false)} onChanged={onChanged} />

@@ -9,6 +9,8 @@ import { useAction, useWorkspace } from '../../lib/data'
 import { addDays, cn, fmtDate, fmtTime, sameDay, startOfDay, toDateTimeInput, useMediaQuery } from '../../lib/utils'
 import { Button, ErrorState, FormError, Input, PageHeader, Segmented, Select, Textarea, hueStyle } from '../../components/ui/core'
 import { Modal, useConfirm } from '../../components/ui/overlay'
+import { useFieldValidation } from '../../components/ui/useFieldValidation'
+import * as check from '../auth/validation'
 import { useTasksByProject, useWorkspacePeople } from '../projects/hooks'
 import { TaskDrawer } from '../projects/TaskDrawer'
 import { DayView } from './DayView'
@@ -63,6 +65,12 @@ export function CalendarView() {
   const open = (d: Draft) => { setDraft(d); setLast(d); save.reset() }
   const form = draft ?? last
   const patch = (p: Partial<Draft>) => { setDraft({ ...form, ...p }); setLast({ ...form, ...p }) }
+  // DateRequestDto: a 3–100 character title and both times.
+  const validation = useFieldValidation({
+    title: check.filled(form.title) ?? check.length(form.title.trim(), tr('Title'), 3, 100),
+    start: check.filled(form.start),
+    end: check.filled(form.end) ?? (Date.parse(form.end) < Date.parse(form.start) ? tr('The end can’t be before the start.') : null),
+  }, !!draft)
 
   // The From–To range drives the Custom period and Gantt; without a valid one Gantt shows the month, Custom a week.
   const rf = parseYmd(rangeFrom), rt = parseYmd(rangeTo)
@@ -259,22 +267,22 @@ export function CalendarView() {
 
       <TaskDrawer taskId={taskOpen?.id ?? null} projectId={taskOpen?.projectId ?? null} onClose={() => setTaskOpen(null)} />
 
-      <Modal open={!!draft} onClose={() => setDraft(null)} onSubmit={() => { if (!locked) save.mutate() }} title={form.id ? tr('Edit event') : tr('New event')}
+      <Modal open={!!draft} onClose={() => setDraft(null)} onSubmit={() => { if (!locked && validation.valid && !save.isPending) save.mutate() }} title={form.id ? tr('Edit event') : tr('New event')}
         footer={<>
           {form.id && <Button variant="ghost" className="me-auto text-danger" disabled={locked} icon={<Trash2 size={15} />} onClick={async () => {
             if (await confirm({ title: tr('Delete this event?'), message: `“${form.title}” ${eventDeleteNote()}`, confirmLabel: tr('Delete event'), danger: true })) remove.mutate(form.id!)
           }}>{tr('Delete')}</Button>}
           <Button variant="ghost" onClick={() => setDraft(null)}>{tr('Cancel')}</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={locked}>{form.id ? tr('Save changes') : tr('Create event')}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={locked || !validation.valid}>{form.id ? tr('Save changes') : tr('Create event')}</Button>
         </>}>
-        <Input label={tr('Title')} value={form.title} onChange={(e) => patch({ title: e.target.value })} data-autofocus />
+        <Input label={tr('Title')} value={form.title} onChange={(e) => patch({ title: e.target.value })} data-autofocus maxLength={100} required {...validation.field('title')} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={tr('Starts')} type="datetime-local" value={form.start} onChange={(e) => {
             const length = Date.parse(form.end) - Date.parse(form.start)
             const next = Date.parse(e.target.value)
             patch({ start: e.target.value, ...(next && length > 0 ? { end: toDateTimeInput(new Date(next + length)) } : {}) })
-          }} />
-          <Input label={tr('Ends')} type="datetime-local" value={form.end} onChange={(e) => patch({ end: e.target.value })} />
+          }} required {...validation.field('start')} />
+          <Input label={tr('Ends')} type="datetime-local" value={form.end} onChange={(e) => patch({ end: e.target.value })} required {...validation.field('end')} />
         </div>
         <Select label={tr('Project')} value={form.projectId} onChange={(e) => patch({ projectId: e.target.value })}>
           <option value="">{tr('No project')}</option>

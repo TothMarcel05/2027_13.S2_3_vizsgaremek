@@ -1,4 +1,4 @@
-<!-- Szinkronban: database/adatbázis.sql (2026-12-08) — 26 tábla, 51 idegen kulcs kapcsolat. A Phase 2-ben megszűnt címketáblák (project_label, project_task_label, storage_node_label) már nem részei a sémának. -->
+<!-- Szinkronban: database/adatbázis.sql (2026-12-13) — 27 tábla, 52 idegen kulcs kapcsolat. A Phase 2-ben megszűnt címketáblák (project_label, project_task_label, storage_node_label) már nem részei a sémának. -->
 
 ```mermaid
 
@@ -34,6 +34,8 @@ erDiagram
         text two_factor_recovery_codes "2FA helyreállító kódok"
         int failed_login_count "Egymást követő sikertelen bejelentkezések száma (INT, NN, DEFAULT 0)"
         datetime lockout_until "Zárolás vége, NULL = nincs zárolva (10 hiba után 15 perc) (TIMESTAMP, NULL)"
+        datetime terms_accepted_at "Az ÁSZF elfogadásának ideje (TIMESTAMP, NULL = a bevezetés előtti fiók)"
+        string terms_version "Az elfogadott ÁSZF verziója (VARCHAR(20), NULL)"
     }
 
     password_reset_token {
@@ -204,7 +206,7 @@ erDiagram
     user_notification {
         string id PK "Értesítés azonosító (UUID)"
         string user_id FK "Címzett felhasználó"
-        string type "Értesítés típusa (pl. task_assigned, invitation, comment)"
+        string type "task_assigned, invitation, comment, broadcast, deadline, chat_message, file_shared, role_assigned, access_removed"
         string reference_id "Kapcsolódó entitás azonosítója"
         string content "Szöveg"
         boolean is_read "Elolvasta-e"
@@ -212,6 +214,16 @@ erDiagram
     }
 
     app_user ||--o{ user_notification : "user"
+
+    notification_reminder {
+        string user_id PK, FK "Címzett felhasználó"
+        int entity_type PK "1 = task, 2 = calendar_event"
+        string entity_id PK "Feladat vagy esemény azonosítója"
+        datetime due_at PK "Az a határidő, amelyre az emlékeztető szólt"
+        datetime sent_at "Kiküldés ideje"
+    }
+
+    app_user ||--o{ notification_reminder : "user"
 
     %% ===== 5. TÁRHELY MODUL =====
 
@@ -268,6 +280,7 @@ erDiagram
         string user_id PK, FK "Tag"
         datetime joined_at "Csatlakozás ideje"
         datetime last_read_at "Az utolsó elolvasott üzenet ideje az olvasatlan üzenetek számításához (TIMESTAMP, NULL, DEFAULT NULL)"
+        boolean is_muted "A tag elnémította a szoba üzenetértesítéseit (DEFAULT FALSE)"
     }
 
     chat_room ||--o{ chat_room_member : "room"
