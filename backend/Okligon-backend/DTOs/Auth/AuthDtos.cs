@@ -34,9 +34,10 @@ namespace Okligon_backend.DTOs.Auth
         Dictionary<sbyte, List<string>> Permissions
     );
 
+    // A refresh token elsődlegesen az HttpOnly sütiből érkezik; a törzs mező csak visszamenőleges kompatibilitás.
     public record RefreshTokenRequestDto
         (
-        [Required] string RefreshToken
+        string? RefreshToken = null
     );
 
     public static class UsernameRules

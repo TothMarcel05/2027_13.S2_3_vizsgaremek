@@ -1182,5 +1182,10 @@
   "Add context, steps or acceptance criteria…": "Add context, steps or acceptance criteria…",
   "Task properties": "Task properties",
   "Created": "Created",
-  "“{{name}}” can be restored from the trash for 30 days.": "“{{name}}” can be restored from the trash for 30 days."
+  "“{{name}}” can be restored from the trash for 30 days.": "“{{name}}” can be restored from the trash for 30 days.",
+  "This project is archived — viewing in read-only mode.": "This project is archived — viewing in read-only mode.",
+  "Restore": "Restore",
+  "Archive project?": "Archive project?",
+  "“{{name}}” will become read-only. You can restore it any time from the project page.": "“{{name}}” will become read-only. You can restore it any time from the project page.",
+  "Archive": "Archive"
 }
