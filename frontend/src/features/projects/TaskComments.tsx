@@ -9,7 +9,7 @@ import { timeAgo } from '../../lib/utils'
 import { UserLink } from '../../components/userProfileContext'
 import { Avatar, Button, ErrorState, FormError, SectionTitle, Skeleton } from '../../components/ui/core'
 import { useConfirm, useToast } from '../../components/ui/overlay'
-import { projectKeys, useProjectAccess } from './hooks'
+import { projectKeys, useProjectAccess, useProjectArchived } from './hooks'
 import { tr, useLanguage } from '../../i18n'
 
 const MAX_COMMENT = 4000
@@ -42,6 +42,7 @@ export function TaskComments({ task }: { task: Task }) {
   // A task deleted meanwhile answers 404; the task list then drops it and the drawer explains.
   const lost = () => void client.invalidateQueries({ queryKey: projectKeys.tasks(task.projectId) })
 
+  const archived = useProjectArchived(task.projectId)
   const canModerate = access.can('task.edit', task.projectId)
   const trimmed = text.trim()
   const submit = (e: FormEvent) => {
@@ -69,7 +70,7 @@ export function TaskComments({ task }: { task: Task }) {
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="min-w-0 truncate text-sm font-semibold" title={c.authorName}>{c.authorName}</span>
                       <time className="shrink-0 text-xs text-muted" dateTime={c.createdAt} title={new Date(c.createdAt).toLocaleString()}>{timeAgo(c.createdAt)}</time>
-                      {(mine || canModerate) && (
+                      {!archived && (mine || canModerate) && (
                         <Button size="sm" variant="ghost" className="ms-auto !h-7 !w-7 !p-0" icon={<Trash2 size={13} />}
                           aria-label={tr('Delete comment by {{name}}', { name: c.authorName })} title={tr('Delete comment')}
                           loading={remove.isPending && remove.variables === c.id}
@@ -86,7 +87,7 @@ export function TaskComments({ task }: { task: Task }) {
           </ul>
         )}
 
-      <form className="mt-3 flex flex-col gap-2" onSubmit={submit} noValidate>
+      {!archived && <form className="mt-3 flex flex-col gap-2" onSubmit={submit} noValidate>
         <label className="sr-only" htmlFor={`comment-input-${task.id}`}>{tr('Write a comment')}</label>
         <textarea id={`comment-input-${task.id}`} className="input min-h-[4.5rem] resize-y" rows={3} value={text} maxLength={MAX_COMMENT}
           placeholder={tr('Write a comment…')} onChange={(e) => setText(e.target.value)}
@@ -97,7 +98,7 @@ export function TaskComments({ task }: { task: Task }) {
           {text.length > MAX_COMMENT - 200 && <span className="text-xs text-muted">{text.length}/{MAX_COMMENT}</span>}
           <Button type="submit" size="sm" variant="primary" className="ms-auto" icon={<Send size={14} />} loading={add.isPending} disabled={!trimmed}>{tr('Comment')}</Button>
         </div>
-      </form>
+      </form>}
     </section>
   )
 }
