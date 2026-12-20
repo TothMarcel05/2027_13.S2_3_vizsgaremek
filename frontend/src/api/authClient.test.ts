@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AxiosError, AxiosHeaders, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { createAuthClient, type Lock } from './authClient'
-import { createSessionStore } from './session'
+import { createSessionStore, SESSION_KEY } from './session'
 import type { AuthResponseDto } from './authTypes'
 import { ApiError } from './errors'
 
@@ -27,7 +27,8 @@ type Route = (config: InternalAxiosRequestConfig, auth: string | undefined) => P
 
 /** Builds a client whose "server" is `route`, and records every call it receives. */
 function setup(route: Route) {
-  const store = createSessionStore(memoryStorage())
+  const storage = memoryStorage()
+  const store = createSessionStore(storage)
   store.set(tokens(1))
   const calls: { url: string; auth: string | undefined }[] = []
   const adapter: AxiosAdapter = (config) => {
@@ -37,7 +38,7 @@ function setup(route: Route) {
   }
   const lock: Lock = (task) => task()
   const { client, logout } = createAuthClient({ baseURL: 'http://api.test', store, lock, adapter })
-  return { store, client, logout, calls }
+  return { store, storage, client, logout, calls }
 }
 
 /** A server whose only valid access token is `access-2`, minted by refreshing `refresh-1`. */
@@ -75,7 +76,29 @@ describe('authClient refresh', () => {
     const { client, store } = setup(rotatingServer(503))
     const error = await client.get('/projects').catch((e: unknown) => e)
     expect((error as ApiError).status).toBe(503)
-    expect(store.get()?.refreshToken).toBe('refresh-1')
+    expect(store.get()?.accessToken).toBe('access-1')
+  })
+
+  it('never stores or sends the refresh token, and sends credentials', async () => {
+    const withCreds: (boolean | undefined)[] = []
+    const bodies: unknown[] = []
+    const { client, storage } = setup((config, auth) => {
+      withCreds.push(config.withCredentials)
+      if (config.url === '/auth/refresh') { bodies.push(config.data); return respond(config, 200, tokens(2)) }
+      return auth === 'Bearer access-2' ? respond(config, 200, {}) : respond(config, 401, {})
+    })
+    await client.get('/projects')
+    expect(withCreds.every((c) => c === true)).toBe(true)
+    expect(bodies).toEqual(['{}'])
+    expect(storage.getItem(SESSION_KEY)).not.toContain('refresh')
+  })
+
+  it('drops a refresh token left in storage by an older version', () => {
+    const storage = memoryStorage()
+    storage.setItem(SESSION_KEY, JSON.stringify({ accessToken: 'a', refreshToken: 'r', user }))
+    const store = createSessionStore(storage)
+    expect(store.get()?.accessToken).toBe('a')
+    expect(storage.getItem(SESSION_KEY)).not.toContain('refreshToken')
   })
 
   it('passes a second 401 to the caller and keeps the session (wrong password)', async () => {
