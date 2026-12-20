@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type Announcements, type DragEndEvent } from '@dnd-kit/core'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { Activity, ArrowLeft, Bookmark, CalendarDays, FolderOpen, GripVertical, Columns3, List, Pencil, Plus, Trash2, ListFilter, Users, Megaphone } from 'lucide-react'
@@ -28,6 +28,8 @@ import { tr, useLanguage } from '../../i18n'
 
 const COLUMNS = Object.keys(TASK_STATUS) as TaskStatus[]
 const COLUMN_GAP = 14
+const MOVE_DEBOUNCE_MS = 300
+interface MoveEntry { confirmed: TaskStatus; target: TaskStatus; sending: boolean; timer: ReturnType<typeof setTimeout> | undefined }
 
 function CardFace({ task, onOpen, handle }: { task: Task; onOpen?: () => void; handle?: ReactNode }) {
   useLanguage()
@@ -63,7 +65,7 @@ function DraggableCard({ task, canMove, onOpen }: { task: Task; canMove: boolean
   const { onKeyDown, ...pointer } = listeners ?? {}
   return (
     <motion.div ref={setNodeRef} layout layoutId={task.id} transition={MOTION.spring}
-      initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94 }}
+      initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
       className={cn('relative', canMove && 'cursor-grab touch-manipulation', isDragging && 'kanban-ghost')} {...pointer}>
       <CardFace task={task} onOpen={onOpen} handle={canMove && (
         <button ref={setActivatorNodeRef} type="button" {...attributes} onKeyDown={onKeyDown as never} className="grip relative z-10" aria-label={tr('Move “{{title}}”', { title: task.title })}>
@@ -86,9 +88,9 @@ function Column({ status, tasks, canMove, onOpen, onAdd }: { status: TaskStatus;
         {onAdd && <Button size="sm" variant="ghost" className="ms-auto" icon={<Plus size={14} />} aria-label={tr('Add task to {{label}}', { label: TASK_STATUS[status].label })} onClick={onAdd} />}
       </header>
       <div className="flex min-h-24 flex-1 flex-col gap-2.5">
-        <AnimatePresence initial>
-          {tasks.map((t) => <DraggableCard key={t.id} task={t} canMove={canMove} onOpen={() => onOpen(t.id)} />)}
-        </AnimatePresence>
+        {/* No AnimatePresence: an exiting copy of a moved card would stay mounted with the same draggable id as its
+            replacement in the new column, and its unmount would unregister the live card from dnd-kit. */}
+        {tasks.map((t) => <DraggableCard key={t.id} task={t} canMove={canMove} onOpen={() => onOpen(t.id)} />)}
         {!tasks.length && <p className="drop-hint">{canMove ? tr('Drop a task here') : tr('No tasks')}</p>}
       </div>
     </section>
@@ -124,28 +126,68 @@ export function ProjectDetail() {
 
   const canEditProject = access.can('project.edit', projectId)
   const canDeleteProject = access.can('project.delete', projectId)
-  const canCreateTask = access.can('task.create', projectId)
-  const canEditTask = access.can('task.edit', projectId)
+  const archived = project.data?.status === 'archived'
+  const canCreateTask = !archived && access.can('task.create', projectId)
+  const canEditTask = !archived && access.can('task.edit', projectId)
   const canNotify = access.can(BROADCAST_PERMISSION, projectId)
   const [notifying, setNotifying] = useState(false)
   const elsewhere = list.isSuccess && !list.isFetching && !list.data.some((x) => x.id === projectId)
 
-  // Optimistic: the card lands immediately and rolls back if the server refuses. Moves are sent in order.
-  const moveKey = ['task-move', projectId]
-  const move = useMutation({
-    mutationKey: moveKey,
-    scope: { id: `task-move-${projectId}` },
-    mutationFn: (v: { id: string; status: TaskStatus }) => taskApi.setStatus(workspace.id, v.id, v.status),
-    onMutate: async (v) => {
-      await client.cancelQueries({ queryKey: projectKeys.tasks(projectId) })
-      const previous = client.getQueryData<Task[]>(projectKeys.tasks(projectId))
-      client.setQueryData<Task[]>(projectKeys.tasks(projectId), (rows) => rows?.map((t) => (t.id === v.id ? { ...t, status: v.status } : t)))
-      return { previous }
+  // Optimistic and never locks the board: the card moves at once, rapid moves of the same card are coalesced
+  // (debounced) so only its final column is sent, and a failed save rolls back to the last server-confirmed column.
+  const tasksKey = projectKeys.tasks(projectId)
+  const moves = useRef(new Map<string, MoveEntry>())
+  const latest = useRef({ workspaceId: workspace.id, tasksKey, client, toast })
+  latest.current = { workspaceId: workspace.id, tasksKey, client, toast }
+
+  const setCardStatus = (id: string, status: TaskStatus) => {
+    const { client: qc, tasksKey: key } = latest.current
+    qc.setQueryData<Task[]>(key, (rows) => rows?.map((t) => (t.id === id ? { ...t, status } : t)))
+  }
+
+  const flushMove = (id: string) => {
+    const entry = moves.current.get(id)
+    if (!entry || entry.sending) return
+    entry.timer = undefined
+    const target = entry.target
+    if (target === entry.confirmed) { moves.current.delete(id); return }
+    const { workspaceId, tasksKey: key, client: qc, toast: notify } = latest.current
+    entry.sending = true
+    void taskApi.setStatus(workspaceId, id, target).then(
+      () => { entry.confirmed = target },
+      (e: unknown) => {
+        // Only the latest intent may roll back; a newer move supersedes this failure.
+        if (entry.target !== target) return
+        entry.target = entry.confirmed
+        setCardStatus(id, entry.confirmed)
+        const tooMany = e instanceof ApiError && e.status === 429
+        notify(tooMany ? tr('Too many requests. Wait a moment and try again.') : e instanceof Error ? e.message : tr('Unknown error.'), 'error')
+      },
+    ).finally(() => {
+      entry.sending = false
+      if (entry.target !== entry.confirmed) { flushMove(id); return }
+      moves.current.delete(id)
+      if (moves.current.size === 0) void qc.invalidateQueries({ queryKey: key })
+    })
+  }
+
+  const move = {
+    mutate: ({ id, status }: { id: string; status: TaskStatus }) => {
+      const current = latest.current.client.getQueryData<Task[]>(tasksKey)?.find((t) => t.id === id)
+      let entry = moves.current.get(id)
+      if (!entry) {
+        if (!current) return
+        entry = { confirmed: current.status, target: status, sending: false, timer: undefined }
+        moves.current.set(id, entry)
+      }
+      entry.target = status
+      setCardStatus(id, status)
+      if (entry.timer) clearTimeout(entry.timer)
+      entry.timer = setTimeout(() => flushMove(id), MOVE_DEBOUNCE_MS)
     },
-    onError: (e: Error, _v, ctx) => { client.setQueryData(projectKeys.tasks(projectId), ctx?.previous); toast(e.message, 'error') },
-    // Refreshing while more moves are queued would briefly undo them.
-    onSettled: () => (client.isMutating({ mutationKey: moveKey }) === 1 ? client.invalidateQueries({ queryKey: projectKeys.tasks(projectId) }) : undefined),
-  })
+  }
+  // Leaving the page must not drop a move that is still waiting out its debounce.
+  useEffect(() => () => { for (const [id, entry] of moves.current) if (entry.timer) { clearTimeout(entry.timer); flushMove(id) } }, [])
   // The create endpoint has no status, so a task meant for a later column is moved right after.
   const create = useAction(
     async () => {
@@ -173,6 +215,10 @@ export function ProjectDetail() {
     },
   )
   const setProjectStatus = useAction((s: ProjectStatus) => projectApi.update(workspace.id, projectId, { status: s }), { success: tr('Project status updated') })
+  const changeStatus = async (next: ProjectStatus) => {
+    if (next === 'archived' && !(await confirm({ title: tr('Archive project?'), message: tr('“{{name}}” will become read-only. You can restore it any time from the project page.', { name: project.data?.name ?? '' }), confirmLabel: tr('Archive') }))) return
+    setProjectStatus.mutate(next)
+  }
   const remove = useDeleteProject(() => navigate('/projects'))
   const closeDraft = () => { setDraft(null); create.reset() }
 
@@ -233,6 +279,12 @@ export function ProjectDetail() {
           <Button size="sm" onClick={access.retry}>{tr('Try again')}</Button>
         </div>
       )}
+      {archived && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted" role="status">
+          <span className="min-w-0 flex-1">{tr('This project is archived — viewing in read-only mode.')}</span>
+          {canEditProject && <Button size="sm" variant="soft" loading={setProjectStatus.isPending} onClick={() => setProjectStatus.mutate('active')}>{tr('Restore')}</Button>}
+        </div>
+      )}
       {!p ? <Skeleton className="mb-6 h-20" /> : (
         <PageHeader
           eyebrow={<span className="flex flex-wrap items-center gap-2"><ProjectBadge code={p.code} color={p.color} /><Badge tone={PROJECT_STATUS[p.status].tone} dot>{PROJECT_STATUS[p.status].label}</Badge> {p.deadline ? tr('Due {{value}}', { value: fmtDate(p.deadline) }) : tr('No deadline')}</span>}
@@ -240,7 +292,7 @@ export function ProjectDetail() {
           actions={<>
             {canEditProject && (
               <Select aria-label={tr('Project status')} className="!w-auto" value={setProjectStatus.isPending ? setProjectStatus.variables : p.status}
-                disabled={setProjectStatus.isPending} onChange={(e) => setProjectStatus.mutate(e.target.value as ProjectStatus)}>
+                disabled={setProjectStatus.isPending} onChange={(e) => void changeStatus(e.target.value as ProjectStatus)}>
                 {Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </Select>
             )}
@@ -287,7 +339,7 @@ export function ProjectDetail() {
           <AnimatePresence mode="wait">
             <motion.div key={view} initial="hidden" animate="show" exit="exit" variants={MOTION.page}>
               {view === 'board' ? (
-                <DndContext sensors={sensors} accessibility={{ announcements, screenReaderInstructions }} onDragStart={(e) => setDragId(String(e.active.id))} onDragEnd={dragEnd} onDragCancel={() => setDragId(null)}>
+                <DndContext sensors={sensors} accessibility={{ announcements, screenReaderInstructions }} onDragStart={(e) => setDragId(String(e.active.id))} onDragEnd={dragEnd} onDragCancel={() => setDragId(null)} onDragAbort={() => setDragId(null)}>
                   <LayoutGroup>
                     <div className="kanban">
                       {COLUMNS.map((c) => <Column key={c} status={c} tasks={visible.filter((t) => t.status === c)} canMove={canEditTask} onOpen={setOpenId} onAdd={addTo(c)} />)}

@@ -196,7 +196,7 @@
   "Ready": "Kész",
   "Planned": "Tervezett",
   "Active": "Aktív",
-  "On hold": "Felfüggesztve",
+  "On hold": "Felfüggesztett",
   "Completed": "Befejezett",
   "Archived": "Archivált",
   "Loading": "Betöltés",
@@ -1182,5 +1182,10 @@
   "Add context, steps or acceptance criteria…": "Adj meg háttért, lépéseket vagy elfogadási feltételeket…",
   "Task properties": "Feladat tulajdonságai",
   "Created": "Létrehozva",
-  "“{{name}}” can be restored from the trash for 30 days.": "A(z) „{{name}}” 30 napig visszaállítható a lomtárból."
+  "“{{name}}” can be restored from the trash for 30 days.": "A(z) „{{name}}” 30 napig visszaállítható a lomtárból.",
+  "This project is archived — viewing in read-only mode.": "Ez a projekt archiválva van — csak olvasható módban érhető el.",
+  "Restore": "Visszaállítás",
+  "Archive project?": "Archiválod a projektet?",
+  "“{{name}}” will become read-only. You can restore it any time from the project page.": "A(z) „{{name}}” csak olvasható lesz. Bármikor visszaállíthatod a projekt oldalán.",
+  "Archive": "Archiválás"
 }

@@ -36,7 +36,8 @@ export interface LoginDto {
 
 export interface AuthResponseDto {
   accessToken: string
-  refreshToken: string
+  /** Also set as an HttpOnly cookie by the backend; the frontend never stores or sends it. */
+  refreshToken?: string
   user: UserDto
 }
 

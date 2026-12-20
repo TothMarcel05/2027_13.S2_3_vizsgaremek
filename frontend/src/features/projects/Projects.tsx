@@ -32,7 +32,7 @@ export function Projects() {
   const canCreate = access.can('project.create')
   const createHint = !access.isPending && !canCreate ? tr('Your role can’t create projects in this workspace.') : undefined
   const remove = useDeleteProject()
-  const shown = all.filter((p) => (filter === 'all' || p.status === filter) && p.name.toLowerCase().includes(search.toLowerCase()))
+  const shown = all.filter((p) => (filter === 'all' ? p.status !== 'archived' : p.status === filter) && p.name.toLowerCase().includes(search.toLowerCase()))
   const newButton = (label: string, primary = false) => (
     <Button variant={primary ? 'primary' : 'soft'} icon={primary ? <Plus size={15} /> : undefined} disabled={!canCreate} title={createHint} onClick={() => setCreating(true)}>{label}</Button>
   )
@@ -50,7 +50,7 @@ export function Projects() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="max-w-full overflow-x-auto">
           <Segmented label={tr('Filter by status')} value={filter} onChange={setFilter} options={[
-            { value: 'all', label: tr('All'), count: all.length },
+            { value: 'all', label: tr('All'), count: all.filter((p) => p.status !== 'archived').length },
             ...Object.entries(PROJECT_STATUS).map(([k, v]) => ({ value: k as ProjectStatus, label: v.label, count: all.filter((p) => p.status === k).length })),
           ]} />
         </div>

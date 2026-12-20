@@ -187,6 +187,61 @@ public class AuthTests : ApiTestBase
         _ = access;
     }
 
+    private static string? SetCookieFor(HttpResponseMessage res, string name = "refresh_token") =>
+        res.Headers.TryGetValues("Set-Cookie", out var values)
+            ? values.FirstOrDefault(v => v.StartsWith(name + "=", StringComparison.Ordinal))
+            : null;
+
+    [Fact]
+    public async Task Login_SetsHttpOnlyRefreshCookie_AndCookieDrivesRefreshAndLogout()
+    {
+        var user = await RegisterUserAsync("cki");
+        var client = Anonymous();   // a saját sütitároló viszi át a sütit, mint egy böngésző
+
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { email = user.Email, password = user.Password });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var cookie = SetCookieFor(login);
+        Assert.NotNull(cookie);
+        Assert.Contains("httponly", cookie!, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/api/auth", cookie, StringComparison.OrdinalIgnoreCase);
+
+        // Törzs nélkül, csak a sütivel frissít, és rotált sütit kap.
+        var refreshed = await client.PostAsJsonAsync("/api/auth/refresh", new { });
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        var rotatedCookie = SetCookieFor(refreshed);
+        Assert.NotNull(rotatedCookie);
+        var rotatedValue = rotatedCookie!.Split(';')[0];   // refresh_token=<érték>
+        var access = (await ReadJson(refreshed)).GetProperty("accessToken").GetString()!;
+
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", access);
+        var logout = await client.PostAsJsonAsync("/api/auth/logout", new { });
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        var cleared = SetCookieFor(logout);
+        Assert.NotNull(cleared);
+        Assert.Contains("expires=", cleared!, StringComparison.OrdinalIgnoreCase);
+
+        // A munkamenet vissza lett vonva: a korábbi süti értéke már nem használható.
+        var replay = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh") { Content = JsonContent.Create(new { }) };
+        replay.Headers.Add("Cookie", rotatedValue);
+        await AssertError(await Anonymous().SendAsync(replay), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+    }
+
+    [Fact]
+    public async Task Refresh_RejectedCookie_Returns401_AndClearsCookie()
+    {
+        var client = Anonymous();
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh") { Content = JsonContent.Create(new { }) };
+        req.Headers.Add("Cookie", "refresh_token=nem-letezo-token");
+
+        var res = await client.SendAsync(req);
+
+        await AssertError(res, HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+        var cleared = SetCookieFor(res);
+        Assert.NotNull(cleared);
+        Assert.Contains("expires=", cleared!, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task Refresh_InvalidToken_Returns401()
     {

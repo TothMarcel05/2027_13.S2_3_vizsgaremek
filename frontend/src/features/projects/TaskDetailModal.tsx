@@ -13,7 +13,7 @@ import { DirectMessageButton, UserLink } from '../../components/userProfileConte
 import { Avatar, Badge, Button, EmptyState, ErrorState, Input, PRIORITY, PriorityBadge, Select, Skeleton, TASK_STATUS, Textarea } from '../../components/ui/core'
 import { Modal, useConfirm, useToast } from '../../components/ui/overlay'
 import { FilePreviewModal, previewItemOf } from '../../components/FilePreviewModal'
-import { projectKeys, tasksQuery, useProjectAccess, useTaskRoles, useWorkspacePeople } from './hooks'
+import { projectKeys, tasksQuery, useProjectAccess, useProjectArchived, useTaskRoles, useWorkspacePeople } from './hooks'
 import { TaskRoleBadge, TaskRoleSelect } from './TaskRoleFields'
 import { TaskComments } from './TaskComments'
 import { tr, useLanguage } from '../../i18n'
@@ -75,8 +75,9 @@ function TaskAttachments({ task }: { task: Task }) {
   const drive = useQuery({ queryKey: storageKeys.files(workspace.id), queryFn: () => storageService.list(workspace.id), enabled: !!access.data?.read })
   const tree = useMemo(() => projectFolders(drive.data ?? [], task.projectId), [drive.data, task.projectId])
   const linkable = tree.files.filter((f) => !f.taskId)
-  const canWrite = !!access.data?.write
-  const canRemove = !!access.data?.remove
+  const archived = useProjectArchived(task.projectId)
+  const canWrite = !archived && !!access.data?.write
+  const canRemove = !archived && !!access.data?.remove
   const files = attached.data ?? []
 
   const refresh = () => client.invalidateQueries({ queryKey: ['files', workspace.id] })
@@ -175,7 +176,7 @@ function TaskAttachments({ task }: { task: Task }) {
           ))}
         </div>
       )}
-      {!canWrite && access.isSuccess && <p className="inline-flex items-center gap-1.5 text-xs text-muted"><Link2 size={12} />{tr('Your role can’t change attachments.')}</p>}
+      {!canWrite && !archived && access.isSuccess && <p className="inline-flex items-center gap-1.5 text-xs text-muted"><Link2 size={12} />{tr('Your role can’t change attachments.')}</p>}
 
       {previewId && previewIndex >= 0 && (
         <FilePreviewModal workspaceId={workspace.id} items={previewItems} index={previewIndex}
@@ -215,7 +216,8 @@ function Body({ task, onDelete, deleting }: { task: Task; onDelete?: () => void;
   const reserve = useAction(() => taskApi.reserve(workspace.id, task.projectId, task.id, me?.id ?? ''), { success: tr('Task reserved. It’s yours.') })
   const unreserve = useAction(() => taskApi.unreserve(workspace.id, task.projectId, task.id, me?.id ?? ''), { success: tr('Task released back to the team.') })
 
-  const canEdit = access.can('task.edit', task.projectId)
+  const archived = project.data?.status === 'archived'
+  const canEdit = !archived && access.can('task.edit', task.projectId)
   const holder = people.avatarOf(task.assigneeId)
   const mine = !!me && task.assigneeId === me.id
   const takenByOther = !!task.assigneeId && !mine
@@ -277,10 +279,10 @@ function Body({ task, onDelete, deleting }: { task: Task; onDelete?: () => void;
           </div>
           {mine ? (
             <Button size="lg" variant="outline" className="w-full" icon={<BookmarkCheck size={17} />} loading={unreserve.isPending}
-              disabled={!!cannotRelease || update.isPending} onClick={() => unreserve.mutate(undefined, { onError: refresh })}>{tr('Release task')}</Button>
+              disabled={archived || !!cannotRelease || update.isPending} onClick={() => unreserve.mutate(undefined, { onError: refresh })}>{tr('Release task')}</Button>
           ) : (
             <Button size="lg" variant="primary" className="w-full" icon={takenByOther ? <Lock size={16} /> : <Bookmark size={17} />}
-              disabled={takenByOther || finished || !!blocked || update.isPending} loading={reserve.isPending} onClick={() => reserve.mutate(undefined, { onError: refresh })}>
+              disabled={archived || takenByOther || finished || !!blocked || update.isPending} loading={reserve.isPending} onClick={() => reserve.mutate(undefined, { onError: refresh })}>
               {takenByOther ? tr('Not available') : tr('Reserve task')}
             </Button>
           )}
@@ -324,6 +326,7 @@ export function TaskDetailModal({ taskId, projectId, onClose }: { taskId: string
   const toast = useToast()
   const confirm = useConfirm()
   const access = useProjectAccess()
+  const archivedProject = useProjectArchived(projectId ?? '')
   const query = useQuery({ ...tasksQuery(projectId ?? ''), enabled: !!projectId })
   // While the modal fades out, it keeps showing what it last rendered.
   const task = query.data?.find((t) => t.id === taskId)
@@ -344,8 +347,8 @@ export function TaskDetailModal({ taskId, projectId, onClose }: { taskId: string
 
   return (
     <Modal open={!!taskId} onClose={onClose} title={tr('Task details')} wide="xl"
-      footer={task && <span className="me-auto text-xs text-muted">{access.can('task.edit', task.projectId) ? tr('Changes save automatically') : tr('Read-only access')}</span>}>
-      {task ? <Body key={task.id} task={task} deleting={remove.isPending} onDelete={access.can('task.delete', task.projectId) ? () => void confirmDelete(task) : undefined} />
+      footer={task && <span className="me-auto text-xs text-muted">{access.can('task.edit', task.projectId) && !archivedProject ? tr('Changes save automatically') : tr('Read-only access')}</span>}>
+      {task ? <Body key={task.id} task={task} deleting={remove.isPending} onDelete={!archivedProject && access.can('task.delete', task.projectId) ? () => void confirmDelete(task) : undefined} />
         : query.isError ? <ErrorState error={query.error} retry={() => void query.refetch()} />
         : query.isSuccess && !query.isFetching ? <EmptyState icon={<CircleSlash size={18} />} title={tr('This task is no longer available')} />
         : <div className="space-y-3" role="status" aria-label={tr('Loading task')}><Skeleton className="h-8 w-3/4" /><Skeleton className="h-28" /><Skeleton className="h-32" /></div>}

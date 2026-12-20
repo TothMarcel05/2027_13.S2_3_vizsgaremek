@@ -1,16 +1,14 @@
 /**
- * The signed-in session. localStorage is the single source of truth, so every tab sees
- * the same tokens. This matters because the backend rotates the refresh token on
- * each use: a tab holding a stale copy would be rejected.
+ * The signed-in session: the short-lived access token and the user. localStorage is the single
+ * source of truth, so every tab sees the same session.
  *
- * Trade-off: the backend returns tokens in the response body (no httpOnly cookie), so they are
- * readable by any script running on this origin.
+ * The refresh token is never stored here. The backend keeps it in an HttpOnly cookie
+ * (`/api/auth`), which scripts cannot read; the browser attaches it to refresh and logout calls.
  */
 import type { AuthResponseDto, UserDto } from './authTypes'
 
 export interface Session {
   accessToken: string
-  refreshToken: string
   user: UserDto
 }
 
@@ -32,7 +30,7 @@ export const SESSION_KEY = 'ws.session'
 function isSession(value: unknown): value is Session {
   if (typeof value !== 'object' || value === null) return false
   const s = value as Partial<Record<keyof Session, unknown>>
-  return typeof s.accessToken === 'string' && typeof s.refreshToken === 'string'
+  return typeof s.accessToken === 'string'
     && typeof s.user === 'object' && s.user !== null && typeof (s.user as Partial<UserDto>).id === 'string'
 }
 
@@ -42,6 +40,18 @@ export function createSessionStore(storage: KeyValueStorage): SessionStore & { n
   let cached: Session | null = null
   let reason: SessionEnd | null = null
   const notify = () => listeners.forEach((listener) => listener())
+
+  // Sessions saved by older versions still hold a refresh token: drop it. That session can no
+  // longer refresh (the cookie was never set), so its owner signs in again once.
+  const legacy = storage.getItem(SESSION_KEY)
+  if (legacy) {
+    try {
+      const parsed: unknown = JSON.parse(legacy)
+      if (isSession(parsed) && 'refreshToken' in parsed) {
+        storage.setItem(SESSION_KEY, JSON.stringify({ accessToken: parsed.accessToken, user: parsed.user }))
+      }
+    } catch { /* corrupt entry: get() treats it as signed out */ }
+  }
 
   return {
     // Returns a stable reference while storage is unchanged (required by useSyncExternalStore).
@@ -59,9 +69,9 @@ export function createSessionStore(storage: KeyValueStorage): SessionStore & { n
       }
       return cached
     },
-    set({ accessToken, refreshToken, user }) {
+    set({ accessToken, user }) {
       reason = null
-      storage.setItem(SESSION_KEY, JSON.stringify({ accessToken, refreshToken, user }))
+      storage.setItem(SESSION_KEY, JSON.stringify({ accessToken, user }))
       notify()
     },
     clear(why) {

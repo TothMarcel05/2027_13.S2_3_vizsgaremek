@@ -4,6 +4,8 @@ import { tr } from '../i18n'
  * behaviour can be tested in isolation.
  *
  * - Every request carries the access token unless it is marked `anonymous`.
+ * - The refresh token lives in an HttpOnly cookie. Requests send credentials, so the browser attaches
+ *   it to /auth/refresh and /auth/logout; this code never sees, stores or sends it itself.
  * - A 401 triggers one shared refresh; requests failing meanwhile wait for it and are then retried.
  * - A request is retried at most once, and the refresh call never goes through these interceptors,
  *   so refreshing cannot loop.
@@ -54,13 +56,14 @@ export function toApiError(error: unknown): ApiError {
 const sessionEnded = () => new ApiError(401, tr('Your session has ended. Sign in again.'), 'NINCS_HITELESITVE')
 
 export function createAuthClient({ baseURL, store, lock, adapter }: Options) {
-  const base = { baseURL, timeout: 30_000, ...(adapter ? { adapter } : {}) }
+  const base = { baseURL, timeout: 30_000, withCredentials: true, ...(adapter ? { adapter } : {}) }
   const client: AxiosInstance = axios.create(base)
   const bare: AxiosInstance = axios.create(base) // no interceptors: used by refresh and logout
   let inFlight: Promise<string> | null = null
 
-  const requestRefresh = async (refreshToken: string) =>
-    (await bare.post<AuthResponseDto>('/auth/refresh', { refreshToken })).data
+  // The refresh token travels in the HttpOnly cookie, so the body stays empty.
+  const requestRefresh = async () =>
+    (await bare.post<AuthResponseDto>('/auth/refresh', {})).data
 
   /** Resolves to a usable access token that differs from `staleToken`. */
   function refreshAccessToken(staleToken: string): Promise<string> {
@@ -71,10 +74,10 @@ export function createAuthClient({ baseURL, store, lock, adapter }: Options) {
       if (session.accessToken !== staleToken) return session.accessToken
 
       try {
-        const auth = await requestRefresh(session.refreshToken)
+        const auth = await requestRefresh()
         const current = store.get()
         // Signed out or signed in again while waiting: don't bring the old session back.
-        if (current?.refreshToken !== session.refreshToken) {
+        if (current?.accessToken !== session.accessToken) {
           if (current) return current.accessToken
           throw sessionEnded()
         }
@@ -84,7 +87,7 @@ export function createAuthClient({ baseURL, store, lock, adapter }: Options) {
         const failure = toApiError(error)
         const rejected = failure.status === 400 || failure.status === 401
         // Network and server errors keep the session so a later request can try again.
-        if (rejected && store.get()?.refreshToken === session.refreshToken) store.clear('expired')
+        if (rejected && store.get()?.accessToken === session.accessToken) store.clear('expired')
         throw rejected ? sessionEnded() : failure
       }
     }).finally(() => { inFlight = null })
@@ -128,20 +131,20 @@ export function createAuthClient({ baseURL, store, lock, adapter }: Options) {
    * the old body would name a token that no longer exists and the new one would stay valid.
    */
   async function logout(): Promise<void> {
-    const revoke = (accessToken: string, refreshToken: string) =>
-      bare.post('/auth/logout', { refreshToken }, { headers: { Authorization: `Bearer ${accessToken}` } })
+    const revoke = (accessToken: string) =>
+      bare.post('/auth/logout', {}, { headers: { Authorization: `Bearer ${accessToken}` } })
 
     await lock(async () => {
       const session = store.get()
       store.clear('signed-out')
       if (!session) return
       try {
-        await revoke(session.accessToken, session.refreshToken)
+        await revoke(session.accessToken)
       } catch (error) {
         if (toApiError(error).status !== 401) throw toApiError(error)
         try {
-          const auth = await requestRefresh(session.refreshToken)
-          await revoke(auth.accessToken, auth.refreshToken)
+          const auth = await requestRefresh()
+          await revoke(auth.accessToken)
         } catch (retryError) {
           // A rejected refresh token means there is nothing left to revoke.
           if (toApiError(retryError).status !== 401) throw toApiError(retryError)

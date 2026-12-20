@@ -17,11 +17,13 @@ namespace Okligon_backend.Controllers
     {
         private readonly IAuthService _authService;
         private readonly ILogger<AuthController> _logger;
+        private readonly IHostEnvironment _env;
 
-        public AuthController(IAuthService authService, ILogger<AuthController> logger)
+        public AuthController(IAuthService authService, ILogger<AuthController> logger, IHostEnvironment env)
         {
             _authService = authService;
             _logger = logger;
+            _env = env;
         }
 
         // 1. REGISZTRÁCIÓ
@@ -51,6 +53,7 @@ namespace Okligon_backend.Controllers
             try
             {
                 var result = await _authService.LoginAsync(dto);
+                if (result.Auth != null) RefreshTokenCookie.Set(HttpContext, _env, result.Auth.RefreshToken);
                 return Ok(result);
             }
             catch (UnauthorizedAccessException ex)
@@ -111,6 +114,7 @@ namespace Okligon_backend.Controllers
             try
             {
                 var result = await _authService.VerifyTwoFactorAsync(dto);
+                RefreshTokenCookie.Set(HttpContext, _env, result.RefreshToken);
                 return Ok(result);
             }
             catch (UnauthorizedAccessException ex)
@@ -212,20 +216,24 @@ namespace Okligon_backend.Controllers
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-        public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequestDto dto)
+        public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequestDto? dto)
         {
-            if (string.IsNullOrWhiteSpace(dto.RefreshToken))
+            var refreshToken = RefreshTokenCookie.Read(HttpContext, dto?.RefreshToken);
+            if (string.IsNullOrWhiteSpace(refreshToken))
             {
                 return BadRequest(new { error = new { message = "A refresh token megadása kötelező.", code = "ERVENYTELEN_KERES" } });
             }
 
             try
             {
-                var result = await _authService.RefreshAsync(dto.RefreshToken);
+                var result = await _authService.RefreshAsync(refreshToken);
+                RefreshTokenCookie.Set(HttpContext, _env, result.RefreshToken);
                 return Ok(result);
             }
             catch (UnauthorizedAccessException ex)
             {
+                // Érvénytelen / lejárt / visszavont munkamenet: a haszontalan sütit is töröljük.
+                RefreshTokenCookie.Clear(HttpContext, _env);
                 return Unauthorized(new { error = new { message = ex.Message, code = "NINCS_HITELESITVE" } });
             }
         }
@@ -235,12 +243,16 @@ namespace Okligon_backend.Controllers
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> Logout([FromBody] RefreshTokenRequestDto dto)
+        public async Task<IActionResult> Logout([FromBody] RefreshTokenRequestDto? dto)
         {
             var userId = User.GetUserId();
-            await _authService.LogoutAsync(userId, dto.RefreshToken);
+            var refreshToken = RefreshTokenCookie.Read(HttpContext, dto?.RefreshToken);
+            if (!string.IsNullOrWhiteSpace(refreshToken))
+            {
+                await _authService.LogoutAsync(userId, refreshToken);
+            }
+            RefreshTokenCookie.Clear(HttpContext, _env);
             return NoContent();
-            
         }
 
         // 11. JOGOSULTSÁGOK KATEGÓRIA SZERINT

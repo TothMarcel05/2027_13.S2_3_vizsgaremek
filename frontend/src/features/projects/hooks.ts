@@ -20,6 +20,12 @@ export const tasksQuery = (projectId: ID) => ({
   queryFn: () => taskApi.list(projectId),
 })
 
+/** True while the project is archived; archived projects are read-only everywhere, including the task drawer. */
+export function useProjectArchived(projectId: ID): boolean {
+  const project = useQuery({ queryKey: projectKeys.detail(projectId), queryFn: () => projectApi.get(projectId), enabled: !!projectId })
+  return project.data?.status === 'archived'
+}
+
 export function useProjects() {
   useLanguage()
   const { workspace } = useWorkspace()
