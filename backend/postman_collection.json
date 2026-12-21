@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "b2874fa7-7421-4df8-89f1-ca495544aa5f",
-    "name": "PROTOTYPE-backend",
+    "name": "Okligon-backend",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "59428094",
     "_collection_link": "https://go.postman.co/collection/59428094-b2874fa7-7421-4df8-89f1-ca495544aa5f?source=collection_link",
@@ -275,7 +275,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"{{tmp_username}}\",\n  \"password\": \"{{tmp_password}}\",\n  \"email\": \"{{tmp_email}}\"\n}",
+              "raw": "{\n  \"username\": \"{{tmp_username}}\",\n  \"password\": \"{{tmp_password}}\",\n  \"email\": \"{{tmp_email}}\",\n  \"acceptTerms\": true,\n  \"termsVersion\": \"1.0\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -352,7 +352,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"postmanuser\",\n  \"password\": \"Passw0rd!\",\n  \"email\": \"{{admin_email}}\"\n}",
+              "raw": "{\n  \"username\": \"postmanuser\",\n  \"password\": \"Passw0rd!\",\n  \"email\": \"{{admin_email}}\",\n  \"acceptTerms\": true,\n  \"termsVersion\": \"1.0\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2570,7 +2570,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman project\",\n  \"description\": \"Created by the Postman collection\",\n  \"deadline\": \"2027-06-30\",\n  \"ownerId\": \"{{user_marcel}}\"\n}",
+              "raw": "{\n  \"name\": \"Postman project\",\n  \"code\": \"PSTMN\",\n  \"color\": \"#C87D55\",\n  \"description\": \"Created by the Postman collection\",\n  \"deadline\": \"2027-06-30\",\n  \"ownerId\": \"{{user_marcel}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7268,7 +7268,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"{{tmp_username}}\",\n  \"password\": \"{{tmp_password}}\",\n  \"email\": \"{{tmp_email}}\"\n}",
+              "raw": "{\n  \"username\": \"{{tmp_username}}\",\n  \"password\": \"{{tmp_password}}\",\n  \"email\": \"{{tmp_email}}\",\n  \"acceptTerms\": true,\n  \"termsVersion\": \"1.0\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
