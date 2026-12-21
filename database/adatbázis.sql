@@ -69,7 +69,11 @@ INSERT INTO enum_lookup (category, code, name, description) VALUES
 -- Chat Room Type (chat_room)
 ('chat_room_type', 1, 'direct', 'Közvetlen csevegés'),
 ('chat_room_type', 2, 'group', 'Csoportos csevegés'),
-('chat_room_type', 3, 'project_channel', 'Projekt csatorna');
+('chat_room_type', 3, 'project_channel', 'Projekt csatorna'),
+
+-- Reminder entity type (notification_reminder)
+('reminder_entity_type', 1, 'task', 'Feladat határidő'),
+('reminder_entity_type', 2, 'calendar_event', 'Naptáresemény kezdete');
 
 -- ============================================================
 -- 1. APP USER & WORKSPACE
@@ -80,6 +84,7 @@ CREATE TABLE app_user (
     email                       VARCHAR(255) NOT NULL UNIQUE COMMENT 'Bejelentkezési e-mail cím (egyedi)',
     password_hash               VARCHAR(255) NOT NULL COMMENT 'Jelszó hash',
     avatar_url                  VARCHAR(500) COMMENT 'Profilkép URL',
+    bio                         VARCHAR(500) NULL COMMENT 'Rövid bemutatkozás',
     created_at                  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Létrehozás ideje',
     updated_at                  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Utolsó módosítás ideje',
     global_role                 TINYINT      NOT NULL DEFAULT 1 COMMENT '1 = User, 2 = SystemAdmin',
@@ -90,7 +95,15 @@ CREATE TABLE app_user (
     is_2fa_enabled              BOOLEAN      NOT NULL DEFAULT FALSE COMMENT 'Be van-e kapcsolva a kétfaktoros hitelesítés',
     two_factor_type             TINYINT      NOT NULL DEFAULT 0 COMMENT '0 = None, 1 = Authenticator, 2 = Email',
     two_factor_secret           VARCHAR(255) NULL COMMENT '2FA titkos kulcs (Authenticator)',
-    two_factor_recovery_codes   TEXT         NULL COMMENT '2FA helyreállító kódok'
+    two_factor_recovery_codes   TEXT         NULL COMMENT '2FA helyreállító kódok',
+
+    -- Fiókzárolás sikertelen bejelentkezések után
+    failed_login_count          INT          NOT NULL DEFAULT 0 COMMENT 'Egymást követő sikertelen bejelentkezések száma',
+    lockout_until               TIMESTAMP    NULL DEFAULT NULL COMMENT 'Zárolás vége, NULL = nincs zárolva',
+
+    -- ÁSZF elfogadás
+    terms_accepted_at           TIMESTAMP    NULL DEFAULT NULL COMMENT 'Az ÁSZF elfogadásának ideje, NULL = a fiók az ÁSZF bevezetése előtt jött létre',
+    terms_version               VARCHAR(20)  NULL COMMENT 'Az elfogadott ÁSZF verziója'
 ) ENGINE=InnoDB COMMENT='Alkalmazás felhasználói és 2FA beállításaik';
 
 CREATE TABLE password_reset_token (
@@ -134,11 +147,19 @@ CREATE TABLE permission (
 
 CREATE TABLE app_role (
     id           CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Szerepkör azonosító (UUID)',
-    name         VARCHAR(100) NOT NULL UNIQUE COMMENT 'Szerepkör neve (globálisan egyedi)',
+    workspace_id CHAR(36)     NULL COMMENT 'NULL = globális alapértelmezett szerepkör, egyébként a munkaterület egyedi szerepköre',
+    name         VARCHAR(100) NOT NULL COMMENT 'Szerepkör neve (munkaterületen belül egyedi; a globális nevekkel nem ütközhet)',
     description  TEXT COMMENT 'Leírás',
     is_system    BOOLEAN      NOT NULL DEFAULT FALSE COMMENT 'Beépített szerepkör (nem törölhető)',
-    created_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP COMMENT 'Létrehozás ideje'
-) ENGINE=InnoDB COMMENT='Globális szerepkörök';
+    created_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP COMMENT 'Létrehozás ideje',
+
+    UNIQUE KEY uq_app_role_ws_name (workspace_id, name),
+    KEY idx_app_role_name (name),
+
+    CONSTRAINT fk_app_role_workspace
+        FOREIGN KEY (workspace_id) REFERENCES workspace(id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Globális és munkaterület-specifikus szerepkörök';
 
 CREATE TABLE role_permission (
     role_id       CHAR(36) NOT NULL COMMENT 'Szerepkör',
@@ -182,6 +203,8 @@ CREATE TABLE project (
     id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Projekt azonosító (UUID)',
     workspace_id    CHAR(36)     NOT NULL COMMENT 'Workspace, amelyhez a projekt tartozik',
     name            VARCHAR(255) NOT NULL COMMENT 'Projekt neve',
+    code            CHAR(5)      NOT NULL COMMENT '5 karakteres vizuális azonosító (A-Z, 0-9)',
+    color           CHAR(7)      NOT NULL DEFAULT '#C87D55' COMMENT 'Az azonosítóhoz tartozó szín (#RRGGBB)',
     description     TEXT COMMENT 'Projekt leírása',
     status          TINYINT      NOT NULL DEFAULT 1 COMMENT '1 = planned, 2 = active, 3 = on_hold, 4 = completed, 5 = archived',
     deadline        DATE COMMENT 'Határidő',
@@ -195,7 +218,9 @@ CREATE TABLE project (
         ON DELETE CASCADE,
     CONSTRAINT fk_project_owner
         FOREIGN KEY (owner_id) REFERENCES app_user(id)
-        ON DELETE SET NULL
+        ON DELETE SET NULL,
+    CONSTRAINT chk_project_code CHECK (code REGEXP '^[A-Z0-9]{5}$'),
+    CONSTRAINT chk_project_color CHECK (color REGEXP '^#[0-9A-F]{6}$')
 ) ENGINE=InnoDB COMMENT='Projektek';
 
 CREATE INDEX idx_project_workspace ON project(workspace_id);
@@ -290,37 +315,22 @@ CREATE TABLE project_comment (
     CONSTRAINT fk_comment_user FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE CASCADE
 ) ENGINE=InnoDB COMMENT='Task kommentek';
 
-CREATE TABLE project_label (
-    id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Címke azonosító (UUID)',
-    project_id      CHAR(36)     NOT NULL COMMENT 'Projekt',
-    name            VARCHAR(100) NOT NULL COMMENT 'Címke neve',
-    color           VARCHAR(7)   NOT NULL DEFAULT '#888888' COMMENT 'Szín hex kódja',
-
-    CONSTRAINT uq_project_label_name UNIQUE (project_id, name),
-    CONSTRAINT fk_label_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE
-) ENGINE=InnoDB COMMENT='Projekt címkék';
-
-CREATE TABLE project_task_label (
-    task_id         CHAR(36) NOT NULL COMMENT 'Task',
-    label_id        CHAR(36) NOT NULL COMMENT 'Címke',
-
-    PRIMARY KEY (task_id, label_id),
-
-    CONSTRAINT fk_ptl_task FOREIGN KEY (task_id) REFERENCES project_task(id) ON DELETE CASCADE,
-    CONSTRAINT fk_ptl_label FOREIGN KEY (label_id) REFERENCES project_label(id) ON DELETE CASCADE
-) ENGINE=InnoDB COMMENT='Taskok és címkék kapcsolata';
-
 CREATE TABLE project_activity_log (
     id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Naplóbejegyzés azonosító (UUID)',
+    project_id      CHAR(36)     NULL COMMENT 'Érintett projekt (projektszintű eseményeknél is)',
     task_id         CHAR(36)     NULL COMMENT 'Érintett task',
     user_id         CHAR(36)     NULL COMMENT 'Műveletet végző felhasználó',
     action          VARCHAR(100) NOT NULL COMMENT 'Művelet kódja',
     details         JSON COMMENT 'Részletek',
     created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP COMMENT 'Művelet ideje',
 
-    CONSTRAINT fk_act_task FOREIGN KEY (task_id) REFERENCES project_task(id) ON DELETE CASCADE,
+    CONSTRAINT fk_act_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE,
+    CONSTRAINT fk_act_task FOREIGN KEY (task_id) REFERENCES project_task(id) ON DELETE SET NULL,
     CONSTRAINT fk_act_user FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE SET NULL
 ) ENGINE=InnoDB COMMENT='Projekt tevékenységnapló';
+
+CREATE INDEX idx_activity_project_time ON project_activity_log(project_id, created_at);
+CREATE INDEX idx_comment_task_time ON project_comment(task_id, created_at);
 
 CREATE TABLE user_notification (
     id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Értesítés azonosító (UUID)',
@@ -336,6 +346,18 @@ CREATE TABLE user_notification (
 
 CREATE INDEX idx_notif_user_read ON user_notification(user_id, is_read);
 
+CREATE TABLE notification_reminder (
+    user_id     CHAR(36)  NOT NULL COMMENT 'Címzett felhasználó',
+    entity_type TINYINT   NOT NULL COMMENT '1 = task, 2 = calendar_event',
+    entity_id   CHAR(36)  NOT NULL COMMENT 'Feladat vagy esemény azonosítója',
+    due_at      DATETIME  NOT NULL COMMENT 'Az a határidő, amelyre az emlékeztető szólt',
+    sent_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Kiküldés ideje',
+
+    PRIMARY KEY (user_id, entity_type, entity_id, due_at),
+
+    CONSTRAINT fk_reminder_user FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT='Elküldött határidő-emlékeztetők (ismétlés ellen)';
+
 -- ============================================================
 -- 5. STORAGE & DRIVE MODULE
 -- ============================================================
@@ -343,6 +365,7 @@ CREATE TABLE storage_node (
     id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Node azonosító (UUID)',
     workspace_id    CHAR(36)     NOT NULL COMMENT 'Workspace',
     project_id      CHAR(36)     NULL COMMENT 'Projekt',
+    task_id         CHAR(36)     NULL COMMENT 'Feladat, amelyhez a fájl csatolva van',
     parent_id       CHAR(36)     NULL COMMENT 'Szülő mappa (NULL = gyökér)',
     name            VARCHAR(255) NOT NULL COMMENT 'Fájl vagy mappa neve',
     type            TINYINT      NOT NULL DEFAULT 1 COMMENT '1 = folder, 2 = file',
@@ -358,12 +381,14 @@ CREATE TABLE storage_node (
     CONSTRAINT fk_sn_workspace FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE CASCADE,
     CONSTRAINT fk_sn_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE,
     CONSTRAINT fk_sn_parent FOREIGN KEY (parent_id) REFERENCES storage_node(id) ON DELETE CASCADE,
+    CONSTRAINT fk_sn_task FOREIGN KEY (task_id) REFERENCES project_task(id) ON DELETE SET NULL,
     CONSTRAINT fk_sn_creator FOREIGN KEY (created_by) REFERENCES app_user(id) ON DELETE SET NULL,
     CONSTRAINT fk_sn_updater FOREIGN KEY (updated_by) REFERENCES app_user(id) ON DELETE SET NULL
 ) ENGINE=InnoDB COMMENT='Fájlok és mappák fastruktúrája';
 
 CREATE INDEX idx_sn_parent ON storage_node(parent_id);
 CREATE INDEX idx_sn_project ON storage_node(project_id);
+CREATE INDEX idx_sn_task ON storage_node(task_id);
 CREATE INDEX idx_sn_workspace_type ON storage_node(workspace_id, type);
 
 CREATE TABLE storage_node_role (
@@ -375,18 +400,6 @@ CREATE TABLE storage_node_role (
     CONSTRAINT fk_snr_node FOREIGN KEY (node_id) REFERENCES storage_node(id) ON DELETE CASCADE,
     CONSTRAINT fk_snr_role FOREIGN KEY (role_id) REFERENCES app_role(id) ON DELETE CASCADE
 ) ENGINE=InnoDB COMMENT='Fájlok és mappák szerepkör-alapú védelme';
-
-CREATE TABLE storage_node_label (
-    id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Címke azonosító (UUID)',
-    node_id         CHAR(36)     NOT NULL COMMENT 'Kapcsolódó fájl vagy mappa',
-    label           VARCHAR(100) NOT NULL COMMENT 'Címke felirata',
-    created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP COMMENT 'Létrehozás ideje',
-
-    CONSTRAINT uq_snl_node_label UNIQUE (node_id, label),
-    CONSTRAINT fk_snl_node FOREIGN KEY (node_id) REFERENCES storage_node(id) ON DELETE CASCADE
-) ENGINE=InnoDB COMMENT='Fájlok és mappák egyedi címkéi';
-
-CREATE INDEX idx_snl_label ON storage_node_label(label);
 
 -- ============================================================
 -- 6. REAL-TIME CHAT MODULE 
@@ -410,6 +423,8 @@ CREATE TABLE chat_room_member (
     room_id              CHAR(36)  NOT NULL COMMENT 'Szoba',
     user_id              CHAR(36)  NOT NULL COMMENT 'Tag',
     joined_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Csatlakozás ideje',
+    last_read_at         TIMESTAMP NULL DEFAULT NULL COMMENT 'Az utolsó elolvasott üzenet ideje',
+    is_muted             BOOLEAN   NOT NULL DEFAULT FALSE COMMENT 'Némított szoba: nem készül értesítés az új üzenetekről',
 
     PRIMARY KEY (room_id, user_id),
 
@@ -475,6 +490,7 @@ CREATE TABLE user_session (
     id                      CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Munkamenet azonosító (UUID)',
     user_id                 CHAR(36)     NOT NULL COMMENT 'Felhasználó',
     refresh_token_hash      VARCHAR(64)  NOT NULL UNIQUE COMMENT 'Refresh token hash',
+    previous_token_hash     VARCHAR(64)  NULL COMMENT 'Az utolsó rotáció előtti refresh token hash (újrahasználat-észleléshez)',
     replaced_by_session_id  CHAR(36)     NULL COMMENT 'Rotációs felváltó session',
     device_id               VARCHAR(255) NULL COMMENT 'Eszköz azonosító',
     device_info             VARCHAR(255) NULL COMMENT 'Böngésző / OS infó',
@@ -489,6 +505,7 @@ CREATE TABLE user_session (
 ) ENGINE=InnoDB COMMENT='Felhasználói munkamenetek';
 
 CREATE INDEX idx_session_user ON user_session(user_id);
+CREATE INDEX idx_session_prev_hash ON user_session(previous_token_hash);
 
 CREATE TABLE user_2fa_code (
     id              CHAR(36)     PRIMARY KEY DEFAULT (UUID()) COMMENT 'Kód azonosító (UUID)',
