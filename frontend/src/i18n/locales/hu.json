@@ -1187,5 +1187,12 @@
   "Restore": "Visszaállítás",
   "Archive project?": "Archiválod a projektet?",
   "“{{name}}” will become read-only. You can restore it any time from the project page.": "A(z) „{{name}}” csak olvasható lesz. Bármikor visszaállíthatod a projekt oldalán.",
-  "Archive": "Archiválás"
+  "Archive": "Archiválás",
+  "Done": "Kész",
+  "Choose a date": "Válassz dátumot",
+  "Previous year": "Előző év",
+  "Next year": "Következő év",
+  "Hour": "Óra",
+  "Minute": "Perc",
+  "Choose month": "Hónap kiválasztása"
 }

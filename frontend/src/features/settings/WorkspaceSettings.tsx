@@ -11,6 +11,7 @@ import { fmtDate, timeAgo } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { Avatar, Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, SectionTitle, Segmented, Select, SkeletonGrid } from '../../components/ui/core'
 import { useConfirm } from '../../components/ui/overlay'
+import { Dropdown } from '../../components/ui/Dropdown'
 import * as check from '../auth/validation'
 import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import { GeneralSettings } from './GeneralSettings'
@@ -23,10 +24,7 @@ type Tab = 'members' | 'invitations' | 'roles' | 'general'
 const roleName = (roles: RoleOption[] | undefined, id: ID | null) => roles?.find((r) => r.id === id)?.name
 
 /** The assignable roles, plus the member's current one so the list never misstates it. */
-function RoleOptions({ roles, current }: { roles: RoleOption[]; current?: ID }) {
-  useLanguage()
-  return roles.filter((r) => r.assignable || r.id === current).map((r) => <option key={r.id} value={r.id} disabled={!r.assignable}>{r.name}</option>)
-}
+const offered = (roles: RoleOption[], current?: ID) => roles.filter((r) => r.assignable || r.id === current)
 
 function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined; onInvite: () => void }) {
   useLanguage()
@@ -51,10 +49,9 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
     if (!roles.data) return <Badge>{tr('Role hidden')}</Badge>
     if (!canManage) return <Badge>{roleName(roles.data, m.roleId) ?? tr('Role hidden')}</Badge>
     return (
-      <Select aria-label={tr('Role of {{name}}', { name: m.name })} value={m.roleId} disabled={m.userId === myId || setRole.isPending}
-        onChange={(e) => setRole.mutate({ userId: m.userId, roleId: e.target.value })}>
-        <RoleOptions roles={roles.data} current={m.roleId} />
-      </Select>
+      <Dropdown aria-label={tr('Role of {{name}}', { name: m.name })} value={m.roleId} disabled={m.userId === myId || setRole.isPending}
+        options={offered(roles.data, m.roleId).map((r) => ({ value: r.id, label: r.name, disabled: !r.assignable }))}
+        onChange={(roleId) => setRole.mutate({ userId: m.userId, roleId })} />
     )
   }
 
@@ -71,18 +68,20 @@ function Members({ admin, myId, onInvite }: { admin: Admin; myId: ID | undefined
                 <p className="truncate text-sm font-medium" title={m.name}><UserLink userId={m.userId} className="max-w-full truncate !rounded-sm">{m.name}</UserLink>{m.userId === myId && <span className="text-muted">{' '}{tr('(you)')}</span>}</p>
                 <p className="truncate text-xs text-muted" title={m.email ?? undefined}>{m.email && `${m.email} · `}{tr('joined {{value}}', { value: fmtDate(m.joinedAt, { month: 'short', year: 'numeric' }) })}</p>
               </div>
-              {/* Fixed widths keep the role column on one edge, whichever actions a row has. */}
-              <div className="ms-auto flex shrink-0 items-center gap-2">
-                <div className="flex h-[2.45rem] w-40 items-center [&>.badge]:h-full [&>.badge]:w-full [&>.badge]:justify-center">{roleControl(m)}</div>
-                <div className="grid size-8 place-items-center"><DirectMessageButton userId={m.userId} name={m.name} /></div>
-                <div className="grid size-8 place-items-center">
-                  {canManage && m.userId !== workspace.ownerId && m.userId !== myId && (
-                    <Button size="sm" variant="ghost" icon={<UserMinus size={15} />} aria-label={tr('Remove {{name}}', { name: m.name })}
-                      disabled={remove.isPending}
-                      onClick={async () => {
-                        if (await confirm({ title: tr('Remove {{name}}?', { name: m.name }), message: tr('They lose access to this workspace.'), confirmLabel: tr('Remove member'), danger: true })) remove.mutate(m.userId)
-                      }} />
-                  )}
+              {/* Fixed widths keep the role column on one edge, whichever actions a row has. On phones this is a row of its own: role at the start, actions at the end. */}
+              <div className="flex w-full items-center justify-between gap-3 sm:ms-auto sm:w-auto sm:shrink-0 sm:gap-2">
+                <div className="flex h-[2.45rem] w-40 min-w-0 items-center justify-start [&>.badge]:h-full [&>.badge]:w-full [&>.badge]:justify-center">{roleControl(m)}</div>
+                <div className="ms-auto flex shrink-0 items-center gap-2">
+                  <div className="grid size-8 place-items-center"><DirectMessageButton userId={m.userId} name={m.name} /></div>
+                  <div className="grid size-8 place-items-center">
+                    {canManage && m.userId !== workspace.ownerId && m.userId !== myId && (
+                      <Button size="sm" variant="ghost" icon={<UserMinus size={15} />} aria-label={tr('Remove {{name}}', { name: m.name })}
+                        disabled={remove.isPending}
+                        onClick={async () => {
+                          if (await confirm({ title: tr('Remove {{name}}?', { name: m.name }), message: tr('They lose access to this workspace.'), confirmLabel: tr('Remove member'), danger: true })) remove.mutate(m.userId)
+                        }} />
+                    )}
+                  </div>
                 </div>
               </div>
             </motion.li>
@@ -128,7 +127,7 @@ function Invitations({ admin, myId }: { admin: Admin; myId: ID | undefined }) {
         <div className="min-w-52 flex-1"><Input label={tr('Email address')} type="email" placeholder="teammate@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required {...validation.field('email')} /></div>
         <Select aria-label={tr('Invite role')} className="!w-auto mt-[1.55rem]" value={roleId ?? ''} onChange={(e) => setPicked(e.target.value)} disabled={!choices.length}>
           {!choices.length && <option value="">{tr('No roles available')}</option>}
-          <RoleOptions roles={choices} />
+          {offered(choices).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </Select>
         <Button type="submit" variant="primary" className="mt-[1.6rem]" icon={<Send size={14} />} loading={invite.isPending} disabled={!roleId || !validation.valid}>{tr('Send invite')}</Button>
       </div>

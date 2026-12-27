@@ -12,6 +12,7 @@ import { cn, daysUntil, dueLabel, fmtDate } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
 import { DirectMessageButton, UserLink } from '../../components/userProfileContext'
 import { Avatar, Badge, Button, EmptyState, ErrorState, FormError, Input, PageHeader, PRIORITY, PriorityBadge, PROJECT_STATUS, Progress, Segmented, Select, Skeleton, TASK_STATUS, Textarea } from '../../components/ui/core'
+import { DatePicker } from '../../components/ui/DatePicker'
 import { Modal, useConfirm, useToast } from '../../components/ui/overlay'
 import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import * as check from '../auth/validation'
@@ -308,7 +309,7 @@ export function ProjectDetail() {
       {p && tasks.data && <Progress value={progressOf(all).value} className="mb-5" />}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Segmented label={tr('View')} value={view} onChange={setView} options={[
+        <Segmented className="!w-fit" label={tr('View')} value={view} onChange={setView} options={[
           { value: 'board', label: <><Columns3 size={14} />{' '}{tr('Board')}</> }, { value: 'list', label: <><List size={14} />{' '}{tr('List')}</> },
           { value: 'files', label: <><FolderOpen size={14} />{' '}{tr('Files')}</> },
           { value: 'members', label: <><Users size={14} />{' '}{tr('Members')}</> },
@@ -387,7 +388,7 @@ export function ProjectDetail() {
           <Select label={tr('Priority')} value={lastDraft.priority} onChange={(e) => setDraft({ ...lastDraft, priority: e.target.value as Priority })}>
             {Object.entries(PRIORITY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </Select>
-          <Input label={tr('Due date')} type="date" value={lastDraft.due} onChange={(e) => setDraft({ ...lastDraft, due: e.target.value })} />
+          <DatePicker label={tr('Due date')} value={lastDraft.due} onChange={(e) => setDraft({ ...lastDraft, due: e.target.value })} />
           <Select label={tr('Assignee')} value={lastDraft.assigneeId} onChange={(e) => setDraft({ ...lastDraft, assigneeId: e.target.value })}>
             <option value="">{tr('Unassigned (open to claim)')}</option>
             {people.list.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}

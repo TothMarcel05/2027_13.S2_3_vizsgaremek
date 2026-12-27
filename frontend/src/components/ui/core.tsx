@@ -1,8 +1,10 @@
-import { forwardRef, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { Children, forwardRef, isValidElement, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type OptionHTMLAttributes, type ReactElement, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { motion, type HTMLMotionProps } from 'framer-motion'
 import { Loader2, AlertCircle } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { MOTION } from '../../lib/motion'
+import { ScrollableTabs } from './ScrollableTabs'
+import { Dropdown } from './Dropdown'
 import type { Priority, ProjectStatus, TaskStatus, User } from '../../api/types'
 import { tr, useLanguage } from '../../i18n'
 
@@ -66,10 +68,32 @@ export function Textarea({ label, className, ...rest }: TextareaHTMLAttributes<H
   return <Field label={label}>{(id) => <textarea id={id} rows={3} className={cn('input resize-none', className)} {...rest} />}</Field>
 }
 
-export function Select({ label, error, required, className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { label?: string; error?: string | null }) {
+type SelectProps = {
+  value: string | number
+  /** Shaped like a change event, so handlers read `e.target.value`. */
+  onChange: (e: { target: { value: string } }) => void
+  onBlur?: () => void
+  /** `<option>` elements, or arrays of them. */
+  children: ReactNode
+  label?: string
+  error?: string | null
+  required?: boolean
+  disabled?: boolean
+  className?: string
+  'aria-label'?: string
+  'data-autofocus'?: boolean
+}
+
+export function Select({ value, onChange, children, label, error, required, ...rest }: SelectProps) {
   useLanguage()
-  if (!label) return <select className={cn('input select', className)} required={required} {...rest}>{children}</select>
-  return <Field label={label} error={error} required={required}>{(id, control) => <select id={id} className={cn('input select', className)} {...control} {...rest}>{children}</select>}</Field>
+  const options = Children.toArray(children)
+    .filter((child): child is ReactElement<OptionHTMLAttributes<HTMLOptionElement>> => isValidElement(child) && child.type === 'option')
+    .map(({ props }) => ({ value: String(props.value ?? ''), label: Children.toArray(props.children).join(''), disabled: props.disabled }))
+  // As a native select does, show the first choice when the value matches none.
+  const shown = options.some((o) => o.value === String(value)) ? String(value) : options.find((o) => !o.disabled)?.value ?? ''
+  const props = { value: shown, options, required, onChange: (next: string) => onChange({ target: { value: next } }) }
+  if (!label) return <Dropdown {...rest} {...props} />
+  return <Field label={label} error={error} required={required}>{(id, control) => <Dropdown id={id} {...control} {...rest} {...props} />}</Field>
 }
 
 export function Card({ hover, className, children, ...rest }: HTMLMotionProps<'div'> & { hover?: boolean }) {
@@ -143,25 +167,24 @@ export const PROJECT_STATUS: Record<ProjectStatus, { label: string; tone: Tone }
 }
 export const PriorityBadge = ({ value }: { value: Priority }) => <Badge tone={PRIORITY[value].tone} dot>{PRIORITY[value].label}</Badge>
 
-export function Segmented<V extends string>({ value, onChange, options, label }: {
+export function Segmented<V extends string>({ value, onChange, options, label, className }: {
   value: V; onChange: (v: V) => void; label: string
   options: { value: V; label: ReactNode; count?: number }[]
+  /** Sizes the outer container; pass `!w-fit` when it shares a toolbar row. */
+  className?: string
 }) {
   useLanguage()
   const id = useId()
-  return (
-    <div className="tabs" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className={cn('tab', value === o.value && 'tab-active')}>
-          {value === o.value && <motion.span layoutId={id} className="tab-pill" transition={MOTION.spring} />}
-          <span className="relative z-10 flex items-center gap-1.5">
-            {o.label}
-            {o.count !== undefined && <span className="text-[0.7rem] opacity-60">{o.count}</span>}
-          </span>
-        </button>
-      ))}
-    </div>
-  )
+  const tabs = options.map((o) => (
+    <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className={cn('tab !max-w-none shrink-0 snap-start whitespace-nowrap aria-pressed:snap-center', value === o.value && 'tab-active')}>
+      {value === o.value && <motion.span layoutId={id} className="tab-pill" transition={MOTION.spring} />}
+      <span className="relative z-10 flex items-center gap-1.5">
+        {o.label}
+        {o.count !== undefined && <span className="text-[0.7rem] opacity-60">{o.count}</span>}
+      </span>
+    </button>
+  ))
+  return <ScrollableTabs activeKey={value} label={label} className={className} stripClassName="tabs w-full min-[40rem]:w-fit">{tabs}</ScrollableTabs>
 }
 
 export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {

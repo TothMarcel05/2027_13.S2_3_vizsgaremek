@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronDown, ChevronRight, Copy, File, Folder, Minus, Plus } from 'lucide-react'
 import { extOf, isGenericMime, markdownToHtml, mimeForName, parseCsv, previewKindOf, sanitizeHtml } from '../../lib/previewKind'
+import { ScrollableTabs } from '../ui/ScrollableTabs'
 import { cn, fmtBytes } from '../../lib/utils'
 import { Button } from '../ui/core'
 import { useToast } from '../ui/overlay'
@@ -243,12 +244,12 @@ function SheetBody({ source }: { source: Source }) {
   return (
     <Paper>
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-surface px-3 py-1.5" role="tablist" aria-label={tr('Sheets')}>
+      <ScrollableTabs activeKey={active} label={tr('Sheets')} role="tablist" background="surface" className="shrink-0" stripClassName="border-b border-line bg-surface px-3 py-1.5">
         {data.map((s, i) => (
           <button key={s.name} type="button" role="tab" aria-selected={i === active} title={s.name} onClick={() => setActive(i)}
-            className={cn('max-w-48 shrink-0 truncate rounded-md px-3 py-1 text-sm', i === active ? 'bg-accent-soft font-semibold text-accent-ink' : 'text-muted hover:bg-sand')}>{s.name}</button>
+            className={cn('max-w-48 shrink-0 snap-start truncate aria-selected:snap-center rounded-md px-3 py-1 text-sm', i === active ? 'bg-accent-soft font-semibold text-accent-ink' : 'text-muted hover:bg-sand')}>{s.name}</button>
         ))}
-      </div>
+      </ScrollableTabs>
       <div className="min-h-0 flex-1">{sheet ? <DataTable rows={sheet.rows} /> : <Quiet>{tr('This workbook has no sheets.')}</Quiet>}</div>
     </div>
     </Paper>

@@ -4,6 +4,7 @@ import { projectApi } from '../../api/services'
 import type { ID, Project, ProjectStatus } from '../../api/types'
 import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { Button, FormError, Input, PROJECT_STATUS, Select, Textarea } from '../../components/ui/core'
+import { DatePicker } from '../../components/ui/DatePicker'
 import { Modal } from '../../components/ui/overlay'
 import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import * as check from '../auth/validation'
@@ -83,7 +84,7 @@ export function ProjectFormModal({ target, onClose, onCreated }: Props) {
             {Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </Select>
         )}
-        <Input label={tr('Deadline')} type="date" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} />
+        <DatePicker label={tr('Deadline')} value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} />
       </div>
       <FormError error={save.error} />
     </Modal>

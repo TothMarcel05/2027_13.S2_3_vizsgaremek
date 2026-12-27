@@ -10,7 +10,8 @@ import { useAction, useMe, useWorkspace } from '../../lib/data'
 import { cn, dueLabel, fmtBytes, fmtDate, saveBlob } from '../../lib/utils'
 import { fileVisual } from '../../lib/fileVisuals'
 import { DirectMessageButton, UserLink } from '../../components/userProfileContext'
-import { Avatar, Badge, Button, EmptyState, ErrorState, Input, PRIORITY, PriorityBadge, Select, Skeleton, TASK_STATUS, Textarea } from '../../components/ui/core'
+import { Avatar, Badge, Button, EmptyState, ErrorState, PRIORITY, PriorityBadge, Select, Skeleton, TASK_STATUS, Textarea } from '../../components/ui/core'
+import { DatePicker } from '../../components/ui/DatePicker'
 import { Modal, useConfirm, useToast } from '../../components/ui/overlay'
 import { FilePreviewModal, previewItemOf } from '../../components/FilePreviewModal'
 import { projectKeys, tasksQuery, useProjectAccess, useProjectArchived, useTaskRoles, useWorkspacePeople } from './hooks'
@@ -18,10 +19,7 @@ import { TaskRoleBadge, TaskRoleSelect } from './TaskRoleFields'
 import { TaskComments } from './TaskComments'
 import { tr, useLanguage } from '../../i18n'
 
-/**
- * Saves as soon as a whole date is chosen or typed. Half-typed years are ignored,
- * and clearing the field saves when it loses focus.
- */
+/** Saves as soon as a date is chosen or cleared, and shows it at once while the request is under way. */
 function DueDateInput({ value, disabled, onSave }: { value: string | null; disabled: boolean; onSave: (v: string | null) => void }) {
   useLanguage()
   const [text, setText] = useState(value ?? '')
@@ -30,14 +28,11 @@ function DueDateInput({ value, disabled, onSave }: { value: string | null; disab
     setSeen(value)
     setText(value ?? '')
   }
-  const commit = (next: string) => { if ((next || null) !== value) onSave(next || null) }
   return (
-    <Input label={tr('Due date')} type="date" value={text} disabled={disabled} hint={dueLabel(value)}
-      onChange={(e) => { setText(e.target.value); if (e.target.value >= '1900') commit(e.target.value) }}
-      onBlur={() => { if (!text || text >= '1900') commit(text); else setText(value ?? '') }} />
+    <DatePicker label={tr('Due date')} value={text} disabled={disabled} hint={dueLabel(value)}
+      onChange={(e) => { setText(e.target.value); if ((e.target.value || null) !== value) onSave(e.target.value || null) }} />
   )
 }
-
 
 /** Folders of one project (the project folder and everything below it), in tree order with their depth. */
 function projectFolders(nodes: FileNode[], projectId: string) {

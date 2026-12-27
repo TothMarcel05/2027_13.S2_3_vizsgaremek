@@ -352,7 +352,7 @@ export function FileBrowser({ rootId, embedded = false, rootPath }: FileBrowserP
         </nav>
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <label className="search-box"><Search size={15} /><input aria-label={tr('Search files')} placeholder={tr('Search files')} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-          <Segmented label={tr('Layout')} value={view} onChange={setView} options={[{ value: 'grid', label: <><LayoutGrid size={14} /><span className="sr-only">{tr('Grid')}</span></> }, { value: 'list', label: <><List size={14} /><span className="sr-only">{tr('List')}</span></> }]} />
+          <Segmented className="!w-fit" label={tr('Layout')} value={view} onChange={setView} options={[{ value: 'grid', label: <><LayoutGrid size={14} /><span className="sr-only">{tr('Grid')}</span></> }, { value: 'list', label: <><List size={14} /><span className="sr-only">{tr('List')}</span></> }]} />
         </div>
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={tr('Sort and filter')}>

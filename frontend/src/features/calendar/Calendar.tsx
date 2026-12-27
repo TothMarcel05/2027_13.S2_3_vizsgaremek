@@ -9,6 +9,7 @@ import { useAction, useWorkspace } from '../../lib/data'
 import { addDays, cn, fmtDate, fmtTime, sameDay, startOfDay, toDateTimeInput, useMediaQuery } from '../../lib/utils'
 import { Button, ErrorState, FormError, Input, PageHeader, Segmented, Select, Textarea, hueStyle } from '../../components/ui/core'
 import { Modal, useConfirm } from '../../components/ui/overlay'
+import { DatePicker, DateTimePicker } from '../../components/ui/DatePicker'
 import { useFieldValidation } from '../../components/ui/useFieldValidation'
 import * as check from '../auth/validation'
 import { useTasksByProject, useWorkspacePeople } from '../projects/hooks'
@@ -172,20 +173,20 @@ export function CalendarView() {
             <option value="">{tr('All projects')}</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
-          {kind === 'gantt' && <Segmented<GanttFilter> label={tr('Gantt items')} value={ganttFilter} onChange={setGanttFilter}
+          {kind === 'gantt' && <Segmented<GanttFilter> className="!w-fit" label={tr('Gantt items')} value={ganttFilter} onChange={setGanttFilter}
             options={[{ value: 'all', label: tr('All items') }, { value: 'tasks', label: tr('Tasks') }, { value: 'events', label: tr('Events') }]} />}
-          {kind === 'calendar' && <Segmented<Mode> label={tr('Period')} value={mode} onChange={pickPeriod}
+          {kind === 'calendar' && <Segmented<Mode> className="!w-fit" label={tr('Period')} value={mode} onChange={pickPeriod}
             options={[{ value: 'day', label: tr('Day') }, { value: 'week', label: tr('Week') }, { value: 'month', label: tr('Month') }, { value: 'custom', label: tr('Custom') }]} />}
-          <Segmented<Kind> label={tr('Calendar or Gantt')} value={kind} onChange={setKind}
+          <Segmented<Kind> className="!w-fit" label={tr('Calendar or Gantt')} value={kind} onChange={setKind}
             options={[{ value: 'calendar', label: tr('Calendar') }, { value: 'gantt', label: tr('Gantt') }]} />
         </div>
       </div>
       {rangeUsed && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
           <span className="eyebrow !mb-0">{kind === 'gantt' ? tr('Range (optional)') : tr('Range')}</span>
-          <Input aria-label={tr('From date')} type="date" className="!w-40 !min-h-9" value={rangeFrom} max={rangeTo || undefined} onChange={(e) => setRangeFrom(e.target.value)} />
+          <DatePicker aria-label={tr('From date')} className="!w-40 !min-h-9" value={rangeFrom} max={rangeTo || undefined} onChange={(e) => setRangeFrom(e.target.value)} />
           <span className="text-muted">–</span>
-          <Input aria-label={tr('To date')} type="date" className="!w-40 !min-h-9" value={rangeTo} min={rangeFrom || undefined} onChange={(e) => setRangeTo(e.target.value)} />
+          <DatePicker aria-label={tr('To date')} className="!w-40 !min-h-9" value={rangeTo} min={rangeFrom || undefined} onChange={(e) => setRangeTo(e.target.value)} />
           <div className="flex items-center gap-1">
             {[7, 14, 30].map((n) => <Button key={n} variant="outline" size="sm" onClick={() => applyPreset(n)}>{tr('{{days}}d', { days: n })}</Button>)}
             {(rangeFrom || rangeTo) && <Button variant="ghost" size="sm" icon={<X size={14} />} onClick={clearRange}>{kind === 'gantt' ? tr('Reset') : tr('Clear')}</Button>}
@@ -277,12 +278,12 @@ export function CalendarView() {
         </>}>
         <Input label={tr('Title')} value={form.title} onChange={(e) => patch({ title: e.target.value })} data-autofocus maxLength={100} required {...validation.field('title')} />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Input label={tr('Starts')} type="datetime-local" value={form.start} onChange={(e) => {
+          <DateTimePicker label={tr('Starts')} value={form.start} onChange={(e) => {
             const length = Date.parse(form.end) - Date.parse(form.start)
             const next = Date.parse(e.target.value)
             patch({ start: e.target.value, ...(next && length > 0 ? { end: toDateTimeInput(new Date(next + length)) } : {}) })
           }} required {...validation.field('start')} />
-          <Input label={tr('Ends')} type="datetime-local" value={form.end} onChange={(e) => patch({ end: e.target.value })} required {...validation.field('end')} />
+          <DateTimePicker label={tr('Ends')} value={form.end} onChange={(e) => patch({ end: e.target.value })} required {...validation.field('end')} />
         </div>
         <Select label={tr('Project')} value={form.projectId} onChange={(e) => patch({ projectId: e.target.value })}>
           <option value="">{tr('No project')}</option>

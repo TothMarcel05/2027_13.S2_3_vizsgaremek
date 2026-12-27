@@ -48,12 +48,10 @@ export function Projects() {
         </div>
       )}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="max-w-full overflow-x-auto">
-          <Segmented label={tr('Filter by status')} value={filter} onChange={setFilter} options={[
-            { value: 'all', label: tr('All'), count: all.filter((p) => p.status !== 'archived').length },
-            ...Object.entries(PROJECT_STATUS).map(([k, v]) => ({ value: k as ProjectStatus, label: v.label, count: all.filter((p) => p.status === k).length })),
-          ]} />
-        </div>
+        <Segmented className="!w-fit" label={tr('Filter by status')} value={filter} onChange={setFilter} options={[
+          { value: 'all', label: tr('All'), count: all.filter((p) => p.status !== 'archived').length },
+          ...Object.entries(PROJECT_STATUS).map(([k, v]) => ({ value: k as ProjectStatus, label: v.label, count: all.filter((p) => p.status === k).length })),
+        ]} />
         <label className="search-box"><Search size={15} /><input aria-label={tr('Search projects')} placeholder={tr('Search projects')} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
       </div>
 

@@ -1187,5 +1187,12 @@
   "Restore": "Restore",
   "Archive project?": "Archive project?",
   "“{{name}}” will become read-only. You can restore it any time from the project page.": "“{{name}}” will become read-only. You can restore it any time from the project page.",
-  "Archive": "Archive"
+  "Archive": "Archive",
+  "Done": "Done",
+  "Choose a date": "Choose a date",
+  "Previous year": "Previous year",
+  "Next year": "Next year",
+  "Hour": "Hour",
+  "Minute": "Minute",
+  "Choose month": "Choose month"
 }

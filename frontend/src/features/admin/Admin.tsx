@@ -44,7 +44,7 @@ function UserTable({ roles }: { roles: Role[] }) {
 
   if (query.isError) return <ErrorState error={query.error} retry={() => query.refetch()} />
   return (
-    <section className="card relative overflow-hidden">
+    <section className="card relative min-w-0 overflow-hidden">
       {query.isFetching && <div className="loading-line" />}
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
         <label className="search-box flex-1 sm:flex-none"><Search size={15} /><input aria-label={tr('Search users')} placeholder={tr('Search name or email')} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} /></label>
@@ -55,7 +55,7 @@ function UserTable({ roles }: { roles: Role[] }) {
         <span className="ms-auto text-sm text-muted">{tr('{{total}} users', { total })}</span>
       </div>
       {query.isPending ? <SkeletonGrid count={PAGE_SIZE} className="space-y-2 p-3" item="h-11" /> : (
-        <div className="overflow-x-auto">
+        <div className="w-full overflow-x-auto">
           <table className="data-table">
             <thead><tr><th>{tr('User')}</th><th>{tr('System role')}</th><th>{tr('2FA')}</th><th>{tr('Last seen')}</th><th>{tr('Status')}</th></tr></thead>
             <tbody>

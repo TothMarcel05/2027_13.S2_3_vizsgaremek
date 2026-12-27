@@ -44,14 +44,14 @@ export function AdminSessions() {
 
   if (query.isError) return <ErrorState error={query.error} retry={() => query.refetch()} />
   return (
-    <section className="card relative overflow-hidden">
+    <section className="card relative min-w-0 overflow-hidden">
       {query.isFetching && <div className="loading-line" />}
       <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
         <label className="flex items-center gap-2 text-sm"><Switch label={tr('Only active sessions')} checked={activeOnly} onChange={(v) => { setActiveOnly(v); setPage(1) }} />{tr('Only active')}</label>
         <span className="ms-auto text-sm text-muted">{tr('{{count}} sessions', { count: total })}</span>
       </div>
       {query.isPending ? <SkeletonGrid count={6} className="space-y-2 p-3" item="h-11" /> : (
-        <div className="overflow-x-auto">
+        <div className="w-full overflow-x-auto">
           <table className="data-table">
             <thead><tr><th>{tr('User')}</th><th>{tr('Device')}</th><th>{tr('IP address')}</th><th>{tr('Started')}</th><th>{tr('Last active')}</th><th>{tr('Expires')}</th><th>{tr('Status')}</th><th><span className="sr-only">{tr('Actions')}</span></th></tr></thead>
             <tbody>
