@@ -163,3 +163,6 @@ bin/
 
 .tmp
 .Backup.tmp
+
+Uploads/
+.Uploads/
