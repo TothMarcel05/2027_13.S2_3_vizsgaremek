@@ -1,18 +1,19 @@
-/** The application frame: collapsible sidebar and top bar, with a drawer on small screens. */
+/** The application frame: a full-width top bar, with the sidebar (a drawer on small screens) and the page below it. */
 import { LanguagePicker } from '../LanguagePicker'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router'
-import { motion } from 'framer-motion'
-import { PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Menu } from 'lucide-react'
 import { MOTION } from '../../lib/motion'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/core'
-import { Drawer } from '../ui/overlay'
 import { ThemeToggle } from '../../lib/theme'
 import { useChatUnreadSync } from '../../features/chat/useChatUnread'
 import { Brand, isActive, NavBadge, NotificationBell, useNavItems, UserMenu, WorkspaceSwitcher } from './shared'
-import { dateLocale, tr, useLanguage } from '../../i18n'
-import { useToday } from '../../lib/useToday'
+import { tr, useLanguage } from '../../i18n'
+
+/** Shared by the collapsed sidebar and the menu button's column above it, so their icons stay in line. */
+const SIDEBAR_COLLAPSED = '4.75rem'
 
 interface ShellProps { children: ReactNode; signOut: () => void }
 
@@ -41,6 +42,42 @@ function useWide() {
   return wide
 }
 
+/** The small-screen sidebar. It covers only the area under the top bar, so the menu button can close it too. */
+function NavDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useLanguage()
+  const panel = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
+  useEffect(() => {
+    if (!open) return
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const frame = requestAnimationFrame(() => panel.current?.focus())
+    // A modal opened from the drawer (create workspace, invitations) takes Escape first.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) close.current() }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('keydown', onKey)
+      previous?.focus()
+    }
+  }, [open])
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="absolute inset-0 z-30">
+          <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+          <motion.div ref={panel} id="nav-drawer" tabIndex={-1} className="drawer drawer-left" initial={{ x: '-105%' }} animate={{ x: 0 }} exit={{ x: '-105%' }} transition={MOTION.spring}>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
+              <SideLinks group="mobile" />
+              <div className="mt-auto border-t border-line pt-3"><WorkspaceSwitcher placement="top" /></div>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  )
+}
+
 function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string }) {
   useLanguage()
   const { main, secondary } = useNavItems()
@@ -67,7 +104,6 @@ function SideLinks({ collapsed, group }: { collapsed?: boolean; group: string })
 
 export function Shell({ children, signOut }: ShellProps) {
   useLanguage()
-  const today = useToday()
   const [preference, setPreference] = useState(() => {
     const stored = localStorage.getItem('ws.sidebar')
     return stored ? stored === 'collapsed' : window.matchMedia('(max-width: 1375px)').matches
@@ -77,33 +113,34 @@ export function Shell({ children, signOut }: ShellProps) {
   const nav = useNavDrawer()
   useChatUnreadSync()
   const toggle = () => { localStorage.setItem('ws.sidebar', preference ? 'open' : 'collapsed'); setPreference(!preference) }
+  // Widening the window swaps the drawer for the sidebar.
+  if (wide && nav.open) nav.setOpen(false)
+  const menuLabel = wide ? (collapsed ? tr('Expand sidebar') : tr('Collapse sidebar')) : nav.open ? tr('Close panel') : tr('Open navigation')
   return (
-    <div className="flex min-h-dvh">
-      {wide && <motion.aside className="sidebar" initial={false} animate={{ width: collapsed ? '4.75rem' : '15.75rem', paddingInline: collapsed ? '.5rem' : '.75rem' }} transition={MOTION.spring}>
-        <div className={cn('mb-4 flex items-center', collapsed ? 'justify-center' : 'ps-3')}>
-          <Brand compact={collapsed} />
+    <div className="flex h-dvh flex-col">
+      <header className={cn('topbar', wide && '!gap-0 !ps-0')}>
+        {/* pe-px matches the sidebar's right border, which takes 1px of its width. */}
+        <div className={cn('flex shrink-0 items-center justify-center', wide && 'pe-px')} style={wide ? { width: SIDEBAR_COLLAPSED } : undefined}>
+          <Button variant="ghost" icon={<Menu size={20} />} aria-label={menuLabel} title={menuLabel}
+            aria-expanded={wide ? !collapsed : nav.open} aria-controls={wide ? 'sidebar' : 'nav-drawer'}
+            onClick={() => (wide ? toggle() : nav.setOpen(!nav.open))} />
         </div>
-        <SideLinks collapsed={collapsed} group="desktop" />
-        <div className="mt-auto border-t border-line pt-3">
-          <div className={cn('flex', collapsed && 'justify-center')}>
-            <WorkspaceSwitcher compact={collapsed} placement={collapsed ? 'side' : 'top'} />
+        {/* ps-7 is .app-main's left padding, so the logo starts on the page content's line. */}
+        <div className={cn('shrink-0 max-sm:[&_.display]:hidden', wide && 'ps-7')}><Brand /></div>
+        <div className="ms-auto flex items-center gap-2"><LanguagePicker /><ThemeToggle /><NotificationBell /><UserMenu signOut={signOut} /></div>
+      </header>
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {wide && <motion.aside id="sidebar" className="sidebar" initial={false} animate={{ width: collapsed ? SIDEBAR_COLLAPSED : '15.75rem', paddingInline: collapsed ? '.5rem' : '.75rem' }} transition={MOTION.spring}>
+          <div className="min-h-0 flex-1 overflow-y-auto"><SideLinks collapsed={collapsed} group="desktop" /></div>
+          <div className="border-t border-line pt-3">
+            <div className={cn('flex', collapsed && 'justify-center')}>
+              <WorkspaceSwitcher compact={collapsed} placement={collapsed ? 'side' : 'top'} />
+            </div>
           </div>
-        </div>
-      </motion.aside>}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="topbar">
-          <Button variant="ghost" icon={wide ? (collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />) : <PanelLeft size={19} />} aria-label={wide ? (collapsed ? tr('Expand sidebar') : tr('Collapse sidebar')) : tr('Open navigation')} title={wide ? (collapsed ? tr('Expand sidebar') : tr('Collapse sidebar')) : tr('Open navigation')} onClick={() => (wide ? toggle() : nav.setOpen(true))} />
-          <p className="text-sm text-muted max-md:hidden">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <div className="ms-auto flex items-center gap-2"><LanguagePicker /><ThemeToggle /><NotificationBell /><UserMenu signOut={signOut} /></div>
-        </header>
-        <main className="app-main">{children}</main>
+        </motion.aside>}
+        <main id="app-scroll" className="min-w-0 flex-1 overflow-y-auto" inert={nav.open}><div className="app-main">{children}</div></main>
+        {!wide && <NavDrawer open={nav.open} onClose={() => nav.setOpen(false)} />}
       </div>
-      <Drawer side="left" open={nav.open} onClose={() => nav.setOpen(false)} title={<Brand />}>
-        <div className="flex min-h-full flex-col">
-          <SideLinks group="mobile" />
-          <div className="mt-auto border-t border-line pt-3"><WorkspaceSwitcher placement="top" /></div>
-        </div>
-      </Drawer>
     </div>
   )
 }

@@ -241,7 +241,7 @@ html.dark {
   .drop-hint { margin: auto; padding: 1rem; font-size: .75rem; color: var(--muted); }
 
   /* chat */
-  .chat-frame { display: flex; height: calc(100dvh - 5.75rem); min-height: 28rem; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow); }
+  .chat-frame { display: flex; height: calc(100dvh - 5.5rem); min-height: 28rem; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow); }
   .chat-list { display: flex; width: 100%; flex-direction: column; background: var(--bg); }
   @media (width >= 48rem) { .chat-list { width: 17rem; flex-shrink: 0; border-inline-end: 1px solid var(--line); } }
   .channel-row { display: flex; width: 100%; align-items: center; gap: .6rem; border-radius: var(--r-ctl); padding: .45rem .55rem; text-align: start; transition: background-color .15s; }
@@ -370,18 +370,17 @@ html.dark {
   .code-chip { border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); padding: .5rem; text-align: center; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .85rem; letter-spacing: .05em; user-select: all; }
 
   /* application frame */
-  .sidebar { position: sticky; top: 0; z-index: 20; display: flex; height: 100dvh; flex-shrink: 0; flex-direction: column; border-inline-end: 1px solid var(--line); background: var(--sand); padding: 1rem .75rem; }
+  .sidebar { position: relative; z-index: 20; display: flex; min-height: 0; flex-shrink: 0; flex-direction: column; border-inline-end: 1px solid var(--line); background: var(--sand); padding: .75rem; }
   .side-link { position: relative; display: flex; align-items: center; gap: .7rem; border-radius: var(--r-ctl); padding: .55rem .7rem; font-size: .86rem; font-weight: 500; color: var(--muted); transition: color .18s; }
   .side-link:hover { color: var(--ink); }
   .side-on { color: var(--ink); font-weight: 600; }
   .side-pill { position: absolute; inset: 0; border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--shadow); }
   .drawer .side-pill { background: var(--sand); box-shadow: none; }
-  .topbar { position: sticky; top: 0; z-index: 15; display: flex; height: 3.75rem; align-items: center; gap: .75rem; border-bottom: 1px solid var(--line); background: var(--topbar-bg); padding-inline: 1rem; backdrop-filter: blur(10px); }
-  @media (width >= 40rem) { .topbar { padding-inline: 1.75rem; } }
+  .topbar { position: relative; z-index: 40; display: flex; width: 100%; height: 3.5rem; flex-shrink: 0; align-items: center; gap: .75rem; border-bottom: 1px solid var(--line); background: var(--topbar-bg); padding-inline: 1rem; }
 
-  .app-main { flex: 1; width: 100%; max-width: 82rem; margin-inline: auto; padding: 1.5rem 1rem 5.5rem; }
+  .app-main { width: 100%; max-width: 82rem; margin-inline: auto; padding: 1.5rem 1rem 5.5rem; }
   @media (width >= 40rem) { .app-main { padding: 1.75rem 1.75rem 4.5rem; } }
-  /* Chat fills the window exactly (header + both paddings = 5.75rem); only its own panes scroll. */
+  /* Chat fills the window exactly (header + both paddings = 5.5rem); only its own panes scroll. */
   .app-main:has(.chat-frame) { padding-block: 1rem; }
 }
 
@@ -427,3 +426,9 @@ html.dark {
 @media (min-width: 1024px) and (max-height: 900px) { .auth-logo .brand-logo { --brand-lg: 5.5rem; } }
 @media (max-width: 639px) { .auth-logo .brand-logo { --brand-lg: 5.5rem; } }
 .auth-compact .input { min-height: 2.25rem; padding-block: .375rem; }
+
+/* Topbar menus on phones: anchored to the bar's end edge instead of their trigger, so none leaves the screen. */
+@media (width < 40rem) {
+  .topbar .popover-wrap { position: static; }
+  .topbar .popover { inset-inline: auto .75rem; max-width: calc(100vw - 1.5rem); }
+}

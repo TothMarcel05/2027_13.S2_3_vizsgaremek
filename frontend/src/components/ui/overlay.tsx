@@ -149,7 +149,7 @@ export function Popover({ trigger, children, align = 'left', placement = 'bottom
       ? 'start-full top-0 ms-3'
       : cn(placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2', align === 'right' ? 'end-0' : 'start-0')
   return (
-    <div ref={root} className={cn('relative', wrapClass)}>
+    <div ref={root} className={cn('popover-wrap relative', wrapClass)}>
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
       <AnimatePresence>
         {open && (

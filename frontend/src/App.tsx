@@ -102,7 +102,7 @@ function Workspace({ signOut }: { signOut: () => void }) {
       <Shell signOut={signOut}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={`${workspace.id}:${section}`} initial="hidden" animate="show" exit="exit" variants={MOTION.page}
-            onAnimationStart={(definition) => { if (definition === 'show') window.scrollTo(0, 0) }}>
+            onAnimationStart={(definition) => { if (definition === 'show') document.getElementById('app-scroll')?.scrollTo(0, 0) }}>
             <ErrorBoundary key={location.pathname} scope="route">
             <Routes location={location}>
               <Route path="/" element={<Dashboard />} />

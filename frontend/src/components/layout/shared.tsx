@@ -213,7 +213,7 @@ export function NotificationBell({ placement = 'bottom', align = 'right' }: { pl
   return (
     <>
       <Popover
-        align={align} placement={placement} wrapClass="max-sm:static" className="w-[min(23rem,calc(100vw-2rem))] p-1.5 max-sm:!start-auto max-sm:!end-4"
+        align={align} placement={placement} className="w-[min(23rem,calc(100vw-1.5rem))] p-1.5"
         trigger={({ open, toggle }) => (
           <button type="button" className="icon-btn" onClick={toggle} aria-expanded={open} aria-label={tr('Notifications, {{total}} unread', { total })}>
             <motion.span key={total} animate={total ? { rotate: [0, -14, 12, -7, 0] } : {}} transition={{ duration: 0.55 }}><Bell size={18} /></motion.span>

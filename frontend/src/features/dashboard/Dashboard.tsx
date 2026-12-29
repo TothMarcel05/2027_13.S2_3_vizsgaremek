@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { ArrowRight, CalendarDays, CheckCircle2, Cloud, FolderKanban, MapPin } from 'lucide-react'
@@ -7,8 +7,8 @@ import { dashboardService } from '../../api/planner'
 import type { CalendarEvent, DashboardData, Project, Task } from '../../api/types'
 import { useMe, useWorkspace } from '../../lib/data'
 import { daysUntil, dueLabel, fmtBytes, fmtDate, fmtTime, extractGivenName } from '../../lib/utils'
-import { Button, Card, EmptyState, ErrorState, Item, PageHeader, PriorityBadge, Progress, SectionTitle, Skeleton, SkeletonGrid, Stagger, TASK_STATUS, hueStyle } from '../../components/ui/core'
-import { progressOf, useProjectAccess, useProjects, useTasksByProject } from '../projects/hooks'
+import { Card, EmptyState, ErrorState, Item, PageHeader, PriorityBadge, Progress, SectionTitle, Skeleton, SkeletonGrid, Stagger, TASK_STATUS, hueStyle } from '../../components/ui/core'
+import { progressOf, useProjects, useTasksByProject } from '../projects/hooks'
 import { TaskDetailModal } from '../projects/TaskDetailModal'
 import { tr, useLanguage } from '../../i18n'
 
@@ -133,7 +133,6 @@ const RowsSkeleton = () => (
 export function Dashboard() {
   useLanguage()
   const { workspace } = useWorkspace()
-  const navigate = useNavigate()
   const me = useMe()
   const [openTask, setOpenTask] = useState<{ id: string; projectId: string } | null>(null)
 
@@ -144,7 +143,6 @@ export function Dashboard() {
   const mine = [...tasks.byProject.values()].flat()
     .filter((t) => t.assigneeId === me?.id && t.status !== 'ready')
     .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
-  const access = useProjectAccess()
   const sample = useQuery({ queryKey: ['dashboard', workspace.id], queryFn: () => dashboardService.get(workspace.id) })
 
   const projectsReady = projects.isSuccess
@@ -160,8 +158,7 @@ export function Dashboard() {
 
   return (
     <>
-      <PageHeader eyebrow={workspace.name} title={greetingTitle(me?.name)} description={tr('Here’s what needs your attention today.')}
-        actions={<Button variant="primary" icon={<FolderKanban size={15} />} disabled={!access.can('project.create')} onClick={() => navigate('/projects?new=1')}>{tr('New project')}</Button>} />
+      <PageHeader eyebrow={workspace.name} title={greetingTitle(me?.name)} description={tr('Here’s what needs your attention today.')} />
       <Stagger className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-3 lg:grid-cols-4">
           {stats.map((s) => {
