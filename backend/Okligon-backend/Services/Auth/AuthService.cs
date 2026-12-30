@@ -146,6 +146,20 @@ namespace Okligon_backend.Services.Auth
             await _context.SaveChangesAsync();
         }
 
+        /// <summary>
+        /// Jelszó-ellenőrzés bejelentkezett műveletekhez: zárolt fióknál 429, hibás jelszó beleszámít a zárolásba.
+        /// A sikeres ellenőrzés nem nullázza a számlálót, azt csak a sikeres bejelentkezés teszi.
+        /// </summary>
+        public async Task<bool> CheckPasswordAsync(AppUser user, string password)
+        {
+            EnsureNotLockedOut(user);
+            if (!string.IsNullOrEmpty(password) && BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
+                return true;
+
+            await RegisterFailedAttemptAsync(user);
+            return false;
+        }
+
         private static void ClearFailedAttempts(AppUser user)
         {
             user.FailedLoginCount = 0;
@@ -299,7 +313,7 @@ namespace Okligon_backend.Services.Auth
         {
             var user = await _context.AppUsers
                 .FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null && u.IsActive == true);
-            if (user == null || string.IsNullOrEmpty(password) || !BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
+            if (user == null || !await CheckPasswordAsync(user, password))
                 return false;
 
             if (!user.Is2faEnabled) return true;
@@ -311,7 +325,10 @@ namespace Okligon_backend.Services.Auth
                 2 => await VerifyEmailCodeAsync(user, code),
                 _ => false
             };
-            return ok || await TryUseRecoveryCodeAsync(user, code);
+            if (ok || await TryUseRecoveryCodeAsync(user, code)) return true;
+
+            await RegisterFailedAttemptAsync(user);
+            return false;
         }
 
         /// <summary>E-mailes 2FA esetén megerősítő kód küldése a bejelentkezett felhasználónak (pl. fióktörléshez).</summary>
@@ -322,6 +339,7 @@ namespace Okligon_backend.Services.Auth
                 ?? throw new KeyNotFoundException("A felhasználó nem található.");
             if (!user.Is2faEnabled || user.TwoFactorType != 2)
                 throw new ArgumentException("Megerősítő kód csak e-mailes kétfaktoros hitelesítésnél küldhető.");
+            await EnsureEmailCodeCooldownAsync(user);
             await SendEmailCodeAsync(user);
         }
 
@@ -395,10 +413,10 @@ namespace Okligon_backend.Services.Auth
             if (user.Is2faEnabled)
                 throw new InvalidOperationException("A 2FA már be van kapcsolva!");
 
-            if (string.IsNullOrEmpty(password) || !BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
+            if (!await CheckPasswordAsync(user, password))
             {
                 _logger.LogWarning("TOTP 2FA beállítás elutasítva: hibás jelszó. UserId: {UserId}", userId);
-                throw new UnauthorizedAccessException("Hibás jelszó!");
+                throw new ArgumentException("Hibás jelszó!");
             }
 
             string secret;
@@ -458,10 +476,10 @@ namespace Okligon_backend.Services.Auth
             if (user == null)
                 throw new KeyNotFoundException("A felhasználó nem található!");
 
-            if (string.IsNullOrWhiteSpace(password) || !BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
+            if (!await CheckPasswordAsync(user, password))
             {
                 _logger.LogWarning("2FA kikapcsolás elutasítva: hibás jelszó. UserId: {UserId}, IP: {IpAddress}", userId, GetClientIpAddress());
-                throw new UnauthorizedAccessException("Hibás jelszó!");
+                throw new ArgumentException("Hibás jelszó!");
             }
 
             if (!user.Is2faEnabled)
@@ -481,6 +499,17 @@ namespace Okligon_backend.Services.Auth
             _logger.LogWarning("2FA kikapcsolva a fiókon! UserId: {UserId}, IP: {IpAddress}", userId, GetClientIpAddress());
 
             return new DisabledTwoFactorResultDto(DateTime.UtcNow, user.Is2faEnabled);
+        }
+
+        /// <summary>Felhasználónként 30 másodpercenként egy e-mailes kód kérhető.</summary>
+        private async Task EnsureEmailCodeCooldownAsync(AppUser user)
+        {
+            var since = DateTime.UtcNow.AddSeconds(-30);
+            if (await _context.User2faCodes.AnyAsync(c => c.UserId == user.Id && c.CreatedAt > since))
+            {
+                _logger.LogWarning("E-mailes 2FA kód kérése elutasítva (rate limit). UserId: {UserId}, IP: {IpAddress}", user.Id, GetClientIpAddress());
+                throw new InvalidOperationException("Kérjük, várj 30 másodpercet az újraküldés előtt!");
+            }
         }
 
         private async Task SendEmailCodeAsync(AppUser user)
@@ -558,10 +587,10 @@ namespace Okligon_backend.Services.Auth
             if (user.Is2faEnabled)
                 throw new InvalidOperationException("A 2FA már be van kapcsolva!");
 
-            if (!BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
+            if (!await CheckPasswordAsync(user, password))
             {
                 _logger.LogWarning("E-mailes 2FA aktiválás elutasítva: hibás jelszó. UserId: {UserId}", userId);
-                throw new UnauthorizedAccessException("Hibás jelszó!");
+                throw new ArgumentException("Hibás jelszó!");
             }
 
             var (plain, hashes) = GenerateRecoveryCodes();
@@ -587,10 +616,10 @@ namespace Okligon_backend.Services.Auth
             if (!user.Is2faEnabled)
                 throw new InvalidOperationException("A 2FA nincs bekapcsolva!");
 
-            if (!BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
+            if (!await CheckPasswordAsync(user, password))
             {
                 _logger.LogWarning("Recovery kód újragenerálás elutasítva: hibás jelszó. UserId: {UserId}", userId);
-                throw new UnauthorizedAccessException("Hibás jelszó!");
+                throw new ArgumentException("Hibás jelszó!");
             }
 
             var (plain, hashes) = GenerateRecoveryCodes();
@@ -612,16 +641,7 @@ namespace Okligon_backend.Services.Auth
                 .FirstOrDefaultAsync(u => u.Id == userId && u.DeletedAt == null && u.IsActive == true && u.Is2faEnabled && u.TwoFactorType == 2)
                     ?? throw new InvalidOperationException("Ehhez a fiókhoz nem kérhető e-mailes 2FA kód!");
 
-            var recentCode = await _context.User2faCodes
-                .Where(c => c.UserId == user.Id && c.CreatedAt > DateTime.UtcNow.AddSeconds(-30))
-                .AnyAsync();
-
-            if (recentCode)
-            {
-                _logger.LogWarning("E-mailes 2FA kód újraküldés elutasítva (rate limit). UserId: {UserId}, IP: {IpAddress}", user.Id, GetClientIpAddress());
-                throw new InvalidOperationException("Kérjük, várj 30 másodpercet az újraküldés előtt!");
-            }
-
+            await EnsureEmailCodeCooldownAsync(user);
             await SendEmailCodeAsync(user);
         }
 

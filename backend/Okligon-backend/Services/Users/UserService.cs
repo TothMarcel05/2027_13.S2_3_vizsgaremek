@@ -11,9 +11,12 @@ namespace Okligon_backend.Services.Users
         private readonly AppDbContext _context;
         private readonly ILogger<UserService> _logger;
         private readonly ISessionValidator _sessionValidator;
+        private readonly IAuthService _authService;
 
-        public UserService(AppDbContext context, ILogger<UserService> logger, ISessionValidator sessionValidator)
+        public UserService(AppDbContext context, ILogger<UserService> logger, ISessionValidator sessionValidator,
+            IAuthService authService)
         {
+            _authService = authService;
             _context = context;
             _logger = logger;
             _sessionValidator = sessionValidator;
@@ -115,7 +118,7 @@ namespace Okligon_backend.Services.Users
                 return false;
             }
 
-            bool isCurrentPasswordValid = BCrypt.Net.BCrypt.EnhancedVerify(dto.CurrentPassword, user.PasswordHash);
+            bool isCurrentPasswordValid = await _authService.CheckPasswordAsync(user, dto.CurrentPassword);
             if (!isCurrentPasswordValid)
             {
                 _logger.LogWarning("Jelszóváltoztatás elutasítva: hibás jelenlegi jelszó. UserId: {UserId}", userId);

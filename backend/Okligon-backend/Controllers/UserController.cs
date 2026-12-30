@@ -219,8 +219,15 @@ namespace Okligon_backend.Controllers
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> SendSecondFactorCode()
         {
-            await _authService.SendSecondFactorCodeAsync(User.GetUserId());
-            return NoContent();
+            try
+            {
+                await _authService.SendSecondFactorCodeAsync(User.GetUserId());
+                return NoContent();
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("30 másodperc"))
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { error = new { message = ex.Message, code = "TUL_SOK_KERES" } });
+            }
         }
 
         // 11. POST /api/users/me/avatar -> Profilkép feltöltése (PNG/JPEG/WebP/GIF, max. 2 MB, a tárhelykvótán kívül)

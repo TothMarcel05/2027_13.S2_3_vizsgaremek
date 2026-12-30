@@ -308,12 +308,12 @@ public class AuthTests : ApiTestBase
     }
 
     [Fact]
-    public async Task TwoFactorSetup_WrongPassword_Returns401()
+    public async Task TwoFactorSetup_WrongPassword_Returns400()
     {
         var user = await RegisterUserAsync("tfw");
         var res = await WithToken(user.Token).PostAsJsonAsync("/api/auth/2fa/setup", new { password = "RosszJelszo1!" });
 
-        await AssertError(res, HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");
+        await AssertError(res, HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
     }
 
     [Fact]

@@ -32,5 +32,6 @@ namespace Okligon_backend.Services.Auth
         Task ResendTwoFactorEmailCodeAsync(string twoFactorToken);
         Task<bool> VerifyPasswordAndSecondFactorAsync(Guid userId, string password, string? code);
         Task SendSecondFactorCodeAsync(Guid userId);
+        Task<bool> CheckPasswordAsync(AppUser user, string password);
     }
 }

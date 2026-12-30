@@ -29,7 +29,7 @@ function checkCode(code: string, status: number) {
   fail('That code is incorrect or has expired.', status)
 }
 
-const requirePassword = (password: string) => { if (password.length < 5) fail('Wrong password.', 401) }
+const requirePassword = (password: string) => { if (password.length < 5) fail('Wrong password.', 400) }
 const requirePasswordOrFail = (password: string) => { if (password.length < 5) fail('Hibás jelszó vagy megerősítő kód.', 400) }
 
 export function registerAuthRoutes(on: On, me: () => User, emailTaken: (email: string) => boolean, ownedWorkspaces: () => string[] = () => []) {
