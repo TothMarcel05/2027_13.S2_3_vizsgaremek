@@ -27,6 +27,7 @@ using Okligon_backend.Services.Token;
 using Okligon_backend.Services.Users;
 using Okligon_backend.Services.Workspaces;
 using Scalar.AspNetCore;
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 
@@ -120,6 +121,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICalendarService, CalendarService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IPermissionLoader, PermissionLoader>();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
@@ -202,7 +204,8 @@ builder.Services
                 }
 
                 var validator = context.HttpContext.RequestServices.GetRequiredService<ISessionValidator>();
-                if (!await validator.IsActiveAsync(userId, sessionId.Value))
+                // A rendszerszerepkör is egyezzen az adatbázissal: visszaminősítés után a régi token nem használható.
+                if (!await validator.IsActiveAsync(userId, sessionId.Value, principal.FindFirstValue(ClaimTypes.Role)))
                     context.Fail("A munkamenet visszavont, lejárt vagy a fiók inaktív.");
             },
             OnMessageReceived = context =>

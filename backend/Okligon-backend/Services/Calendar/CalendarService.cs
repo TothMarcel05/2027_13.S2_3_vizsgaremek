@@ -1,7 +1,7 @@
 ﻿using System.Security.Claims;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Okligon_backend.Authorization;
 using Microsoft.Extensions.Logging;
 using Okligon_backend.Data;
 using Okligon_backend.DTOs.Calendar;
@@ -14,15 +14,18 @@ namespace Okligon_backend.Services.Calendar
         private readonly AppDbContext _context;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly ILogger<CalendarService> _logger;
+        private readonly IPermissionLoader _permissions;
 
         public CalendarService(
             AppDbContext context,
             IHttpContextAccessor httpContextAccessor,
-            ILogger<CalendarService> logger)
+            ILogger<CalendarService> logger,
+            IPermissionLoader permissions)
         {
             _context = context;
             _httpContextAccessor = httpContextAccessor;
             _logger = logger;
+            _permissions = permissions;
         }
 
         // 1. LÉTREHOZÁS
@@ -257,38 +260,23 @@ namespace Okligon_backend.Services.Calendar
 
             if (IsSystemAdmin()) return true;
 
-            var permissionsJson = user.FindFirstValue("all_roles_permissions");
-            if (string.IsNullOrEmpty(permissionsJson)) return false;
-
-            try
-            {
-                var rolesAndPermissions = JsonSerializer.Deserialize<Dictionary<string, List<string>>>(permissionsJson);
-                if (rolesAndPermissions == null) return false;
-
-                // 1. Projekt-szintű jogosultság ellenőrzése
-                if (rolesAndPermissions.TryGetValue(projectId.ToString(), out var projPerms) &&
-                    projPerms.Contains("calendar.manage"))
-                {
-                    return true;
-                }
-
-                // 2. Fallback: aktív munkaterület jogosultsága (Workspace Owner/Admin),
-                //    kizárólag az aktív munkaterülethez tartozó projektre
-                var activeWsId = user.FindFirstValue("active_workspace_id");
-                if (!string.IsNullOrEmpty(activeWsId) &&
-                    rolesAndPermissions.TryGetValue(activeWsId, out var wsPerms) &&
-                    wsPerms.Contains("calendar.manage") &&
-                    Guid.TryParse(activeWsId, out var activeWsGuid))
-                {
-                    return await _context.Projects.AnyAsync(p => p.Id == projectId && p.WorkspaceId == activeWsGuid);
-                }
-            }
-            catch
-            {
+            // A jogosultságok az adatbázisból jönnek, a token listája elavulhatott.
+            if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+                || !Guid.TryParse(user.FindFirstValue("active_workspace_id"), out var activeWorkspaceId))
                 return false;
-            }
 
-            return false;
+            var rolesAndPermissions = await _permissions.LoadAsync(userId, activeWorkspaceId);
+
+            // 1. Projekt-szintű jogosultság ellenőrzése
+            if (rolesAndPermissions.TryGetValue(projectId.ToString(), out var projectPermissions)
+                && projectPermissions.Contains("calendar.manage"))
+                return true;
+
+            // 2. Fallback: aktív munkaterület jogosultsága (Workspace Owner/Admin),
+            //    kizárólag az aktív munkaterülethez tartozó projektre
+            return rolesAndPermissions.TryGetValue(activeWorkspaceId.ToString(), out var workspacePermissions)
+                && workspacePermissions.Contains("calendar.manage")
+                && await _context.Projects.AnyAsync(p => p.Id == projectId && p.WorkspaceId == activeWorkspaceId);
         }
 
         private static DateDto MapToDto(CalendarEvent e) => new(

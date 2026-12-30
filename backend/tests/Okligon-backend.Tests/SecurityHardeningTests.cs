@@ -201,7 +201,11 @@ public class SecurityHardeningTests : ApiTestBase
         Assert.True(sessions.Count >= 2);
         Assert.Single(sessions, s => s.GetProperty("isCurrent").GetBoolean());
 
-        var otherId = sessions.First(s => !s.GetProperty("isCurrent").GetBoolean()).GetProperty("sessionId").GetGuid();
+        // A lista sorrendjére nem lehet építeni (másodperc pontos időbélyegek, a regisztrációs belépés is szerepel):
+        // a "phone" munkamenetet a saját tokenjének "sid" claimje azonosítja.
+        var otherId = Guid.Parse(new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler()
+            .ReadJwtToken(other.Access).Claims.First(c => c.Type == "sid").Value);
+        Assert.Contains(sessions, s => s.GetProperty("sessionId").GetGuid() == otherId);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/users/me/sessions/{otherId}")).StatusCode);
 
         await AssertError(await RefreshAsync(other.Refresh), HttpStatusCode.Unauthorized, "NINCS_HITELESITVE");

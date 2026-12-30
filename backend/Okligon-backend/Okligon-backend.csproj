@@ -5,6 +5,8 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<RootNamespace>Okligon_backend</RootNamespace>
+		<!-- A felhasználói feltöltések sosem részei a buildnek: egy feltöltött .cs / .razor fájl különben lefordulna. -->
+		<DefaultItemExcludes>$(DefaultItemExcludes);Uploads\**</DefaultItemExcludes>
 	</PropertyGroup>
 
 	<ItemGroup>

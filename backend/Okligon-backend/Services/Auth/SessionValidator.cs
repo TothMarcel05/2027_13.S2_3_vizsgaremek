@@ -15,7 +15,8 @@ namespace Okligon_backend.Services.Auth
     /// </summary>
     public interface ISessionValidator
     {
-        Task<bool> IsActiveAsync(Guid userId, Guid sessionId);
+        /// <param name="globalRole">Ha meg van adva (a token szerepkör-claimje), a felhasználó jelenlegi globális szerepkörének egyeznie kell vele.</param>
+        Task<bool> IsActiveAsync(Guid userId, Guid sessionId, string? globalRole = null);
 
         /// <summary>A felhasználó összes gyorsítótárazott munkamenet-ellenőrzését eldobja (visszavonás után hívandó).</summary>
         void InvalidateUser(Guid userId);
@@ -37,9 +38,9 @@ namespace Okligon_backend.Services.Auth
             _ttl = TimeSpan.FromSeconds(Math.Max(0, config.GetValue("Security:SessionCacheSeconds", 15)));
         }
 
-        public async Task<bool> IsActiveAsync(Guid userId, Guid sessionId)
+        public async Task<bool> IsActiveAsync(Guid userId, Guid sessionId, string? globalRole = null)
         {
-            var key = $"session:{userId}:{sessionId}";
+            var key = $"session:{userId}:{sessionId}:{globalRole}";
             if (_cache.TryGetValue(key, out bool cached)) return cached;
 
             // Az érvénytelenítési token a lekérdezés ELŐTT készül: egy közben érkező visszavonás így a most
@@ -50,14 +51,17 @@ namespace Okligon_backend.Services.Auth
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var now = DateTime.UtcNow;
 
-            var active = await db.UserSessions
+            var currentRole = await db.UserSessions
                 .AsNoTracking()
-                .AnyAsync(s => s.Id == sessionId
-                               && s.UserId == userId
-                               && !s.IsRevoked
-                               && s.ExpiresAt > now
-                               && s.User.IsActive != false
-                               && s.User.DeletedAt == null);
+                .Where(s => s.Id == sessionId
+                            && s.UserId == userId
+                            && !s.IsRevoked
+                            && s.ExpiresAt > now
+                            && s.User.IsActive != false
+                            && s.User.DeletedAt == null)
+                .Select(s => (sbyte?)s.User.GlobalRole)
+                .FirstOrDefaultAsync();
+            var active = currentRole != null && (globalRole == null || globalRole == currentRole.Value.ToString());
 
             if (_ttl > TimeSpan.Zero && !userToken.IsCancellationRequested)
             {

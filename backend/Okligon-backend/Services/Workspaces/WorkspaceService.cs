@@ -24,9 +24,12 @@ namespace Okligon_backend.Services.Workspaces
 
         private readonly INotificationPublisher _notifications;
 
+        private readonly IPermissionLoader _permissionLoader;
+
         public WorkspaceService(AppDbContext context, ITokenService tokenService, ILogger<WorkspaceService> logger,
-            INotificationPublisher notifications)
+            INotificationPublisher notifications, IPermissionLoader permissionLoader)
         {
+            _permissionLoader = permissionLoader;
             _notifications = notifications;
             _context = context;
             _tokenService = tokenService;
@@ -225,51 +228,23 @@ namespace Okligon_backend.Services.Workspaces
                 throw new UnauthorizedAccessException("Érvénytelen felhasználó!");
             }
 
-            var rolesNPermissions = new Dictionary<string, List<string>>();
-
-            // 1. Workspace-szintű jogosultságok lekérése
-            var workspaceMembership = await _context.WorkspaceMembers
-                .Where(m => m.UserId == userId && m.WorkspaceId == workspaceId)
-                .Select(m => new
-                {
-                    Permissions = m.Role.Permissions.Select(p => p.Code).ToList()
-                })
-                .FirstOrDefaultAsync();
+            var isMember = await _context.WorkspaceMembers.AnyAsync(m => m.UserId == userId && m.WorkspaceId == workspaceId);
 
             // Ha nem tagja a workspace-nek és nem is SystemAdmin, utasítsuk el
-            if (workspaceMembership == null && user.GlobalRole != 2)
+            if (!isMember && user.GlobalRole != 2)
             {
                 _logger.LogWarning("Jogosulatlan munkaterület-belépési kísérlet! UserId: {UserId}, WorkspaceId: {WorkspaceId}", userId, workspaceId);
                 throw new UnauthorizedAccessException("Nincs hozzáférésed ehhez a munkaterülethez!");
             }
 
-            if (workspaceMembership != null)
-            {
-                rolesNPermissions[workspaceId.ToString()] = workspaceMembership.Permissions.Distinct().ToList();
-            }
-            else if (user.GlobalRole == 2)
+            if (!isMember)
             {
                 _logger.LogInformation("SystemAdmin globális jogosultsággal lépett be a munkaterületre. UserId: {UserId}, WorkspaceId: {WorkspaceId}",
                     userId, workspaceId);
             }
 
-            // 2. Projekt-szintű jogosultságok lekérése az adott workspace-en belül
-            var projectMemberships = await _context.ProjectMembers
-                .Where(pm => pm.UserId == userId && pm.WorkspaceId == workspaceId)
-                .Select(pm => new
-                {
-                    pm.ProjectId,
-                    Permissions = pm.Role.Permissions.Select(p => p.Code).ToList()
-                })
-                .ToListAsync();
-
-            foreach (var projectGroup in projectMemberships.GroupBy(pm => pm.ProjectId))
-            {
-                rolesNPermissions[projectGroup.Key.ToString()] = projectGroup
-                    .SelectMany(pm => pm.Permissions)
-                    .Distinct()
-                    .ToList();
-            }
+            // A token listája csak a felület gombjaihoz kell; a szerver minden kérésnél újra az adatbázisból olvas.
+            var rolesNPermissions = await _permissionLoader.LoadAsync(userId, workspaceId);
 
             _logger.LogDebug("Munkaterület token kiállítva. UserId: {UserId}, WorkspaceId: {WorkspaceId}, ProjektekSzáma: {ProjectCount}",
                 userId, workspaceId, rolesNPermissions.Count);

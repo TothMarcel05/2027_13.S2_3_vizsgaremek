@@ -190,6 +190,7 @@ public class AdminService : IAdminService
         user.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();
+        _sessionValidator.InvalidateUser(userId);   // a régi szerepkörű token azonnal érvénytelen
 
         if (oldRole != dto.NewGlobalRole)
             await _notifications.NotifyAsync([userId], NotificationTypes.RoleAssigned, null,

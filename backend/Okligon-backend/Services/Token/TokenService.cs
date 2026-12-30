@@ -119,8 +119,9 @@ namespace Okligon_backend.Services.Token
         /// gyorsítótárral, a visszavonó műveleteknél azonnali érvénytelenítéssel) ellenőrzi a SessionValidatorral, hogy a
         /// munkamenet nem visszavont/lejárt, a felhasználó pedig nem felfüggesztett/törölt. Kijelentkezés, jelszócsere,
         /// munkamenet-visszavonás vagy felfüggesztés után a már kiadott token ezért azonnal érvénytelen. A munkaterület-
-        /// adatokhoz minden kérés az adatbázisban a tagságot is ellenőrzi (a tokenben lévő jogosultság-claim legfeljebb a
-        /// lejáratáig lehet elavult).
+        /// adatokhoz a jogosultságot minden kérés az adatbázisból olvassa (PermissionLoader); a tokenben lévő
+        /// jogosultság-claim csak a felület gombjaihoz szolgál, a szerver nem bízik benne. A globális szerepkör-claimnek
+        /// egyeznie kell az adatbázissal.
         /// </summary>
         private string BuildJwt(IEnumerable<Claim> claims, string? audienceSuffix = null, double? expiryMinutes = null)
         {

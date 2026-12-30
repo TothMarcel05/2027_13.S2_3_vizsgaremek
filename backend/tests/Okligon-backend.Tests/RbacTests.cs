@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Okligon_backend.Tests;
 
-/// <summary>Szerepkör- és jogosultságalapú hozzáférés-vezérlés (JWT claimek + PermissionHandler).</summary>
+/// <summary>Szerepkör- és jogosultságalapú hozzáférés-vezérlés (JWT + adatbázisból olvasott jogosultságok, PermissionHandler).</summary>
 public class RbacTests : ApiTestBase
 {
     public RbacTests(ApiFactory factory) : base(factory) { }
@@ -131,12 +131,27 @@ public class RbacTests : ApiTestBase
     }
 
     [Fact]
-    public async Task ValidlySignedToken_WithGrantedPermission_IsAllowed()
+    public async Task ValidlySignedToken_WithPermissionClaimNotBackedByDatabase_IsDenied()
     {
         var ws = TestData.Ws1.ToString();
-        var granted = ForgeToken(RealSecret, "1", ws, $"{{\"{ws}\":[\"workspace.roles.manage\"]}}", sid: await RealSessionIdAsync());
+        var forged = ForgeToken(RealSecret, "1", ws, $"{{\"{ws}\":[\"workspace.roles.manage\"]}}", sid: await RealSessionIdAsync());
 
-        Assert.Equal(HttpStatusCode.OK, (await WithToken(granted).GetAsync("/api/auth/roles")).StatusCode);
+        await AssertError(await WithToken(forged).GetAsync("/api/auth/roles"), HttpStatusCode.Forbidden, "NINCS_JOGOSULTSAG");
+    }
+
+    [Fact]
+    public async Task PromotedMember_GainsPermissionWithTheSameToken()
+    {
+        var ws = await CreateOwnerWithWorkspaceAsync();
+        var user = await RegisterUserAsync("prm");
+        var client = WithToken(await AddMemberAsync(ws, user, TestData.RoleViewer));
+        await AssertError(await client.GetAsync("/api/auth/roles"), HttpStatusCode.Forbidden, "NINCS_JOGOSULTSAG");
+
+        var promote = await WithToken(ws.Token).PutAsJsonAsync($"/api/workspaces/{ws.WorkspaceId}/members/{user.Id}",
+            new { roleId = TestData.RoleAdmin });
+        Assert.Equal(HttpStatusCode.OK, promote.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/roles")).StatusCode);
     }
 
     // ---------- Munkaterület-szintű szerepkörök ----------
@@ -219,7 +234,7 @@ public class RbacTests : ApiTestBase
             new { workspaceName = "Átvétel" }), HttpStatusCode.Forbidden, "NINCS_JOGOSULTSAG");
     }
 
-    // ---------- Egyedi szerepkör: a jogosultságok a tokenben jelennek meg ----------
+    // ---------- Egyedi szerepkör jogosultságai ----------
 
     [Fact]
     public async Task CustomRole_WithOnlyStorageRead_CanListButNotWrite()
