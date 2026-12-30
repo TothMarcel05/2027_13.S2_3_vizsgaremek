@@ -949,6 +949,12 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.CreatedBy)
                 .HasComment("Létrehozó felhasználó")
                 .HasColumnName("created_by");
+            entity.Property(e => e.Version)
+                .IsConcurrencyToken()
+                .HasDefaultValue(1)
+                .HasSentinel(0)
+                .HasComment("Verziószám ütközésészleléshez")
+                .HasColumnName("version");
             entity.Property(e => e.DeletedAt)
                 .HasComment("Soft delete: a törlés ideje, NULL = aktív task")
                 .HasColumnType("timestamp")

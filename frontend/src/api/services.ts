@@ -40,6 +40,7 @@ const toTask = (dto: T.ProjectTaskDto): T.Task => ({
   status: fromCode(TASK_STATUS_CODE, dto.status, 'planning'),
   priority: fromCode(PRIORITY_CODE, dto.priority, 'medium'),
   dueDate: dto.dueDate, assigneeId: dto.assigneeUserId, assigneeRoleId: dto.assigneeRoleId, createdAt: dto.createdAt,
+  version: dto.version,
 })
 
 /** The largest page `GET /workspaces/{id}/projects` accepts. */
@@ -147,7 +148,7 @@ const apiTaskService: TaskService = {
     const body: T.UpdateTaskDto = {
       title: next.title, description: next.description || null, priority: PRIORITY_CODE[next.priority],
       status: TASK_STATUS_CODE[next.status], dueDate: next.dueDate, assigneeUserId: next.assigneeId,
-      assigneeRoleId: next.assigneeRoleId,
+      assigneeRoleId: next.assigneeRoleId, expectedVersion: next.version,
     }
     await scoped(workspaceId, { method: 'PUT', path: `/projects/tasks/${id}`, body })
   },

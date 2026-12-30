@@ -24,6 +24,7 @@ const toTask = (t: MockTask): Task => ({
   id: t.id, projectId: t.projectId, title: t.title, description: t.description, status: TASK_FROM[t.status],
   priority: t.priority, dueDate: toDay(t.dueDate), assigneeId: t.reservedById ?? t.assigneeId,
   assigneeRoleId: t.assigneeRoleId ?? null, createdAt: null,
+  version: t.version ?? 1,
 })
 
 function taskBody({ status, dueDate, assigneeId, ...rest }: TaskPatch | TaskInput & { status?: TaskStatus }) {

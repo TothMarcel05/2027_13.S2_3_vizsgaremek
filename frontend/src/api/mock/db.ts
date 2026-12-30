@@ -43,6 +43,8 @@ export interface MockTask {
   reservedById: T.ID | null
   /** Absent in data saved before task roles existed. */
   assigneeRoleId?: T.ID | null
+  /** Absent means 1. */
+  version?: number
   tags: string[]
 }
 

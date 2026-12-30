@@ -146,7 +146,8 @@ namespace Okligon_backend.Services.Projects
                     t.DueDate,
                     t.AssigneeUserId,
                     t.CreatedAt,
-                    t.AssigneeRoleId
+                    t.AssigneeRoleId,
+                    t.Version
                 ))
                 .ToListAsync();
         }
@@ -166,7 +167,8 @@ namespace Okligon_backend.Services.Projects
                     t.DueDate,
                     t.AssigneeUserId,
                     t.CreatedAt,
-                    t.AssigneeRoleId
+                    t.AssigneeRoleId,
+                    t.Version
                 ))
                 .FirstOrDefaultAsync();
 
@@ -271,6 +273,7 @@ namespace Okligon_backend.Services.Projects
 
             var oldStatus = task.Status;
             task.Status = (sbyte)newStatus;
+            task.Version++;
             task.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
@@ -360,6 +363,14 @@ namespace Okligon_backend.Services.Projects
                 return null;
             }
 
+            // A betöltés utáni módosítást a Version konkurrencia-token fogja meg mentéskor
+            if (dto.ExpectedVersion.HasValue && dto.ExpectedVersion != task.Version)
+            {
+                _logger.LogWarning("Feladat módosítása elutasítva: elavult verzió. TaskId: {TaskId}, Küldött: {Expected}, Aktuális: {Actual}",
+                    task.Id, dto.ExpectedVersion, task.Version);
+                throw new InvalidOperationException("A feladatot közben módosították. Töltsd újra, és próbáld meg ismét.");
+            }
+
             EnsureValidTitle(dto.Title);
             EnsureValidTaskStatus(dto.Status);
             EnsureValidPriority(dto.Priority);
@@ -386,6 +397,7 @@ namespace Okligon_backend.Services.Projects
             task.DueDate = dto.DueDate;
             task.AssigneeUserId = dto.AssigneeUserId;
             task.AssigneeRoleId = dto.AssigneeRoleId;
+            task.Version++;
             task.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
@@ -404,7 +416,8 @@ namespace Okligon_backend.Services.Projects
                 task.DueDate,
                 task.AssigneeUserId,
                 task.CreatedAt,
-                task.AssigneeRoleId
+                task.AssigneeRoleId,
+                task.Version
             );
         }
 

@@ -59,4 +59,38 @@ public class PasswordAttemptLimitTests : ApiTestBase
 
         await AssertError(await client.PostAsync("/api/users/me/2fa-code", null), HttpStatusCode.TooManyRequests, "TUL_SOK_KERES");
     }
+
+    [Theory]
+    [InlineData("change-password")]
+    [InlineData("login")]
+    public async Task ParallelWrongPasswords_CannotExceedTheThreshold(string operation)
+    {
+        var user = await RegisterUserAsync("par");
+        var client = WithToken(user.Token);
+        Task<HttpResponseMessage> Try(string password) => operation == "login"
+            ? Anonymous().PostAsJsonAsync("/api/auth/login", new { email = user.Email, password })
+            : SendAsync(client, operation, password);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => Try(Wrong)).ToList());
+
+        // Legfeljebb a küszöbnyi kérés jelszavát ellenőrizheti a szerver, a többi zárolást kap.
+        var verified = responses.Count(r => r.StatusCode != HttpStatusCode.TooManyRequests);
+        Assert.InRange(verified, 1, 10);
+        await AssertError(await Try(user.Password), HttpStatusCode.TooManyRequests, "FIOK_ZAROLVA");
+    }
+
+    [Fact]
+    public async Task CorrectPasswords_DoNotUseUpTheAttempts()
+    {
+        var user = await RegisterUserAsync("ok");
+        var client = WithToken(user.Token);
+        for (var i = 0; i < 9; i++)
+            await AssertError(await SendAsync(client, "setup", Wrong), HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
+
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, "setup", user.Password)).StatusCode);
+
+        await AssertError(await SendAsync(client, "setup", Wrong), HttpStatusCode.BadRequest, "ERVENYTELEN_KERES");
+        await AssertError(await SendAsync(client, "setup", user.Password), HttpStatusCode.TooManyRequests, "FIOK_ZAROLVA");
+    }
 }

@@ -652,7 +652,9 @@ namespace Okligon_backend.Services.Workspaces
             var reserved = await _context.ProjectTasks
                 .Where(t => t.Id == task.Id && t.AssigneeUserId == null && t.AssigneeRoleId == requiredRoleId
                     && t.Status != 3 && t.DeletedAt == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.AssigneeUserId, (Guid?)user.Id));
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.AssigneeUserId, (Guid?)user.Id)
+                    .SetProperty(t => t.Version, t => t.Version + 1));
 
             if (reserved == 0)
             {
@@ -711,11 +713,19 @@ namespace Okligon_backend.Services.Workspaces
             }
 
             // A saját foglalás a projektszerepkör elvesztése után is lemondható
-            // 4. Módosítás és mentés az adatbázisba
-            task.AssigneeUserId = null;
-            task.UpdatedAt = DateTime.UtcNow;
+            // 4. Feltételes mentés: ha a feladatot közben átosztották, az új felelős megmarad
+            var released = await _context.ProjectTasks
+                .Where(t => t.Id == task.Id && t.AssigneeUserId == user.Id && t.DeletedAt == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.AssigneeUserId, (Guid?)null)
+                    .SetProperty(t => t.Version, t => t.Version + 1)
+                    .SetProperty(t => t.UpdatedAt, DateTime.UtcNow));
 
-            await _context.SaveChangesAsync();
+            if (released == 0)
+            {
+                _logger.LogWarning("Feladat lemondása elutasítva: a feladat időközben megváltozott. TaskId: {TaskId}, UserId: {UserId}", task.Id, user.Id);
+                throw new InvalidOperationException("A feladatot közben módosították. Töltsd újra, és próbáld meg ismét.");
+            }
 
             _logger.LogInformation("Feladat lefoglalása sikeresen lemondva. TaskId: {TaskId}, ProjectId: {ProjectId}, UserId: {UserId}",
                 task.Id, dto.projectId, user.Id);

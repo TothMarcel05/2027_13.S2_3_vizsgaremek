@@ -32,7 +32,9 @@ namespace Okligon_backend.DTOs.Project
         sbyte Status,
         DateOnly? DueDate,
         Guid? AssigneeUserId,
-        Guid? AssigneeRoleId = null
+        Guid? AssigneeRoleId = null,
+        // Ha meg van adva és a feladat közben módosult, a kérés 409-cel elutasul
+        int? ExpectedVersion = null
     );
 
     #endregion
@@ -76,7 +78,8 @@ namespace Okligon_backend.DTOs.Project
         DateOnly? dueDate,
         Guid? assigneeUserId,
         DateTime? createdAt,
-        Guid? assigneeRoleId
+        Guid? assigneeRoleId,
+        int version
     );
 
     public record ProjectTaskResponseDto(
@@ -89,7 +92,8 @@ namespace Okligon_backend.DTOs.Project
         DateOnly? dueDate,
         Guid? assigneeUserId,
         DateTime? createdAt,
-        Guid? assigneeRoleId
+        Guid? assigneeRoleId,
+        int version
     );
 
 

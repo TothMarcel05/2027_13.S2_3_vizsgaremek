@@ -312,7 +312,7 @@ on('PATCH', '/tasks/:id', ({ p, body }) => {
   const statusOnly = Object.keys(body).length === 1 && body.status !== undefined
   if (statusOnly) logActivity(t.projectId, t, 'status_changed', { from: t.status, to: body.status })
   else logActivity(t.projectId, t, 'task_updated', {})
-  return Object.assign(t, body)
+  return Object.assign(t, body, { version: (t.version ?? 1) + 1 })
 })
 on('POST', '/tasks/:id/reserve', ({ p }) => {
   const t = find(db.tasks, p[0])
@@ -321,12 +321,12 @@ on('POST', '/tasks/:id/reserve', ({ p }) => {
   if (t.assigneeRoleId && !holdsRole(t.projectId, t.assigneeRoleId, ME)) fail('You don’t have the role this task is for.', 403)
   if (t.status === 'done') fail('A finished task can’t be reserved.', 409)
   logActivity(t.projectId, t, 'task_reserved', {})
-  return Object.assign(t, { reservedById: ME, assigneeId: ME })
+  return Object.assign(t, { reservedById: ME, assigneeId: ME, version: (t.version ?? 1) + 1 })
 })
 on('POST', '/tasks/:id/unreserve', ({ p }) => {
   const t = find(db.tasks, p[0])
   logActivity(t.projectId, t, 'task_unreserved', {})
-  return Object.assign(t, { reservedById: null, assigneeId: null })
+  return Object.assign(t, { reservedById: null, assigneeId: null, version: (t.version ?? 1) + 1 })
 })
 on('DELETE', '/tasks/:id', ({ p }) => {
   const t = find(db.tasks, p[0])

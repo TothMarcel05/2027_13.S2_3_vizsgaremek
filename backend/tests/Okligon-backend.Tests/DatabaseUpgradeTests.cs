@@ -194,4 +194,19 @@ public class DatabaseUpgradeTests : IAsyncLifetime
 
         await RunInitializerAsync();
     }
+
+    [Fact]
+    public async Task MissingTaskVersionColumn_IsAdded_AndExistingTasksStartAtOne()
+    {
+        await ExecuteAsync("ALTER TABLE project_task DROP COLUMN version;");
+
+        await RunInitializerAsync();
+
+        using var scope = _services.CreateScope();
+        var tasks = await scope.ServiceProvider.GetRequiredService<AppDbContext>().ProjectTasks.AsNoTracking().ToListAsync();
+        Assert.NotEmpty(tasks);
+        Assert.All(tasks, t => Assert.Equal(1, t.Version));
+
+        await RunInitializerAsync();
+    }
 }

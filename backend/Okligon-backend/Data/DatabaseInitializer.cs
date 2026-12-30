@@ -14,16 +14,17 @@ public static class DatabaseInitializer
 {
     private const string SchemaFile = "adatbázis.sql";
     private const string SeedFile = "seed.sql";
-    private const string ProjectVisualMigrationFile = "migration_project_code_color.sql";
-    private const string RoleWorkspaceMigrationFile = "migration_role_workspace.sql";
-    private const string UserBioMigrationFile = "migration_user_bio.sql";
-    private const string ChatReadMigrationFile = "migration_chat_last_read.sql";
-    private const string AuthHardeningMigrationFile = "migration_auth_hardening.sql";
-    private const string CollaborationMigrationFile = "migration_collaboration.sql";
-    private const string TermsMigrationFile = "migration_terms.sql";
-    private const string ChatMuteMigrationFile = "migration_chat_mute.sql";
-    private const string NotificationMigrationFile = "migration_notifications.sql";
-    private const string TaskFilesMigrationFile = "migration_task_files.sql";
+    private const string ProjectVisualMigrationFile = "migrations/migration_project_code_color.sql";
+    private const string RoleWorkspaceMigrationFile = "migrations/migration_role_workspace.sql";
+    private const string UserBioMigrationFile = "migrations/migration_user_bio.sql";
+    private const string ChatReadMigrationFile = "migrations/migration_chat_last_read.sql";
+    private const string AuthHardeningMigrationFile = "migrations/migration_auth_hardening.sql";
+    private const string CollaborationMigrationFile = "migrations/migration_collaboration.sql";
+    private const string TermsMigrationFile = "migrations/migration_terms.sql";
+    private const string ChatMuteMigrationFile = "migrations/migration_chat_mute.sql";
+    private const string NotificationMigrationFile = "migrations/migration_notifications.sql";
+    private const string TaskFilesMigrationFile = "migrations/migration_task_files.sql";
+    private const string TaskVersionMigrationFile = "migrations/migration_task_version.sql";
 
     public static async Task InitializeAsync(IServiceProvider services, IHostEnvironment env)
     {
@@ -147,6 +148,8 @@ public static class DatabaseInitializer
             await RunMigrationAsync(conn, databaseDir, NotificationMigrationFile, logger);
         if (await ColumnMissingAsync(conn, "storage_node", "task_id"))
             await RunMigrationAsync(conn, databaseDir, TaskFilesMigrationFile, logger);
+        if (await ColumnMissingAsync(conn, "project_task", "version"))
+            await RunMigrationAsync(conn, databaseDir, TaskVersionMigrationFile, logger);
 
         // 4. Tesztadatok csak akkor, ha az app_user tábla létezik és üres
         var hasUserTable = await ScalarAsync(conn,

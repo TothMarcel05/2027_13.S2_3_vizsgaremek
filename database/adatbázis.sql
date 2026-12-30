@@ -291,6 +291,7 @@ CREATE TABLE project_task (
     due_date            DATE COMMENT 'Határidő',
     created_at          TIMESTAMP    DEFAULT CURRENT_TIMESTAMP COMMENT 'Létrehozás ideje',
     updated_at          TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Utolsó módosítás ideje',
+    version             INT          NOT NULL DEFAULT 1 COMMENT 'Verziószám ütközésészleléshez',
     deleted_at          TIMESTAMP    NULL DEFAULT NULL COMMENT 'Soft delete: a törlés ideje, NULL = aktív task',
 
     CONSTRAINT fk_task_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE,

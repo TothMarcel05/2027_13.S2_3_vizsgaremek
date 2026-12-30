@@ -51,6 +51,11 @@
         "StatusCode": 409,
         "Code": "UTKOZES"
       },
+      "DbUpdateConcurrencyException": {
+        "StatusCode": 409,
+        "Code": "UTKOZES",
+        "Message": "Az adatot közben módosították. Töltsd újra, és próbáld meg ismét."
+      },
       "AccountLockedException": {
         "StatusCode": 429,
         "Code": "FIOK_ZAROLVA"

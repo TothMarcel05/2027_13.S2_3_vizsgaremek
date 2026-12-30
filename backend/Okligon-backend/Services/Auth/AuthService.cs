@@ -121,29 +121,59 @@ namespace Okligon_backend.Services.Auth
         /// <summary>Ennyi másodpercig fogadjuk el még a legutóbb lecserélt refresh tokent (elveszett válasz esetére).</summary>
         private int RefreshReuseGraceSeconds => Math.Max(0, _config.GetValue("Security:RefreshReuseGraceSeconds", 30));
 
-        /// <summary>Zárolt fióknál a jelszót sem ellenőrizzük, így a zárolás alatt nem lehet tovább próbálkozni.</summary>
-        private void EnsureNotLockedOut(AppUser user)
+        /// <summary>
+        /// Jelszó- vagy 2FA-ellenőrzés próbálkozás-korláttal. A próbálkozást még az ellenőrzés ELŐTT, atomi
+        /// növeléssel foglaljuk le, így párhuzamos kérésekkel sem ellenőrizhető a küszöbnél több titok.
+        /// Siker esetén a foglalás visszajár, a küszöböt elérő hibás próbálkozás zárolja a fiókot.
+        /// </summary>
+        private async Task<bool> VerifyWithAttemptLimitAsync(AppUser user, Func<Task<bool>> verify)
         {
-            if (user.LockoutUntil is { } until && until > DateTime.UtcNow)
+            var now = DateTime.UtcNow;
+            var reserved = await _context.AppUsers
+                .Where(u => u.Id == user.Id && (u.LockoutUntil == null || u.LockoutUntil <= now)
+                            && u.FailedLoginCount < LockoutThreshold)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.FailedLoginCount, u => u.FailedLoginCount + 1)
+                    .SetProperty(u => u.UpdatedAt, u => u.UpdatedAt));
+
+            if (reserved == 0)
             {
-                var minutes = Math.Max(1, (int)Math.Ceiling((until - DateTime.UtcNow).TotalMinutes));
+                // Zárolt fiók, vagy a keretet a még folyamatban lévő próbálkozások elhasználták.
+                await LockIfExhaustedAsync(user);
+                var until = await _context.AppUsers.AsNoTracking()
+                    .Where(u => u.Id == user.Id).Select(u => u.LockoutUntil).FirstOrDefaultAsync();
+                var minutes = until is { } end ? Math.Max(1, (int)Math.Ceiling((end - DateTime.UtcNow).TotalMinutes)) : LockoutMinutes;
                 _logger.LogWarning("Zárolt fiók bejelentkezési kísérlete. UserId: {UserId}, IP: {IpAddress}", user.Id, GetClientIpAddress());
                 throw new AccountLockedException($"Túl sok sikertelen próbálkozás miatt a fiók zárolva van. Próbáld újra {minutes} perc múlva!");
             }
+
+            if (await verify())
+            {
+                await _context.AppUsers
+                    .Where(u => u.Id == user.Id && u.FailedLoginCount > 0)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(u => u.FailedLoginCount, u => u.FailedLoginCount - 1)
+                        .SetProperty(u => u.UpdatedAt, u => u.UpdatedAt));
+                return true;
+            }
+
+            await LockIfExhaustedAsync(user);
+            return false;
         }
 
-        /// <summary>Sikertelen jelszó- vagy 2FA-ellenőrzés: a küszöb elérésekor a fiókot ideiglenesen zároljuk.</summary>
-        private async Task RegisterFailedAttemptAsync(AppUser user)
+        private async Task LockIfExhaustedAsync(AppUser user)
         {
-            user.FailedLoginCount++;
-            if (user.FailedLoginCount >= LockoutThreshold)
-            {
-                user.LockoutUntil = DateTime.UtcNow.AddMinutes(LockoutMinutes);
-                user.FailedLoginCount = 0;
+            var until = DateTime.UtcNow.AddMinutes(LockoutMinutes);
+            var locked = await _context.AppUsers
+                .Where(u => u.Id == user.Id && u.FailedLoginCount >= LockoutThreshold)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.LockoutUntil, until)
+                    .SetProperty(u => u.FailedLoginCount, 0)
+                    .SetProperty(u => u.UpdatedAt, u => u.UpdatedAt));
+
+            if (locked > 0)
                 _logger.LogWarning("Fiók ideiglenesen zárolva {Minutes} percre sikertelen próbálkozások miatt. UserId: {UserId}, IP: {IpAddress}",
                     LockoutMinutes, user.Id, GetClientIpAddress());
-            }
-            await _context.SaveChangesAsync();
         }
 
         /// <summary>
@@ -152,12 +182,8 @@ namespace Okligon_backend.Services.Auth
         /// </summary>
         public async Task<bool> CheckPasswordAsync(AppUser user, string password)
         {
-            EnsureNotLockedOut(user);
-            if (!string.IsNullOrEmpty(password) && BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash))
-                return true;
-
-            await RegisterFailedAttemptAsync(user);
-            return false;
+            return await VerifyWithAttemptLimitAsync(user, () => Task.FromResult(
+                !string.IsNullOrEmpty(password) && BCrypt.Net.BCrypt.EnhancedVerify(password, user.PasswordHash)));
         }
 
         private static void ClearFailedAttempts(AppUser user)
@@ -172,12 +198,9 @@ namespace Okligon_backend.Services.Auth
             var user = await _context.AppUsers
                 .FirstOrDefaultAsync(u => u.Email == loginDto.Email && u.DeletedAt == null);
 
-            if (user != null) EnsureNotLockedOut(user);
-
-            if (user == null || !BCrypt.Net.BCrypt.EnhancedVerify(loginDto.Password, user.PasswordHash))
+            if (user == null || !await CheckPasswordAsync(user, loginDto.Password))
             {
                 _logger.LogWarning("Sikertelen bejelentkezési kísérlet. UserId: {UserId}, IP: {IpAddress}", user?.Id, ip);
-                if (user != null) await RegisterFailedAttemptAsync(user);
                 throw new UnauthorizedAccessException("Érvénytelen e-mail cím vagy jelszó!");
             }
 
@@ -219,20 +242,10 @@ namespace Okligon_backend.Services.Auth
                 throw new UnauthorizedAccessException("Érvénytelen felhasználó!");
             }
 
-            EnsureNotLockedOut(user);
-
-            bool ok = user.TwoFactorType switch
-            {
-                1 => VerifyTotp(user, dto.Code),
-                2 => await VerifyEmailCodeAsync(user, dto.Code),
-                _ => false
-            };
-
-            if (!ok && !await TryUseRecoveryCodeAsync(user, dto.Code))
+            if (!await VerifyWithAttemptLimitAsync(user, () => VerifySecondFactorAsync(user, dto.Code)))
             {
                 _logger.LogWarning("Sikertelen 2FA kód ellenőrzés! UserId: {UserId}, TwoFactorType: {TwoFactorType}, IP: {IpAddress}",
                     user.Id, user.TwoFactorType, ip);
-                await RegisterFailedAttemptAsync(user);
                 throw new UnauthorizedAccessException("Érvénytelen kód!");
             }
 
@@ -319,16 +332,18 @@ namespace Okligon_backend.Services.Auth
             if (!user.Is2faEnabled) return true;
             if (string.IsNullOrWhiteSpace(code)) return false;
 
+            return await VerifyWithAttemptLimitAsync(user, () => VerifySecondFactorAsync(user, code));
+        }
+
+        private async Task<bool> VerifySecondFactorAsync(AppUser user, string code)
+        {
             bool ok = user.TwoFactorType switch
             {
                 1 => VerifyTotp(user, code),
                 2 => await VerifyEmailCodeAsync(user, code),
                 _ => false
             };
-            if (ok || await TryUseRecoveryCodeAsync(user, code)) return true;
-
-            await RegisterFailedAttemptAsync(user);
-            return false;
+            return ok || await TryUseRecoveryCodeAsync(user, code);
         }
 
         /// <summary>E-mailes 2FA esetén megerősítő kód küldése a bejelentkezett felhasználónak (pl. fióktörléshez).</summary>

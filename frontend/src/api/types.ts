@@ -113,6 +113,8 @@ export interface Task {
   /** The role the task is restricted to; null means everyone on the project. */
   assigneeRoleId: ID | null
   createdAt: string | null
+  /** Grows with every change; the server rejects a save built on an older one. */
+  version: number
 }
 
 /** A role a task can be restricted to. */
@@ -198,6 +200,7 @@ export interface ProjectTaskDto {
   assigneeUserId: string | null
   createdAt: string | null
   assigneeRoleId: string | null
+  version: number
 }
 
 /** `GET /api/projects/{projectId}/roles` */
@@ -226,6 +229,8 @@ export interface UpdateTaskDto {
   assigneeUserId: string | null
   /** Leaving it out removes the restriction. */
   assigneeRoleId: string | null
+  /** The version the rest of the body was built from; a newer one on the server gives 409. */
+  expectedVersion: number
 }
 
 /** The body of `PUT /api/projects/task/{id}/status` (named `ProjectDtos` in C#). */

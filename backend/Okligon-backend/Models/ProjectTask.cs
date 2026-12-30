@@ -69,6 +69,11 @@ public partial class ProjectTask
     public DateTime? UpdatedAt { get; set; }
 
     /// <summary>
+    /// Verziószám: minden módosítás növeli, ütközésészleléshez
+    /// </summary>
+    public int Version { get; set; } = 1;
+
+    /// <summary>
     /// Soft delete: a törlés ideje, NULL = aktív task
     /// </summary>
     public DateTime? DeletedAt { get; set; }
